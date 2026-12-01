@@ -5,6 +5,31 @@ import { sendEmail, layout, esc } from '../_shared/email.ts';
 
 const NOTIFY = Deno.env.get('LEAD_NOTIFY_TO') ?? 'hello@2ace.pl';
 
+// The pricing request form (/quote). Only these answers are kept, each cut to a safe length; anything else sent is ignored.
+const TEXT_FIELDS: Record<string, [string, number]> = {
+  company: ['Company', 200], website: ['Website', 200], country: ['Company country', 100], phone: ['Phone', 50], role: ['Role', 100],
+  shipFrom: ['Shipping from', 200], sellOn: ['Sells on', 300], products: ['Products', 1000], market: ['Sells to', 300],
+  orders: ['Orders per month', 50], skus: ['Number of products (SKUs)', 50], units: ['Units to store', 50],
+  size: ['Typical parcel size', 50], inbound: ['Goods arrive by', 100], start: ['Wants to start', 50],
+  pallets: ['Pallets to store', 50], currentSetup: ['Current setup', 100],
+};
+const LIST_FIELDS: Record<string, string> = { services: 'Services needed', handling: 'Special handling' };
+const clean = (v: unknown, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+function parseDetails(raw: unknown): Record<string, string | string[]> {
+  const src = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const out: Record<string, string | string[]> = {};
+  for (const [k, [, max]] of Object.entries(TEXT_FIELDS)) { const v = clean(src[k], max); if (v) out[k] = v; }
+  for (const k of Object.keys(LIST_FIELDS)) {
+    const a = Array.isArray(src[k]) ? (src[k] as unknown[]).map((x) => clean(x, 60)).filter(Boolean).slice(0, 12) : [];
+    if (a.length) out[k] = a;
+  }
+  return out;
+}
+const labelOf = (k: string) => TEXT_FIELDS[k]?.[0] ?? LIST_FIELDS[k] ?? k;
+const asText = (d: Record<string, string | string[]>) => Object.entries(d).map(([k, v]) => `${labelOf(k)}: ${Array.isArray(v) ? v.join(', ') : v}`).join('\n');
+const asRows = (d: Record<string, string | string[]>) => Object.entries(d).map(([k, v]) =>
+  `<tr><td style="padding:4px 14px 4px 0;color:#666;vertical-align:top">${esc(labelOf(k))}</td><td style="padding:4px 0">${esc(Array.isArray(v) ? v.join(', ') : v)}</td></tr>`).join('');
+
 Deno.serve(withMonitoring('lead', async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(req) });
   if (req.method !== 'POST') return json(req, { error: 'method' }, 405);
@@ -16,17 +41,19 @@ Deno.serve(withMonitoring('lead', async (req) => {
   const name = String(b.name ?? '').trim().slice(0, 200);
   const email = String(b.email ?? '').trim().slice(0, 200);
   const message = String(b.message ?? '').trim().slice(0, 4000);
+  const details = parseDetails(b.details);
   if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json(req, { error: 'invalid' }, 400);
 
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-  const { data: lead, error } = await db.from('leads').insert({ name, email, message }).select('id').single();
+  const { data: lead, error } = await db.from('leads').insert({ name, email, message, details }).select('id').single();
   if (error) { await captureException(error, { fn: 'lead' }); return json(req, { error: 'server' }, 500); }
   // Also open an inbox request for staff (best effort: the lead is already saved).
-  const { data: rq } = await db.from('requests').insert({ lead_id: lead.id, requester_name: name, requester_email: email, subject: 'Message from the website', source: 'website' }).select('id').single();
-  if (rq && message) await db.from('request_messages').insert({ request_id: rq.id, direction: 'in', body: message });
+  const { data: rq } = await db.from('requests').insert({ lead_id: lead.id, requester_name: name, requester_email: email, subject: Object.keys(details).length ? 'Pricing request' + (details.company ? ': ' + details.company : '') : 'Message from the website', source: 'website' }).select('id').single();
+  const body = [message, Object.keys(details).length ? '---\n' + asText(details) : ''].filter(Boolean).join('\n\n');
+  if (rq && body) await db.from('request_messages').insert({ request_id: rq.id, direction: 'in', body });
   // Email is best effort: a mail failure must not lose the lead (it is already saved).
   await Promise.all([
-    sendEmail({ to: NOTIFY, replyTo: email, subject: `New lead: ${name}`, html: layout('New lead from 2ace.pl', `<p><b>${esc(name)}</b> (${esc(email)})</p><p style="white-space:pre-wrap">${esc(message || '(no message)')}</p>`) }),
+    sendEmail({ to: NOTIFY, replyTo: email, subject: `New ${Object.keys(details).length ? 'pricing request' : 'lead'}: ${name}${details.company ? ' (' + details.company + ')' : ''}`, html: layout('New lead from 2ace.pl', `<p><b>${esc(name)}</b> (${esc(email)})</p>${Object.keys(details).length ? `<table style="border-collapse:collapse;font-size:14px">${asRows(details)}</table>` : ''}<p style="white-space:pre-wrap">${esc(message || '(no message)')}</p>`) }),
     sendEmail({ to: email, subject: 'We got your message | 2ACE', html: layout(`Thanks, ${name.split(' ')[0]}`, '<p>We received your message. A person who runs the floor replies within one working day.</p>') }),
   ]);
   return json(req, { ok: true });

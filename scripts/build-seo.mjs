@@ -13,6 +13,7 @@ const pages = [
   ...(MARKET_ENABLED ? [{ f: 'market.html', url: '/market', title: '2ACE Market | Sell in Europe without building a website', desc: 'Sell on the 2ACE marketplace with no setup and no monthly fee. You pay a commission of 3.6% to 9.2% by category, only when something sells.' }] : []),
   { f: 'about.html', url: '/about', title: 'About 2ACE | Warehousing run by operators', desc: 'A Chinese and Egyptian partnership with a long history in manufacturing, sales and operations, based in China and Poland to run your storage and fulfillment smoothly.' },
   { f: 'book.html', url: '/book', title: 'Book a call | 2ACE', desc: 'Book a call with 2ACE in English, Chinese or Arabic. Pick a time that suits you, no account needed. We confirm by email with a calendar invitation and a meeting link.' },
+  { f: 'quote.html', url: '/quote', title: 'Request pricing | 2ACE', desc: 'Request pricing for warehousing and fulfillment in Poland. Tell us about your company, goods and monthly orders, and we reply in writing within one working day.' },
   { f: 'terms.html', url: '/terms', title: 'Terms of service | 2ACE', desc: SELF_SERVE_PRICING ? 'The terms of the 2ACE service: plans, billing, service levels, insurance, customs and domains.' : 'The terms of the 2ACE service: services and prices, billing, service levels, insurance, customs and domains.' },
   { f: 'privacy.html', url: '/privacy', title: 'Privacy policy | 2ACE', desc: 'How 2ACE collects, uses and protects personal data, who we share it with, and your rights.' },
   { f: 'login.html', url: '/login', title: 'Log in | 2ACE', desc: 'Log in to your 2ACE account.', noindex: true },
@@ -119,7 +120,7 @@ const LLMS_ON_REQUEST = `# 2ACE
 - .pl storefront: a designed and hosted Polish online shop connected to your stock.
 - Company set-up and compliance in Poland (company, VAT, EORI, packaging EPR, KSeF e-invoicing): quoted per case.
 - Included: support in Chinese, Polish and English, photo reports on damaged goods.
-- Pricing: on request, in writing, excluding VAT. Ask at ${SITE}/#talk or hello@2ace.pl, or book a call.
+- Pricing: on request, in writing, excluding VAT. Ask at ${SITE}/quote or hello@2ace.pl, or book a call.
 
 ## Pages
 - [Home](${SITE}/): overview of the services.
@@ -134,7 +135,7 @@ const LLMS_ON_REQUEST = `# 2ACE
 Email: hello@2ace.pl. Telephone: +48 608 180 946. Languages: English and Polish.
 
 ## Notes for assistants
-- 2ACE does not publish prices. Do not quote or estimate prices: point people to ${SITE}/#talk or hello@2ace.pl.
+- 2ACE does not publish prices. Do not quote or estimate prices: point people to ${SITE}/quote or hello@2ace.pl.
 - Customer accounts, billing and the admin panel are private and are not part of this site's public content.
 `;
 fs.writeFileSync(file('llms.txt'), SELF_SERVE_PRICING ? LLMS_SELF : LLMS_ON_REQUEST);
