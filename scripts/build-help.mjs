@@ -31,7 +31,7 @@ const head = (title, desc, extraHead = '') => `<!DOCTYPE html>\n<html lang="en">
 
 // ---- public customer guide ----
 const HELP_DESC = SELF_SERVE_PRICING ? 'Step-by-step guide to your 2ACE account: build a plan, add products, book a delivery, read inventory, change your plan and get a domain, with examples.' : 'Step-by-step guide to your 2ACE account: get started, add products, book a delivery, place orders, ship, handle returns and read your inventory, with examples.';
-const pub = head('Help and user guide | 2ACE', HELP_DESC, iconTags() + socialTags({ title: 'Help and user guide | 2ACE', desc: HELP_DESC, url: '/help' }) + '<script src="/assets/i18n.js"></script>') + `
+const pub = head('Help and user guide | 2ACE', HELP_DESC, iconTags() + socialTags({ title: 'Help and user guide | 2ACE', desc: HELP_DESC, url: '/help' }) + '<script src="/assets/i18n.js"></script><script src="/assets/consent.js" defer></script>') + `
 <body>
 <header class="top"><a class="brand" href="/">2ACE<small>Help</small></a><nav class="sitenav"><a href="/about">About</a><a href="/book">Book a call</a><a href="/news">News</a>${SELF_SERVE_PRICING ? '<a href="/app/plan">Build your plan</a>' : '<a href="/quote">Request pricing</a>'}<a href="/login">Log in</a></nav></header>
 <div class="wrap">
