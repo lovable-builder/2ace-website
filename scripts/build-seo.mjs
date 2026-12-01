@@ -11,7 +11,7 @@ import { MARKET_ENABLED, SELF_SERVE_PRICING } from './features.mjs';
 const pages = [
   { f: 'index.html', url: '/', title: '2ACE | Warehousing and fulfillment in Poland', preload: '/assets/seq/b000.webp', desc: SELF_SERVE_PRICING ? 'Warehousing in Poland at or below market prices: pallets and shelf space from 35 zł a month, packing from 2.89 zł, no monthly minimum. Import, customs and a .pl storefront.' : 'Warehousing and fulfillment in Poland, with software to follow every order: storage, pick and pack, shipping, returns and import help. Pricing on request.', ld: true },
   ...(MARKET_ENABLED ? [{ f: 'market.html', url: '/market', title: '2ACE Market | Sell in Europe without building a website', desc: 'Sell on the 2ACE marketplace with no setup and no monthly fee. You pay a commission of 3.6% to 9.2% by category, only when something sells.' }] : []),
-  { f: 'about.html', url: '/about', title: 'About 2ACE | Warehousing run by operators', desc: 'A Chinese and Egyptian partnership with a long history in manufacturing, sales and operations, based in China and Poland to run your storage and fulfillment smoothly.' },
+  { f: 'about.html', url: '/about', title: 'About 2ACE | Warehousing run by operators', desc: 'A team with a long history in manufacturing, sales and operations, working in both China and Poland to run your storage and fulfillment smoothly.' },
   { f: 'book.html', url: '/book', title: 'Book a call | 2ACE', desc: 'Book a call with 2ACE in English, Chinese or Arabic. Pick a time that suits you, no account needed. We confirm by email with a calendar invitation and a meeting link.' },
   { f: 'quote.html', url: '/quote', title: 'Request pricing | 2ACE', desc: 'Request pricing for warehousing and fulfillment in Poland. Tell us about your company, goods and monthly orders, and we reply in writing within one working day.' },
   { f: 'terms.html', url: '/terms', title: 'Terms of service | 2ACE', desc: SELF_SERVE_PRICING ? 'The terms of the 2ACE service: plans, billing, service levels, insurance, customs and domains.' : 'The terms of the 2ACE service: services and prices, billing, service levels, insurance, customs and domains.' },
@@ -96,7 +96,7 @@ ${MARKET_ENABLED ? '- 2ACE Market: sell on the 2ACE marketplace with no setup or
 ${MARKET_ENABLED ? `- [2ACE Market](${SITE}/market): the marketplace and its commission by category.\n` : ''}- [Help and user guide](${SITE}/help): step-by-step guide to the customer account with examples (PDF: ${SITE}/assets/2ACE-Customer-Guide.pdf).
 - [News](${SITE}/news): plain-language articles on EU customs, packaging law, product compliance and opening a company in Poland.
 - [Book a call](${SITE}/book): book a call in English, Chinese or Arabic, no account needed.
-- [About 2ACE](${SITE}/about): who runs the company (a Chinese and Egyptian partnership based in China and Poland) and why.
+- [About 2ACE](${SITE}/about): who runs the company (a team operating in both China and Poland) and why.
 - [Terms of service](${SITE}/terms) and [Privacy policy](${SITE}/privacy).
 
 ## Company
@@ -127,7 +127,7 @@ const LLMS_ON_REQUEST = `# 2ACE
 - [Help and user guide](${SITE}/help): step-by-step guide to the customer account with examples (PDF: ${SITE}/assets/2ACE-Customer-Guide.pdf).
 - [News](${SITE}/news): plain-language articles on EU customs, packaging law, product compliance and opening a company in Poland.
 - [Book a call](${SITE}/book): book a call in English, Chinese, Arabic or Polish, no account needed.
-- [About 2ACE](${SITE}/about): who runs the company (a Chinese and Egyptian partnership based in China and Poland) and why.
+- [About 2ACE](${SITE}/about): who runs the company (a team operating in both China and Poland) and why.
 - [Terms of service](${SITE}/terms) and [Privacy policy](${SITE}/privacy).
 
 ## Company
