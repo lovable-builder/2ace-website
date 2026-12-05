@@ -64,3 +64,8 @@ Deno.test('flags requests above warehouse capacity for planning', () => {
   ]);
   assertEquals(q.availability, 'check');
 });
+
+Deno.test('shelf layer count is not lost to floating point', () => {
+  const q = packGoods([{ storageType: 'shelf', length: 40, width: 30, height: 5, quantity: 6000 }]);
+  assertEquals(q.shelfBays, 33);
+});

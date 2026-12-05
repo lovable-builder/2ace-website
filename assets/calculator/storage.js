@@ -28,7 +28,7 @@ export function packGoods(lines) {
       for (const foot of shelfOrientations) perLayer = Math.max(perLayer, Math.floor(170 / foot.l) * Math.floor(72 / foot.w));
       perLayer = Math.max(1, perLayer);
       const heightM = h / 100;
-      const heightLimit = Math.max(1, Math.floor(1.15 / heightM));
+      const heightLimit = Math.max(1, Math.floor(1.15 / heightM + 1e-9));
       const layers = heightLimit; // always stacked as high as the shelf allows
       const bays = Math.ceil(quantity / (perLayer * layers));
       shelfBays += bays;
@@ -42,7 +42,7 @@ export function packGoods(lines) {
     }
     perPallet = Math.max(1, perPallet);
     const heightM = h / 100;
-    const heightLimit = Math.max(1, Math.floor(2.4 / heightM));
+    const heightLimit = Math.max(1, Math.floor(2.4 / heightM + 1e-9));
     const maxLayers = line.stackable === false ? 1 : Math.min(2, heightLimit, Math.max(1, Number(line.maxLayers) || 2));
     const stackable = perPallet * maxLayers;
     let remaining = quantity;

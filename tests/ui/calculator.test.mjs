@@ -37,6 +37,9 @@ assert.equal(shelf(40, 30, 20, 100).shelfBays, 3);   // 5 layers
 assert.equal(shelf(40, 30, 40, 100).shelfBays, 7);   // 2 layers
 assert.equal(shelf(85, 11, 11, 950).shelfBays, 8);   // 10 layers
 
+// 5 cm cartons: 1.15 / 0.05 is 22.999... in floating point; it must still count 23 layers (8 per layer, 184 per bay).
+assert.equal(shelf(40, 30, 5, 6000).shelfBays, 33);
+
 const mixed = storage.summarize([
   { storageType: 'shelf', length: 40, width: 30, height: 30, quantity: 100 },
   { storageType: 'eu-pallet', palletHeight: 100, quantity: 2 },

@@ -178,7 +178,7 @@ function addGoods(scene, lines) {
       remaining = quantity;
       const grid = bestShelfGrid(length, width);
       const perLayer = Math.max(1, grid.along * grid.across);
-      const heightLimit = Math.max(1, Math.floor(1.15 / height));
+      const heightLimit = Math.max(1, Math.floor(1.15 / height + 1e-9));
       const maxLayers = heightLimit; // always stacked as high as the shelf allows
       const perBay = perLayer * maxLayers;
       const order = Number.isInteger(line.shelfSlot) ? [line.shelfSlot, ...SHELF_SLOTS.map((s) => s.index).filter((i) => i !== line.shelfSlot)] : SHELF_SLOTS.map((s) => s.index);
@@ -240,7 +240,7 @@ function addGoods(scene, lines) {
     remaining = Math.min(quantity, Math.max(0, MAX_VISIBLE_FLOOR_BOXES - visibleFloorBoxes));
     const grid = bestPalletGrid(length, width);
     const perLayer = Math.max(1, grid.along * grid.across);
-    const heightLimit = Math.max(1, Math.floor(2.4 / height));
+    const heightLimit = Math.max(1, Math.floor(2.4 / height + 1e-9));
     const maxLayers = line.stackable === false ? 1 : Math.min(2, heightLimit, Math.max(1, Number(line.maxLayers) || 2));
     const perPallet = perLayer * maxLayers;
     while (remaining > 0) {
