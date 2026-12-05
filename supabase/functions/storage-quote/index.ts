@@ -32,7 +32,7 @@ Deno.serve(withMonitoring('storage-quote', async (req) => {
     };
   }) as BoxLine[];
   if (!lines.length) return json(req, { error: 'invalid lines' }, 400);
-  const existing = Math.min(112.5, Math.max(0, Number(b.existingBillableM3) || 0));
+  const existing = Math.max(0, Number(s.occupied_m3) || 0); // server-held, never client-supplied
   const r = calculateStorage(lines, settings, existing);
   return json(req, {
     palletPlaces: r.palletPlaces,

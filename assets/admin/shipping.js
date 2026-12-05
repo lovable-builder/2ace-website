@@ -66,7 +66,7 @@ export async function render(ctx, root) {
     const keys = [
       ['rent','Rent / month'],['other_fixed','Other fixed costs / month'],['sellable_share','Sellable share'],
       ['target_occupancy','Target occupancy'],['margin','Target gross margin'],['floor_multiplier','Hard-floor multiplier'],
-      ['minimum_monthly','Monthly minimum'],['minimum_volume','Minimum volume']
+      ['minimum_monthly','Monthly minimum'],['minimum_volume','Minimum volume'],['occupied_m3','Billed m³ of current customers']
     ];
     const inputs = Object.fromEntries(keys.map(([k]) => [k, el('input', { type:'number', step:'any', value:String(data[k]), disabled:!isStorageAdmin })]));
     const err = el('p', { class: 'err' });

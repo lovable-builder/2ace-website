@@ -27,10 +27,12 @@
 <div class="summary"><div class="metric"><span>Pallet places</span><b id="pallets">0</b></div><div class="metric"><span>Shelf bays</span><b id="shelves">0</b></div><div class="metric"><span>Floor footprint</span><b id="footprint">0 m²</b></div><div class="metric"><span>Chargeable volume</span><b id="volume">0 m³</b></div></div>
 <h2>Estimated monthly range</h2><div id="range" class="range">Add goods to see an estimate</div><p id="availability" class="note">Choose shelf cartons, EU pallets, or both. Net of VAT.</p>
 <h2>Add-ons</h2><div class="addons">
-<label class="addon"><input type="checkbox" name="addon" value="Pick and pack"> Pick and pack</label>
-<label class="addon"><input type="checkbox" name="addon" value="Returns handling"> Returns handling</label>
-<label class="addon"><input type="checkbox" name="addon" value="Receiving"> Receiving</label>
+<label class="addon"><input type="checkbox" name="addon" value="Pick and pack"> Pick and pack <small class="ap" data-k="pick"></small></label>
+<label class="addon"><input type="checkbox" name="addon" value="Returns handling"> Returns handling <small class="ap" data-k="return"></small></label>
+<label class="addon"><input type="checkbox" name="addon" value="Receiving"> Receiving <small class="ap" data-k="receiving"></small></label>
 <label class="addon"><input type="checkbox" name="addon" value="Relabelling or kitting"> Relabelling or kitting</label>
+<label class="addon"><input type="checkbox" name="addon" value="Company set-up consultation"> Company set-up consultation <small class="ap" data-k="consultation"></small></label>
+<label class="addon"><input type="checkbox" name="addon" value="Import and customs coordination"> Import and customs coordination</label>
 </div>
 <div class="contact"><label>Your name<input id="name" autocomplete="name"></label><label>Work email<input id="email" type="email" autocomplete="email"></label></div>
 <div class="actions"><button id="quote" class="btn" type="button" disabled>Request a firm quote</button></div><p id="msg" class="msg" role="status"></p>
@@ -114,6 +116,10 @@ async function update(){
   },250)
 }
 update();
+(async()=>{try{const c=window.ACE_CONFIG;if(!c?.supabaseUrl)return;const h={'Content-Type':'application/json'};if(c.supabaseAnonKey){h.apikey=c.supabaseAnonKey;h.Authorization='Bearer '+c.supabaseAnonKey}
+const r=await fetch(c.supabaseUrl+'/rest/v1/rpc/storage_tariff',{method:'POST',headers:h,body:'{}'});if(!r.ok)return;const t=await r.json(),v=t.services||{},f=n=>Number(n).toFixed(2).replace('.',',');
+const txt={pick:v.pick_xs&&v.pick_xl?'from '+f(v.pick_xs.net)+' PLN per order':'',return:v.return_xs?'from '+f(v.return_xs.net)+' PLN per return':'',receiving:v.receiving_pallet?f(v.receiving_pallet.net)+' PLN per pallet · '+f(v.receiving_carton.net)+' PLN per carton':'',consultation:v.consultation_hour?f(v.consultation_hour.net)+' PLN per hour':''};
+for(const e of document.querySelectorAll('.ap'))if(txt[e.dataset.k])e.textContent='· '+txt[e.dataset.k]+' (net)'}catch(e){console.error('Add-on prices unavailable',e)}})();
 $('quote').onclick=async()=>{
   const items=lines(), quantityStatus=getQuantityStatus(items), exceedsCalculatorLimit=quantityStatus.exceedsLimit;
   if(!quantityStatus.hasGoods||quantityStatus.invalid)return;
