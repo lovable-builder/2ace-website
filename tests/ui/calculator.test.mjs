@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { ROOT } from '../lib/root.mjs';
+
+const source = fs.readFileSync(ROOT + '/assets/calculator/storage.js', 'utf8');
+const storage = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+
+const packed = storage.summarize([{ length: 40, width: 30, height: 30, quantity: 100, stackable: true, maxLayers: 2 }]);
+assert.deepEqual(packed, {
+  palletPlaces: 7,
+  shelfBays: 0,
+  footprint: 6.72,
+  envelopeVolume: 3.744,
+  chargeableVolume: 3.8,
+});
+
+const tall = storage.summarize([{ length: 40, width: 30, height: 240, quantity: 10, stackable: true, maxLayers: 2 }]);
+assert.equal(tall.palletPlaces, 2);
+assert.equal(tall.envelopeVolume, 4.608);
+
+assert.deepEqual(storage.getQuantityStatus([{ quantity: 100000 }]), {
+  hasGoods: true,
+  invalid: false,
+  exceedsLimit: false,
+});
+assert.deepEqual(storage.getQuantityStatus([{ quantity: 100001 }]), {
+  hasGoods: true,
+  invalid: false,
+  exceedsLimit: true,
+});
+assert.equal(storage.getQuantityStatus([{ quantity: 1.5 }]).invalid, true);
+
+const mixed = storage.summarize([
+  { storageType: 'shelf', length: 40, width: 30, height: 30, quantity: 100, stackable: true, maxLayers: 2 },
+  { storageType: 'eu-pallet', palletHeight: 100, quantity: 2 },
+]);
+assert.equal(mixed.shelfBays, 7);
+assert.equal(mixed.palletPlaces, 2);
+assert.equal(mixed.envelopeVolume, 6.06);
+
+const page = fs.readFileSync(ROOT + '/calculator.html', 'utf8');
+assert.match(page, /headers\.apikey=config\.supabaseAnonKey/);
+assert.doesNotMatch(page, /150–300 PLN\/month/);
+assert.match(page, /Live estimate unavailable/);
+assert.match(page, /Add cartons to shelves/);
+assert.match(page, /Add EU pallet/);
+assert.match(page, /createWarehousePreview\(\$\('three'\),\$\('fallback'\),addShelfLine\)/);
+assert.match(page, /availability==='check'/);
+assert.match(page, /Contact us to plan storage/);
+assert.match(page, /planningRequired:needsCapacityPlanning\|\|exceedsCalculatorLimit/);
+
+console.log('8 passed, 0 failed');

@@ -1,0 +1,42 @@
+import { assertEquals, assert } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+import { calculateStorage, packGoods } from './storagePricing.ts';
+
+Deno.test('packs boxes onto pallet places and rounds chargeable volume', () => {
+  const p = packGoods([{ length: 40, width: 30, height: 30, quantity: 20 }]);
+  assertEquals(p.palletPlaces, 2);
+  assertEquals(p.envelopeVolume, 0.864);
+  const q = calculateStorage([{ length: 40, width: 30, height: 30, quantity: 20 }]);
+  assertEquals(q.chargeableVolume, 1);
+  assert(q.rangeLow > 0 && q.rangeHigh >= q.rangeLow);
+});
+
+Deno.test('does not stack cartons beyond the safe pallet height', () => {
+  const q = calculateStorage([{ length: 40, width: 30, height: 240, quantity: 10 }]);
+  assertEquals(q.palletPlaces, 2);
+  assertEquals(q.envelopeVolume, 4.608);
+});
+
+Deno.test('supports shelf cartons and EU pallets independently and together', () => {
+  const q = calculateStorage([
+    { storageType: 'shelf', length: 40, width: 30, height: 30, quantity: 100, maxLayers: 2 },
+    { storageType: 'eu-pallet', palletHeight: 100, quantity: 2, length: 120, width: 80, height: 100 },
+  ]);
+  assertEquals(q.shelfBays, 7);
+  assertEquals(q.palletPlaces, 2);
+  assertEquals(q.footprint, 1.92);
+  assertEquals(q.envelopeVolume, 6.06);
+});
+
+Deno.test('profit floor holds across small and large quantities', () => {
+  for (const quantity of [1, 10, 100, 1000]) {
+    const q = calculateStorage([{ length: 20, width: 20, height: 20, quantity }]);
+    assert(q.monthlyNet >= 150);
+  }
+});
+
+Deno.test('flags requests above warehouse capacity for planning', () => {
+  const q = calculateStorage([
+    { storageType: 'eu-pallet', palletHeight: 240, length: 120, width: 80, height: 240, quantity: 100 },
+  ]);
+  assertEquals(q.availability, 'check');
+});

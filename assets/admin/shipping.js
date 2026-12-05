@@ -56,7 +56,37 @@ export async function render(ctx, root) {
       el('p', { class: 'muted small', text: 'Prices exclude VAT. A new tariff applies to orders that ship after you save it. A discount or surcharge for one customer is set under Customers.' }));
   };
   drawTariff();
+  // Storage tuning and the contribution-margin guard.
+  const profit = el('section', { class: 'card' });
+  const isStorageAdmin = ctx.me.role === 'admin';
+  (async () => {
+    clear(profit).append(el('h2', { text: 'Storage profit guard' }), el('p', { class: 'muted', text: 'Loading settings…' }));
+    const { data, error } = await ctx.sb.from('storage_settings').select('*').eq('id', true).single();
+    if (error) return clear(profit).append(el('h2', { text: 'Storage profit guard' }), el('p', { class: 'err', text: error.message }));
+    const keys = [
+      ['rent','Rent / month'],['other_fixed','Other fixed costs / month'],['sellable_share','Sellable share'],
+      ['target_occupancy','Target occupancy'],['margin','Target gross margin'],['floor_multiplier','Hard-floor multiplier'],
+      ['minimum_monthly','Monthly minimum'],['minimum_volume','Minimum volume']
+    ];
+    const inputs = Object.fromEntries(keys.map(([k]) => [k, el('input', { type:'number', step:'any', value:String(data[k]), disabled:!isStorageAdmin })]));
+    const err = el('p', { class: 'err' });
+    const sellable = 250 * Number(data.sellable_share);
+    const billable = sellable * Number(data.target_occupancy);
+    const cost = (Number(data.rent) + Number(data.other_fixed)) / billable;
+    const list = cost / (1 - Number(data.margin));
+    const save = el('button', { class:'btn', text:'Save storage settings', onclick:()=>guarded(save, err, async()=>{
+      const patch = Object.fromEntries(keys.map(([k]) => [k, Number(inputs[k].value)]));
+      await rpc(ctx, 'set_storage_settings', { p_patch: patch }); toast('Storage settings saved');
+    }) });
+    clear(profit).append(
+      el('h2', { text:'Storage profit guard' }),
+      el('p', { class:'muted', text:'Public quotes use these values on the server. Never set a discount below the hard floor.' }),
+      el('div', { class:'row' }, ...keys.map(([k,l])=>field(l, inputs[k]))),
+      el('div', { class:'ex' }, el('b', { text:'Derived check' }), el('p', { text:`Sellable capacity ${sellable.toFixed(1)} m³ · target billable ${billable.toFixed(1)} m³ · cost ${cost.toFixed(0)} PLN/m³ · list ${list.toFixed(0)} PLN/m³ · hard floor ${(cost*Number(data.floor_multiplier)).toFixed(0)} PLN/m³` })),
+      err, isStorageAdmin && save
+    );
+  })();
   clear(root).append(el('h1', { text: 'Shipping' }),
     el('p', { class: 'muted', text: 'The connection to Furgonetka, which buys shipping labels from InPost, DPD, DHL, GLS and more. This test only logs in and reads your balance and the available carrier services. It never buys a label.' }),
-    el('div', { class: 'row' }, test), err, out, tariff);
+    el('div', { class: 'row' }, test), err, out, tariff, profit);
 }

@@ -12,8 +12,9 @@ const TEXT_FIELDS: Record<string, [string, number]> = {
   orders: ['Orders per month', 50], skus: ['Number of products (SKUs)', 50], units: ['Units to store', 50],
   size: ['Typical parcel size', 50], inbound: ['Goods arrive by', 100], start: ['Wants to start', 50],
   pallets: ['Pallets to store', 50], currentSetup: ['Current setup', 100],
+  storageCalculation: ['Storage calculator', 4000],
 };
-const LIST_FIELDS: Record<string, string> = { services: 'Services needed', handling: 'Special handling' };
+const LIST_FIELDS: Record<string, string> = { services: 'Services needed', handling: 'Special handling', addOns: 'Storage add-ons' };
 const clean = (v: unknown, max: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 function parseDetails(raw: unknown): Record<string, string | string[]> {
   const src = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
