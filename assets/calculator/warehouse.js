@@ -1,7 +1,7 @@
 import * as THREE from '/assets/vendor/three.module.min.js';
 
 const PALETTE = [0xb8824b, 0xc28b51, 0xac7745, 0xd09a5e];
-const MAX_VISIBLE_SHELF_BOXES = 1600;
+const MAX_VISIBLE_SHELF_BOXES = 40000;
 const MAX_VISIBLE_FLOOR_BOXES = 400;
 const RACK_Z = -2.05;
 const RACK_SECTIONS = [-4.9, -3.0, -1.1, 0.8, 2.7];
@@ -133,11 +133,10 @@ function addGoods(scene, lines) {
   const labels = [];
   let palletIndex = 0;
   let visiblePallets = 0;
+  let visibleShelfBoxes = 0;
   let visibleFloorBoxes = 0;
   let visiblePalletBoxes = 0;
   const occupiedShelfSlots = new Set();
-  let shelfLinesRemaining = lines.filter((line) => line.storageType === 'shelf' && Math.floor(Number(line.quantity) || 0) > 0).length;
-  let shelfPreviewBudgetRemaining = MAX_VISIBLE_SHELF_BOXES;
 
   lines.forEach((line, lineIndex) => {
     const quantity = Math.min(100000, Math.max(0, Math.floor(Number(line.quantity) || 0)));
@@ -176,8 +175,7 @@ function addGoods(scene, lines) {
     const width = Math.min(2.4, Math.max(0.01, (Number(line.width) || 1) / 100));
     const height = Math.min(2.4, Math.max(0.01, (Number(line.height) || 1) / 100));
     if (line.storageType === 'shelf') {
-      const linePreviewBudget = Math.ceil(shelfPreviewBudgetRemaining / shelfLinesRemaining);
-      let previewRemaining = Math.min(quantity, linePreviewBudget);
+      remaining = Math.min(quantity, Math.max(0, MAX_VISIBLE_SHELF_BOXES - visibleShelfBoxes));
       const grid = bestShelfGrid(length, width);
       const perLayer = Math.max(1, grid.along * grid.across);
       const heightLimit = Math.max(1, Math.floor(1.15 / height));
@@ -185,20 +183,17 @@ function addGoods(scene, lines) {
       const perBay = perLayer * maxLayers;
       const order = Number.isInteger(line.shelfSlot) ? [line.shelfSlot, ...SHELF_SLOTS.map((s) => s.index).filter((i) => i !== line.shelfSlot)] : SHELF_SLOTS.map((s) => s.index);
       let slotCursor = 0;
-      let slotsLeft = Math.min(Math.ceil(quantity / perBay), order.filter((index) => !occupiedShelfSlots.has(index)).length);
-      let actualRemaining = quantity;
-      while (actualRemaining > 0 && previewRemaining > 0 && slotsLeft > 0 && slotCursor < order.length) {
+      while (remaining > 0 && slotCursor < order.length && visibleShelfBoxes < MAX_VISIBLE_SHELF_BOXES) {
         while (slotCursor < order.length && occupiedShelfSlots.has(order[slotCursor])) slotCursor++;
         if (slotCursor >= order.length) break;
         const shelfSlotIndex = order[slotCursor++];
         const slot = SHELF_SLOTS[shelfSlotIndex];
         if (!slot) break;
         occupiedShelfSlots.add(shelfSlotIndex);
-        const actualCount = Math.min(actualRemaining, perBay);
-        const count = Math.min(previewRemaining, actualCount, Math.ceil(previewRemaining / slotsLeft));
+        const count = Math.min(remaining, perBay, MAX_VISIBLE_SHELF_BOXES - visibleShelfBoxes);
         for (let item = 0; item < count; item++) {
-          const layer = item % maxLayers;
-          const cell = Math.floor(item / maxLayers);
+          const layer = Math.floor(item / perLayer);
+          const cell = item % perLayer;
           const col = cell % grid.along;
           const row = Math.floor(cell / grid.along);
           const y = slot.shelfTop + layer * height + height / 2;
@@ -220,13 +215,10 @@ function addGoods(scene, lines) {
             position: slot.side === 'back' ? [x, y, z + size[2] / 2 + 0.004] : [x + slot.inwardSign * (size[0] / 2 + 0.004), y, z],
             size: slot.side === 'back' ? [size[0] * 0.34, size[1] * 0.24, 0.008] : [0.008, size[1] * 0.24, size[2] * 0.34],
           });
+          visibleShelfBoxes++;
         }
-        actualRemaining -= actualCount;
-        previewRemaining -= count;
-        slotsLeft--;
+        remaining -= count;
       }
-      shelfPreviewBudgetRemaining -= Math.min(quantity, linePreviewBudget) - previewRemaining;
-      shelfLinesRemaining--;
       return;
     }
 
