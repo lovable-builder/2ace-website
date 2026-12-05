@@ -175,7 +175,7 @@ function addGoods(scene, lines) {
     const width = Math.min(2.4, Math.max(0.01, (Number(line.width) || 1) / 100));
     const height = Math.min(2.4, Math.max(0.01, (Number(line.height) || 1) / 100));
     if (line.storageType === 'shelf') {
-      remaining = Math.min(quantity, Math.max(0, MAX_VISIBLE_SHELF_BOXES - visibleShelfBoxes));
+      remaining = quantity;
       const grid = bestShelfGrid(length, width);
       const perLayer = Math.max(1, grid.along * grid.across);
       const heightLimit = Math.max(1, Math.floor(1.15 / height));
@@ -183,14 +183,29 @@ function addGoods(scene, lines) {
       const perBay = perLayer * maxLayers;
       const order = Number.isInteger(line.shelfSlot) ? [line.shelfSlot, ...SHELF_SLOTS.map((s) => s.index).filter((i) => i !== line.shelfSlot)] : SHELF_SLOTS.map((s) => s.index);
       let slotCursor = 0;
-      while (remaining > 0 && slotCursor < order.length && visibleShelfBoxes < MAX_VISIBLE_SHELF_BOXES) {
+      while (remaining > 0 && slotCursor < order.length) {
         while (slotCursor < order.length && occupiedShelfSlots.has(order[slotCursor])) slotCursor++;
         if (slotCursor >= order.length) break;
         const shelfSlotIndex = order[slotCursor++];
         const slot = SHELF_SLOTS[shelfSlotIndex];
         if (!slot) break;
         occupiedShelfSlots.add(shelfSlotIndex);
-        const count = Math.min(remaining, perBay, MAX_VISIBLE_SHELF_BOXES - visibleShelfBoxes);
+        const count = Math.min(remaining, perBay);
+        if (visibleShelfBoxes + count > MAX_VISIBLE_SHELF_BOXES) {
+          // Past the detail budget: draw the bay's stock as one solid block so large quantities still fill the racks.
+          const cols = Math.min(grid.along, count), rows = Math.ceil(Math.min(count, perLayer) / grid.along), layers = Math.ceil(count / perLayer);
+          const back = slot.side === 'back';
+          const blockH = layers * height;
+          const px = back ? slot.x - 0.85 + cols * grid.length / 2 : slot.x - slot.inwardSign * (0.36 - grid.width / 2 - (rows - 1) / 2 * grid.width);
+          const pz = back ? slot.z - 0.36 + rows * grid.width / 2 : slot.z - 0.85 + cols * grid.length / 2;
+          bodies.push({
+            position: [px, slot.shelfTop + blockH / 2, pz],
+            size: back ? [cols * grid.length * 0.985, blockH, rows * grid.width * 0.985] : [rows * grid.width * 0.985, blockH, cols * grid.length * 0.985],
+            color: PALETTE[(lineIndex + shelfSlotIndex) % PALETTE.length],
+          });
+          remaining -= count;
+          continue;
+        }
         for (let item = 0; item < count; item++) {
           const layer = Math.floor(item / perLayer);
           const cell = item % perLayer;
