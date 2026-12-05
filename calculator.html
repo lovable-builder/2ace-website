@@ -46,6 +46,7 @@
 import {summarize, getQuantityStatus} from '/assets/calculator/storage.js';
 import {createWarehousePreview, drawWarehouseFallback} from '/assets/calculator/warehouse.js';
 const $=id=>document.getElementById(id), goods=$('goods');
+const T=(k,v)=>window.aceI18n?window.aceI18n.t(k,v):k.replace(/\{(\w+)\}/g,(m,n)=>v&&n in v?v[n]:m);
 const shelfDefaults={storageType:'shelf',length:40,width:30,height:30,quantity:1,stackable:true,maxLayers:2};
 const palletDefaults={storageType:'eu-pallet',quantity:1,palletHeight:100};
 function lineRow(v){
@@ -53,7 +54,7 @@ function lineRow(v){
   if(v.storageType==='eu-pallet'){
     div.innerHTML=`<strong class="line-type">EU pallets · 120 × 80 cm</strong><label>Qty<input class="q" type="number" min="0" max="100000" step="1" value="${v.quantity}"></label><label>Pallet height cm<input class="ph" type="number" min="15" max="240" value="${v.palletHeight}"></label><button class="remove" type="button" aria-label="Remove line">×</button>`;
   }else{
-    div.innerHTML=`<strong class="line-type">Cartons on shelves</strong><label>L cm<input class="l" type="number" min="1" max="240" value="${v.length}"></label><label>W cm<input class="w" type="number" min="1" max="240" value="${v.width}"></label><label>H cm<input class="h" type="number" min="1" max="240" value="${v.height}"></label><label>Qty<input class="q" type="number" min="0" max="100000" step="1" value="${v.quantity}"></label><label class="stack">Can stack?<select class="stackable"><option value="yes">Yes</option><option value="no">No</option></select></label><label class="stack">Maximum layers (up to <span class="layer-limit"></span>)<input class="layers" type="number" min="1" max="2" step="1" value="${v.maxLayers||2}"></label><button class="remove" type="button" aria-label="Remove line">×</button>`;
+    div.innerHTML=`<strong class="line-type">Cartons on shelves</strong><label>L cm<input class="l" type="number" min="1" max="240" value="${v.length}"></label><label>W cm<input class="w" type="number" min="1" max="240" value="${v.width}"></label><label>H cm<input class="h" type="number" min="1" max="240" value="${v.height}"></label><label>Qty<input class="q" type="number" min="0" max="100000" step="1" value="${v.quantity}"></label><label class="stack">Can stack?<select class="stackable"><option value="yes">Yes</option><option value="no">No</option></select></label><label class="stack">${T('Maximum layers (up to {n})',{n:'<span class="layer-limit"></span>'})}<input class="layers" type="number" min="1" max="2" step="1" value="${v.maxLayers||2}"></label><button class="remove" type="button" aria-label="Remove line">×</button>`;
     div.querySelector('.stackable').value=v.stackable?'yes':'no';
     const heightInput=div.querySelector('.h'), layerInput=div.querySelector('.layers');
     const updateLayerLimit=()=>{
@@ -93,7 +94,7 @@ async function update(){
   const requestId=++requestNumber;clearTimeout(timer);priceEstimate=null;needsCapacityPlanning=false;const items=lines(), quantityStatus=getQuantityStatus(items), {hasGoods,invalid:invalidQuantity,exceedsLimit:exceedsCalculatorLimit}=quantityStatus;current=summarize(items);
   $('quote').disabled=!hasGoods||invalidQuantity;$('quote').textContent='Request a firm quote';
   $('pallets').textContent=current.palletPlaces;$('shelves').textContent=current.shelfBays;$('footprint').textContent=current.footprint+' m²';$('volume').textContent=(hasGoods?current.chargeableVolume:0)+' m³';
-  $('share').textContent='You use '+(hasGoods?(current.chargeableVolume/112.5*100):0).toFixed(1)+'% of usable storage';preview.update(items);
+  $('share').textContent=T('You use {pct}% of usable storage',{pct:(hasGoods?(current.chargeableVolume/112.5*100):0).toFixed(1)});preview.update(items);
   if(invalidQuantity){$('pallets').textContent='—';$('shelves').textContent='—';$('footprint').textContent='—';$('volume').textContent='—';$('range').textContent='Enter a valid quantity';$('availability').textContent='Use a non-negative whole number for each carton or pallet quantity.';return}
   if(!hasGoods){$('range').textContent='Add goods to see an estimate';$('availability').textContent='Choose shelf cartons, EU pallets, or both. Net of VAT.';return}
   if(exceedsCalculatorLimit){$('pallets').textContent='—';$('shelves').textContent='—';$('footprint').textContent='—';$('volume').textContent='—';$('share').textContent='Contact us for storage planning';$('range').textContent='Contact us to plan this quantity';$('availability').textContent='Online estimates support up to 100,000 units per line. Use the contact form below for larger quantities.';$('quote').textContent='Contact us to plan storage';priceEstimate={availability:'check'};return}
@@ -111,15 +112,15 @@ async function update(){
       if(data.availability==='check'){needsCapacityPlanning=true;$('range').textContent='Contact us to plan storage';$('availability').textContent='This quantity is above the self-service capacity estimate. Use the contact form below and we will help plan the space and timing.';$('quote').textContent='Contact us to plan storage';priceEstimate={availability:'check'};return}
       if(data.availability!=='quote'||!Number.isFinite(data.rangeLow)||!Number.isFinite(data.rangeHigh))throw new Error('Storage quote returned an invalid estimate');
       priceEstimate={rangeLow:data.rangeLow,rangeHigh:data.rangeHigh,availability:'quote'};
-      $('range').textContent=data.rangeLow+'–'+data.rangeHigh+' PLN/month';$('availability').textContent='Estimated range, net of VAT. Final quote in writing.';
+      $('range').textContent=T('{low}–{high} PLN/month',{low:data.rangeLow,high:data.rangeHigh});$('availability').textContent='Estimated range, net of VAT. Final quote in writing.';
     }catch(error){if(requestId!==requestNumber)return;console.error('Storage price estimate unavailable:',error);setPriceError()}
   },250)
 }
 update();
 (async()=>{try{const c=window.ACE_CONFIG;if(!c?.supabaseUrl)return;const h={'Content-Type':'application/json'};if(c.supabaseAnonKey){h.apikey=c.supabaseAnonKey;h.Authorization='Bearer '+c.supabaseAnonKey}
 const r=await fetch(c.supabaseUrl+'/rest/v1/rpc/storage_tariff',{method:'POST',headers:h,body:'{}'});if(!r.ok)return;const t=await r.json(),v=t.services||{},f=n=>Number(n).toFixed(2).replace('.',',');
-const txt={pick:v.pick_xs&&v.pick_xl?'from '+f(v.pick_xs.net)+' PLN per order':'',return:v.return_xs?'from '+f(v.return_xs.net)+' PLN per return':'',receiving:v.receiving_pallet?f(v.receiving_pallet.net)+' PLN per pallet · '+f(v.receiving_carton.net)+' PLN per carton':'',consultation:v.consultation_hour?f(v.consultation_hour.net)+' PLN per hour':''};
-for(const e of document.querySelectorAll('.ap'))if(txt[e.dataset.k])e.textContent='· '+txt[e.dataset.k]+' (net)'}catch(e){console.error('Add-on prices unavailable',e)}})();
+const txt={pick:v.pick_xs&&v.pick_xl?T('from {price} PLN per order (net)',{price:f(v.pick_xs.net)}):'',return:v.return_xs?T('from {price} PLN per return (net)',{price:f(v.return_xs.net)}):'',receiving:v.receiving_pallet?T('{pallet} PLN per pallet · {carton} PLN per carton (net)',{pallet:f(v.receiving_pallet.net),carton:f(v.receiving_carton.net)}):'',consultation:v.consultation_hour?T('{price} PLN per hour (net)',{price:f(v.consultation_hour.net)}):''};
+for(const e of document.querySelectorAll('.ap'))if(txt[e.dataset.k])e.textContent='· '+txt[e.dataset.k]}catch(e){console.error('Add-on prices unavailable',e)}})();
 $('quote').onclick=async()=>{
   const items=lines(), quantityStatus=getQuantityStatus(items), exceedsCalculatorLimit=quantityStatus.exceedsLimit;
   if(!quantityStatus.hasGoods||quantityStatus.invalid)return;
