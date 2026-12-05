@@ -27,9 +27,31 @@ function parseDetails(raw: unknown): Record<string, string | string[]> {
   return out;
 }
 const labelOf = (k: string) => TEXT_FIELDS[k]?.[0] ?? LIST_FIELDS[k] ?? k;
-const asText = (d: Record<string, string | string[]>) => Object.entries(d).map(([k, v]) => `${labelOf(k)}: ${Array.isArray(v) ? v.join(', ') : v}`).join('\n');
+// The calculator sends its result as JSON; staff read it as plain lines.
+function calcLines(raw: string): string[] {
+  try {
+    const c = JSON.parse(raw) as Record<string, any>;
+    const out: string[] = [];
+    for (const l of Array.isArray(c.lines) ? c.lines : []) {
+      const q = Number(l.quantity) || 0;
+      if (l.storageType === 'eu-pallet') out.push(`${q} EU pallet${q === 1 ? '' : 's'}, ${Number(l.palletHeight || l.height) || 100} cm high`);
+      else out.push(`${q} carton${q === 1 ? '' : 's'} on ${l.storageType === 'shelf' ? 'shelves' : 'pallets'}, ${l.length} x ${l.width} x ${l.height} cm, ${l.stackable === false ? 'not stackable' : 'up to ' + (l.maxLayers || 1) + ' layer(s)'}`);
+    }
+    const sp = [c.palletPlaces != null && `${c.palletPlaces} pallet places`, c.shelfBays != null && `${c.shelfBays} shelf bays`, c.footprintM2 != null && `${c.footprintM2} m² floor`, c.chargeableVolumeM3 != null && `${c.chargeableVolumeM3} m³ chargeable`].filter(Boolean);
+    if (sp.length) out.push('Space: ' + sp.join(', '));
+    const e = c.estimatedPrice;
+    if (e && Number.isFinite(e.rangeLow) && Number.isFinite(e.rangeHigh)) out.push(`Estimated price: ${e.rangeLow}-${e.rangeHigh} PLN/month, net of VAT`);
+    if (c.planningRequired) out.push('Needs capacity planning (above the self-service estimate)');
+    return out.length ? out : [raw];
+  } catch { return [raw]; }
+}
+const valueLines = (k: string, v: string | string[]): string[] => k === 'storageCalculation' && typeof v === 'string' ? calcLines(v) : [Array.isArray(v) ? v.join(', ') : v];
+const asText = (d: Record<string, string | string[]>) => Object.entries(d).map(([k, v]) => {
+  const l = valueLines(k, v);
+  return l.length > 1 ? `${labelOf(k)}:\n${l.map((x) => '  ' + x).join('\n')}` : `${labelOf(k)}: ${l[0]}`;
+}).join('\n');
 const asRows = (d: Record<string, string | string[]>) => Object.entries(d).map(([k, v]) =>
-  `<tr><td style="padding:4px 14px 4px 0;color:#666;vertical-align:top">${esc(labelOf(k))}</td><td style="padding:4px 0">${esc(Array.isArray(v) ? v.join(', ') : v)}</td></tr>`).join('');
+  `<tr><td style="padding:4px 14px 4px 0;color:#666;vertical-align:top">${esc(labelOf(k))}</td><td style="padding:4px 0">${valueLines(k, v).map(esc).join('<br>')}</td></tr>`).join('');
 
 Deno.serve(withMonitoring('lead', async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(req) });
