@@ -197,9 +197,8 @@ function addGoods(scene, lines) {
         const actualCount = Math.min(actualRemaining, perBay);
         const count = Math.min(previewRemaining, actualCount, Math.ceil(previewRemaining / slotsLeft));
         for (let item = 0; item < count; item++) {
-          const sampleIndex = count === actualCount ? item : Math.floor(item * actualCount / count);
-          const layer = Math.floor(sampleIndex / perLayer);
-          const cell = sampleIndex % perLayer;
+          const layer = item % maxLayers;
+          const cell = Math.floor(item / maxLayers);
           const col = cell % grid.along;
           const row = Math.floor(cell / grid.along);
           const y = slot.shelfTop + layer * height + height / 2;
