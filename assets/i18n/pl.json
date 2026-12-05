@@ -574,6 +574,7 @@
  "PNG, JPG or WebP, up to 1 MB. Square or transparent logos look best. It shows in your dashboard avatar.": "PNG, JPG lub WebP, do 1 MB. Najlepiej wyglądają kwadratowe lub przezroczyste logo. Wyświetla się jako awatar w Twoim panelu.",
  "PVM code (VAT)": "Kod PVM (VAT)",
  "Packaging": "Opakowania",
+ "Packaging materials": "Materiały pakowe",
  "Packaging registration for the same countries.": "Rejestracja opakowań w tych samych krajach.",
  "Packed": "Spakowane",
  "Pallet height cm": "Wysokość palety (cm)",
@@ -705,6 +706,7 @@
  "Shelf bays": "Pola regałowe",
  "Shelf space": "Miejsce na półkach",
  "Shelf storage": "Magazynowanie na półkach",
+ "Ship in original box (no repacking)": "Wysyłka w oryginalnym kartonie (bez przepakowywania)",
  "Ship your goods to us, then track imports, stock and orders from one login.": "Wyślij towar do nas, a potem śledź importy, stany i zamówienia z jednego logowania.",
  "Shipped": "Wysłane",
  "Shipping and carrier labels": "Wysyłka i etykiety kurierskie",
@@ -972,8 +974,6 @@
  "e.g. 6": "np. 6",
  "from 2.89 zł<0/><1>per order, by parcel size (up to 11.50 zł)</1>": "od 2,89 zł<0/><1>za zamówienie, zależnie od wielkości paczki (do 11,50 zł)</1>",
  "from 3.90 zł<0/><1>per return, by parcel size (up to 15.50 zł)</1>": "od 3,90 zł<0/><1>za zwrot, zależnie od wielkości paczki (do 15,50 zł)</1>",
- "from {price} PLN per order (net)": "od {price} PLN za zamówienie (netto)",
- "from {price} PLN per return (net)": "od {price} PLN za zwrot (netto)",
  "hello@2ace.pl": "hello@2ace.pl",
  "https://": "https://",
  "incomplete": "niekompletna",
@@ -985,7 +985,11 @@
  "ul. Ostrobramska 101A lok. 301, 04-041 Warszawa, Poland": "ul. Ostrobramska 101A lok. 301, 04-041 Warszawa, Polska",
  "unpaid": "nieopłacona",
  "void": "unieważniona",
+ "{basic} PLN basic, {inspect} PLN with inspection (net)": "{basic} PLN podstawowo, {inspect} PLN z kontrolą (netto)",
  "{low}–{high} PLN/month": "{low}–{high} PLN/miesiąc",
  "{pallet} PLN per pallet · {carton} PLN per carton (net)": "{pallet} PLN za paletę · {carton} PLN za karton (netto)",
- "{price} PLN per hour (net)": "{price} PLN za godzinę (netto)"
+ "{price} PLN per hour (net)": "{price} PLN za godzinę (netto)",
+ "{price} PLN per order (net)": "{price} PLN za zamówienie (netto)",
+ "{price} PLN per unit, {pallet} PLN per pallet (net)": "{price} PLN za sztukę, {pallet} PLN za paletę (netto)",
+ "{xs} / {s} / {m} / {l} PLN by parcel size, +{extra} PLN per extra item (net)": "{xs} / {s} / {m} / {l} PLN wg rozmiaru paczki, +{extra} PLN za każdy dodatkowy produkt (netto)"
 }

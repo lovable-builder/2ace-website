@@ -29,6 +29,8 @@
 <h2>Add-ons</h2><div class="addons">
 <label class="addon"><input type="checkbox" name="addon" value="Pick and pack"> Pick and pack <small class="ap" data-k="pick"></small></label>
 <label class="addon"><input type="checkbox" name="addon" value="Returns handling"> Returns handling <small class="ap" data-k="return"></small></label>
+<label class="addon"><input type="checkbox" name="addon" value="Ship in original box (no repacking)"> Ship in original box (no repacking) <small class="ap" data-k="asis"></small></label>
+<label class="addon"><input type="checkbox" name="addon" value="Packaging materials"> Packaging materials <small class="ap" data-k="packaging"></small></label>
 <label class="addon"><input type="checkbox" name="addon" value="Receiving"> Receiving <small class="ap" data-k="receiving"></small></label>
 <label class="addon"><input type="checkbox" name="addon" value="Relabelling or kitting"> Relabelling or kitting</label>
 <label class="addon"><input type="checkbox" name="addon" value="Company set-up consultation"> Company set-up consultation <small class="ap" data-k="consultation"></small></label>
@@ -103,7 +105,7 @@ async function update(){
 update();
 (async()=>{try{const c=window.ACE_CONFIG;if(!c?.supabaseUrl)return;const h={'Content-Type':'application/json'};if(c.supabaseAnonKey){h.apikey=c.supabaseAnonKey;h.Authorization='Bearer '+c.supabaseAnonKey}
 const r=await fetch(c.supabaseUrl+'/rest/v1/rpc/storage_tariff',{method:'POST',headers:h,body:'{}'});if(!r.ok)return;const t=await r.json(),v=t.services||{},f=n=>Number(n).toFixed(2).replace('.',',');
-const txt={pick:v.pick_xs&&v.pick_xl?T('from {price} PLN per order (net)',{price:f(v.pick_xs.net)}):'',return:v.return_xs?T('from {price} PLN per return (net)',{price:f(v.return_xs.net)}):'',receiving:v.receiving_pallet?T('{pallet} PLN per pallet · {carton} PLN per carton (net)',{pallet:f(v.receiving_pallet.net),carton:f(v.receiving_carton.net)}):'',consultation:v.consultation_hour?T('{price} PLN per hour (net)',{price:f(v.consultation_hour.net)}):''};
+const txt={pick:v.pick_xs&&v.pick_l&&v.pick_extra_item?T('{xs} / {s} / {m} / {l} PLN by parcel size, +{extra} PLN per extra item (net)',{xs:f(v.pick_xs.net),s:f(v.pick_s.net),m:f(v.pick_m.net),l:f(v.pick_l.net),extra:f(v.pick_extra_item.net)}):'',asis:v.pick_asis&&v.pallet_dispatch?T('{price} PLN per unit, {pallet} PLN per pallet (net)',{price:f(v.pick_asis.net),pallet:f(v.pallet_dispatch.net)}):'',packaging:v.packaging_materials?T('{price} PLN per order (net)',{price:f(v.packaging_materials.net)}):'',return:v.return_basic&&v.return_inspect?T('{basic} PLN basic, {inspect} PLN with inspection (net)',{basic:f(v.return_basic.net),inspect:f(v.return_inspect.net)}):'',receiving:v.receiving_pallet?T('{pallet} PLN per pallet · {carton} PLN per carton (net)',{pallet:f(v.receiving_pallet.net),carton:f(v.receiving_carton.net)}):'',consultation:v.consultation_hour?T('{price} PLN per hour (net)',{price:f(v.consultation_hour.net)}):''};
 for(const e of document.querySelectorAll('.ap'))if(txt[e.dataset.k])e.textContent='· '+txt[e.dataset.k]}catch(e){console.error('Add-on prices unavailable',e)}})();
 $('quote').onclick=async()=>{
   const items=lines(), quantityStatus=getQuantityStatus(items), exceedsCalculatorLimit=quantityStatus.exceedsLimit;

@@ -574,6 +574,7 @@
  "PNG, JPG or WebP, up to 1 MB. Square or transparent logos look best. It shows in your dashboard avatar.": "支持 PNG、JPG 或 WebP，最大 1 MB。方形或透明背景的标志效果最佳。它将显示在您控制台的头像中。",
  "PVM code (VAT)": "PVM 代码（增值税号）",
  "Packaging": "包装",
+ "Packaging materials": "包装材料",
  "Packaging registration for the same countries.": "已在相同国家完成包装注册。",
  "Packed": "已打包",
  "Pallet height cm": "托盘高度(厘米)",
@@ -705,6 +706,7 @@
  "Shelf bays": "货架格",
  "Shelf space": "货架空间",
  "Shelf storage": "货架仓储",
+ "Ship in original box (no repacking)": "原箱发货(无需重新包装)",
  "Ship your goods to us, then track imports, stock and orders from one login.": "把货物发给我们，然后在一个登录账户中跟踪进口、库存和订单。",
  "Shipped": "已发货",
  "Shipping and carrier labels": "运输与快递面单",
@@ -972,8 +974,6 @@
  "e.g. 6": "例如 6",
  "from 2.89 zł<0/><1>per order, by parcel size (up to 11.50 zł)</1>": "2.89 zł 起<0/><1>每单，按包裹大小计算（最高 11.50 zł）</1>",
  "from 3.90 zł<0/><1>per return, by parcel size (up to 15.50 zł)</1>": "3.90 zł 起<0/><1>每件退货，按包裹大小计算（最高 15.50 zł）</1>",
- "from {price} PLN per order (net)": "每单 {price} 兹罗提起(不含税)",
- "from {price} PLN per return (net)": "每个退货 {price} 兹罗提起(不含税)",
  "hello@2ace.pl": "hello@2ace.pl",
  "https://": "https://",
  "incomplete": "未完成",
@@ -985,7 +985,11 @@
  "ul. Ostrobramska 101A lok. 301, 04-041 Warszawa, Poland": "ul. Ostrobramska 101A lok. 301, 04-041 Warszawa（华沙）, Poland（波兰）",
  "unpaid": "未支付",
  "void": "已作废",
+ "{basic} PLN basic, {inspect} PLN with inspection (net)": "基础 {basic} 兹罗提,含检查 {inspect} 兹罗提(不含税)",
  "{low}–{high} PLN/month": "{low}–{high} 兹罗提/月",
  "{pallet} PLN per pallet · {carton} PLN per carton (net)": "每托盘 {pallet} 兹罗提 · 每纸箱 {carton} 兹罗提(不含税)",
- "{price} PLN per hour (net)": "每小时 {price} 兹罗提(不含税)"
+ "{price} PLN per hour (net)": "每小时 {price} 兹罗提(不含税)",
+ "{price} PLN per order (net)": "每单 {price} 兹罗提(不含税)",
+ "{price} PLN per unit, {pallet} PLN per pallet (net)": "每件 {price} 兹罗提,每托盘 {pallet} 兹罗提(不含税)",
+ "{xs} / {s} / {m} / {l} PLN by parcel size, +{extra} PLN per extra item (net)": "按包裹尺寸 {xs} / {s} / {m} / {l} 兹罗提,每多一件 +{extra} 兹罗提(不含税)"
 }
