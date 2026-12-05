@@ -3,6 +3,14 @@ const FROM = Deno.env.get('EMAIL_FROM') ?? '2ACE <onboarding@resend.dev>';
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
+// Plain-text twin of the HTML. Mail with both parts, and a text part that matches, is filtered far less often than HTML only.
+export function toText(html: string): string {
+  return html
+    .replace(/<(br|\/p|\/h1|\/tr|\/div)\s*\/?>/gi, '\n').replace(/<\/td>/gi, ' ')
+    .replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 export type Attachment = { filename: string; content: string };   // content is base64
 export async function sendEmail(o: { to: string | string[]; subject: string; html: string; replyTo?: string; attachments?: Attachment[] }) {
   const key = Deno.env.get('RESEND_API_KEY');
@@ -11,7 +19,7 @@ export async function sendEmail(o: { to: string | string[]; subject: string; htm
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: FROM, to: o.to, subject: o.subject, html: o.html, reply_to: o.replyTo, ...(o.attachments?.length ? { attachments: o.attachments } : {}) }),
+      body: JSON.stringify({ from: FROM, to: o.to, subject: o.subject, html: o.html, text: toText(o.html), reply_to: o.replyTo, ...(o.attachments?.length ? { attachments: o.attachments } : {}) }),
     });
     if (!r.ok) { console.error('resend error', r.status, await r.text()); return false; }
     return true;
