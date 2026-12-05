@@ -51,8 +51,17 @@ function lineRow(v){
   if(v.storageType==='eu-pallet'){
     div.innerHTML=`<strong class="line-type">EU pallets · 120 × 80 cm</strong><label>Qty<input class="q" type="number" min="0" max="100000" step="1" value="${v.quantity}"></label><label>Pallet height cm<input class="ph" type="number" min="15" max="240" value="${v.palletHeight}"></label><button class="remove" type="button" aria-label="Remove line">×</button>`;
   }else{
-    div.innerHTML=`<strong class="line-type">Cartons on shelves</strong><label>L cm<input class="l" type="number" min="1" max="240" value="${v.length}"></label><label>W cm<input class="w" type="number" min="1" max="240" value="${v.width}"></label><label>H cm<input class="h" type="number" min="1" max="240" value="${v.height}"></label><label>Qty<input class="q" type="number" min="0" max="100000" step="1" value="${v.quantity}"></label><label class="stack">Can stack?<select class="stackable"><option value="yes">Yes</option><option value="no">No</option></select></label><label class="stack">Maximum layers<select class="layers"><option value="1">1</option><option value="2">2</option></select></label><button class="remove" type="button" aria-label="Remove line">×</button>`;
-    div.querySelector('.stackable').value=v.stackable?'yes':'no';div.querySelector('.layers').value=String(v.maxLayers||2);
+    div.innerHTML=`<strong class="line-type">Cartons on shelves</strong><label>L cm<input class="l" type="number" min="1" max="240" value="${v.length}"></label><label>W cm<input class="w" type="number" min="1" max="240" value="${v.width}"></label><label>H cm<input class="h" type="number" min="1" max="240" value="${v.height}"></label><label>Qty<input class="q" type="number" min="0" max="100000" step="1" value="${v.quantity}"></label><label class="stack">Can stack?<select class="stackable"><option value="yes">Yes</option><option value="no">No</option></select></label><label class="stack">Maximum layers<select class="layers"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label><button class="remove" type="button" aria-label="Remove line">×</button>`;
+    div.querySelector('.stackable').value=v.stackable?'yes':'no';
+    const heightInput=div.querySelector('.h'), layerSelect=div.querySelector('.layers');
+    layerSelect.value=String(v.maxLayers||2);
+    const updateLayerOptions=()=>{
+      const maxLayers=Math.max(1,Math.min(4,Math.floor(115/(Number(heightInput.value)||1))));
+      for(const option of layerSelect.options)option.disabled=Number(option.value)>maxLayers;
+      if(Number(layerSelect.value)>maxLayers)layerSelect.value=String(maxLayers);
+    };
+    updateLayerOptions();
+    heightInput.addEventListener('input',updateLayerOptions);
   }
   if(Number.isInteger(v.shelfSlot))div.dataset.shelfSlot=String(v.shelfSlot);
   div.querySelector('.remove').onclick=()=>{div.remove();update()};

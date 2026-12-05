@@ -27,6 +27,23 @@ Deno.test('supports shelf cartons and EU pallets independently and together', ()
   assertEquals(q.envelopeVolume, 6.06);
 });
 
+Deno.test('allows three or four shelf layers only when carton height permits', () => {
+  const threeLayers = packGoods([
+    { storageType: 'shelf', length: 40, width: 30, height: 30, quantity: 100, maxLayers: 4 },
+  ]);
+  assertEquals(threeLayers.shelfBays, 5);
+
+  const fourLayers = packGoods([
+    { storageType: 'shelf', length: 40, width: 30, height: 20, quantity: 100, maxLayers: 4 },
+  ]);
+  assertEquals(fourLayers.shelfBays, 4);
+
+  const heightLimited = packGoods([
+    { storageType: 'shelf', length: 40, width: 30, height: 40, quantity: 100, maxLayers: 4 },
+  ]);
+  assertEquals(heightLimited.shelfBays, 7);
+});
+
 Deno.test('profit floor holds across small and large quantities', () => {
   for (const quantity of [1, 10, 100, 1000]) {
     const q = calculateStorage([{ length: 20, width: 20, height: 20, quantity }]);

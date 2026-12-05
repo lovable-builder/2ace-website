@@ -18,16 +18,19 @@ Deno.serve(withMonitoring('storage-quote', async (req) => {
     floorMultiplier: Number(s.floor_multiplier), minimumMonthly: Number(s.minimum_monthly),
     minimumVolume: Number(s.minimum_volume),
   };
-  const lines = (Array.isArray(b.lines) ? b.lines : []).slice(0, 20).map((x: any) => ({
-    storageType: x.storageType === 'shelf' ? 'shelf' : x.storageType === 'eu-pallet' ? 'eu-pallet' : 'cartons-on-pallet',
-    length: Math.min(240, Math.max(1, Number(x.length) || 1)),
-    width: Math.min(240, Math.max(1, Number(x.width) || 1)),
-    height: Math.min(240, Math.max(1, Number(x.height) || 1)),
-    palletHeight: Math.min(240, Math.max(15, Number(x.palletHeight) || 100)),
-    quantity: Math.min(100000, Math.max(0, Number(x.quantity) || 0)),
-    stackable: x.stackable !== false,
-    maxLayers: Math.min(2, Math.max(1, Number(x.maxLayers) || 2)),
-  })) as BoxLine[];
+  const lines = (Array.isArray(b.lines) ? b.lines : []).slice(0, 20).map((x: any) => {
+    const storageType = x.storageType === 'shelf' ? 'shelf' : x.storageType === 'eu-pallet' ? 'eu-pallet' : 'cartons-on-pallet';
+    return {
+      storageType,
+      length: Math.min(240, Math.max(1, Number(x.length) || 1)),
+      width: Math.min(240, Math.max(1, Number(x.width) || 1)),
+      height: Math.min(240, Math.max(1, Number(x.height) || 1)),
+      palletHeight: Math.min(240, Math.max(15, Number(x.palletHeight) || 100)),
+      quantity: Math.min(100000, Math.max(0, Number(x.quantity) || 0)),
+      stackable: x.stackable !== false,
+      maxLayers: Math.min(storageType === 'shelf' ? 4 : 2, Math.max(1, Number(x.maxLayers) || 2)),
+    };
+  }) as BoxLine[];
   if (!lines.length) return json(req, { error: 'invalid lines' }, 400);
   const existing = Math.min(112.5, Math.max(0, Number(b.existingBillableM3) || 0));
   const r = calculateStorage(lines, settings, existing);
