@@ -24,7 +24,7 @@ Deno.test('supports shelf cartons and EU pallets independently and together', ()
   assertEquals(q.shelfBays, 7);
   assertEquals(q.palletPlaces, 2);
   assertEquals(q.footprint, 1.92);
-  assertEquals(q.envelopeVolume, 6.06);
+  assertEquals(q.envelopeVolume, 11.773);
 });
 
 Deno.test('allows three or four shelf layers only when carton height permits', () => {

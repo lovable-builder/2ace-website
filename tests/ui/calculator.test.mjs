@@ -61,7 +61,12 @@ const mixed = storage.summarize([
 ]);
 assert.equal(mixed.shelfBays, 7);
 assert.equal(mixed.palletPlaces, 2);
-assert.equal(mixed.envelopeVolume, 6.06);
+assert.equal(mixed.envelopeVolume, 11.773);
+
+// Shelf goods are charged for the whole bays they occupy, not just their own volume.
+const poorFit = storage.summarize([{ storageType: 'shelf', length: 40, width: 40, height: 30, quantity: 1000, stackable: true, maxLayers: 3 }]);
+assert.equal(poorFit.shelfBays, 84);
+assert.equal(poorFit.chargeableVolume, 118.3);
 
 const page = fs.readFileSync(ROOT + '/calculator.html', 'utf8');
 assert.match(page, /headers\.apikey=config\.supabaseAnonKey/);

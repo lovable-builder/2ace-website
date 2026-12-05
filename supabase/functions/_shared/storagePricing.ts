@@ -43,6 +43,7 @@ export const DEFAULT_STORAGE_SETTINGS: StorageSettings = {
   minimumVolume: 1,
 };
 
+const SHELF_BAY_M3 = 1.7 * 0.72 * 1.15; // one shelf bay: 170 x 72 cm footprint, 1.15 m usable height
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, Number.isFinite(n) ? n : min));
 
 export function packGoods(lines: BoxLine[]) {
@@ -68,8 +69,10 @@ export function packGoods(lines: BoxLine[]) {
       const heightM = h / 100;
       const heightLimit = Math.max(1, Math.floor(1.15 / heightM));
       const layers = line.stackable === false ? 1 : Math.min(heightLimit, Math.floor(clamp(line.maxLayers ?? 2, 1, heightLimit)));
-      shelfBays += Math.ceil(quantity / (perLayer * layers));
-      envelopeVolume += quantity * (l * w * h / 1_000_000) * 1.15;
+      const bays = Math.ceil(quantity / (perLayer * layers));
+      shelfBays += bays;
+      // Space the goods block is the larger of their own volume (+15% handling gap) and the whole bays they occupy.
+      envelopeVolume += Math.max(quantity * (l * w * h / 1_000_000) * 1.15, bays * SHELF_BAY_M3);
       continue;
     }
     const footprintOptions = [
