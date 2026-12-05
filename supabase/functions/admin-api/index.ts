@@ -599,10 +599,11 @@ const actions: Record<string, { roles?: StaffRole[]; run: (s: StaffCtx, b: Recor
     await admin.from('requests').update(patch).eq('id', id);
     await audit(s, 'request.' + kind, 'requests', id, r.org_id, null, { length: body.length });
     if (kind === 'reply') {
-      await sendEmail({
+      const emailed = await sendEmail({
         to: r.requester_email!, replyTo: TEAM_INBOX, subject: `Re: ${r.subject}`,
         html: layout(r.subject, `<p style="white-space:pre-wrap">${esc(body)}</p><p style="font-size:13px;color:#666;margin-top:20px">Reply to this email to continue the conversation.</p>`),
       });
+      return { ok: true, emailed };
     }
     return { ok: true };
   } },

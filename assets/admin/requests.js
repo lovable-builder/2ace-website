@@ -42,7 +42,7 @@ async function detail(ctx, root, id) {
   const body = el('textarea', { rows: '6', placeholder: 'Write here…' });
   const send = el('button', { class: 'btn', text: 'Send', onclick: async () => {
     send.disabled = true;
-    try { await ctx.api('request.message', { request_id: id, kind: kind.value, body: body.value }); toast(kind.value === 'reply' ? 'Reply sent' : 'Saved'); detail(ctx, root, id); }
+    try { const res = await ctx.api('request.message', { request_id: id, kind: kind.value, body: body.value }); toast(kind.value === 'reply' ? (res && res.emailed === false ? 'Saved, but the email could NOT be sent. Write to the customer directly.' : 'Reply sent to the customer\'s email') : 'Saved'); detail(ctx, root, id); }
     catch (e) { toast(e.message, true); send.disabled = false; }
   } });
   clear(root).append(
