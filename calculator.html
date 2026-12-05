@@ -21,7 +21,7 @@
 <header class="top"><a class="mark" href="/">2ACE</a><nav><a href="/about">About</a><a href="/quote">Get pricing</a></nav></header>
 <main>
 <p class="sub">Storage & handling</p><h1>Estimate your warehouse space.</h1>
-<p class="lead">Add cartons to shelves, EU pallets to the floor, or combine both. Click an empty shelf bay to add cartons there.</p>
+<p class="lead">Add cartons to shelves, EU pallets to the floor, or combine both. Cartons are stacked automatically as high as the shelf allows. Click an empty shelf bay to add cartons there.</p>
 <div class="layout">
 <section class="panel"><h2>Your goods</h2><div id="goods" class="goods"></div><div class="add-actions"><button id="add-shelf" class="add" type="button">+ Add cartons to shelves</button><button id="add-pallet" class="add" type="button">+ Add EU pallet</button></div>
 <div class="summary"><div class="metric"><span>Pallet places</span><b id="pallets">0</b></div><div class="metric"><span>Shelf bays</span><b id="shelves">0</b></div><div class="metric"><span>Floor footprint</span><b id="footprint">0 m²</b></div><div class="metric"><span>Chargeable volume</span><b id="volume">0 m³</b></div></div>
@@ -47,30 +47,14 @@ import {summarize, getQuantityStatus} from '/assets/calculator/storage.js';
 import {createWarehousePreview, drawWarehouseFallback} from '/assets/calculator/warehouse.js';
 const $=id=>document.getElementById(id), goods=$('goods');
 const T=(k,v)=>window.aceI18n?window.aceI18n.t(k,v):k.replace(/\{(\w+)\}/g,(m,n)=>v&&n in v?v[n]:m);
-const shelfDefaults={storageType:'shelf',length:40,width:30,height:30,quantity:1,stackable:true,maxLayers:2};
+const shelfDefaults={storageType:'shelf',length:40,width:30,height:30,quantity:1};
 const palletDefaults={storageType:'eu-pallet',quantity:1,palletHeight:100};
 function lineRow(v){
   const div=document.createElement('div');div.className='line';div.dataset.storageType=v.storageType;
   if(v.storageType==='eu-pallet'){
     div.innerHTML=`<strong class="line-type">EU pallets · 120 × 80 cm</strong><label>Qty<input class="q" type="number" min="0" max="100000" step="1" value="${v.quantity}"></label><label>Pallet height cm<input class="ph" type="number" min="15" max="240" value="${v.palletHeight}"></label><button class="remove" type="button" aria-label="Remove line">×</button>`;
   }else{
-    div.innerHTML=`<strong class="line-type">Cartons on shelves</strong><label>L cm<input class="l" type="number" min="1" max="240" value="${v.length}"></label><label>W cm<input class="w" type="number" min="1" max="240" value="${v.width}"></label><label>H cm<input class="h" type="number" min="1" max="240" value="${v.height}"></label><label>Qty<input class="q" type="number" min="0" max="100000" step="1" value="${v.quantity}"></label><label class="stack">Can stack?<select class="stackable"><option value="yes">Yes</option><option value="no">No</option></select></label><label class="stack">${T('Maximum layers (up to {n})',{n:'<span class="layer-limit"></span>'})}<input class="layers" type="number" min="1" max="2" step="1" value="${v.maxLayers||2}"></label><button class="remove" type="button" aria-label="Remove line">×</button>`;
-    div.querySelector('.stackable').value=v.stackable?'yes':'no';
-    const heightInput=div.querySelector('.h'), layerInput=div.querySelector('.layers');
-    const updateLayerLimit=()=>{
-      const maxLayers=Math.max(1,Math.floor(115/(Number(heightInput.value)||1)));
-      layerInput.max=String(maxLayers);
-      div.querySelector('.layer-limit').textContent=String(maxLayers);
-      if(Number(layerInput.value)>maxLayers)layerInput.value=String(maxLayers);
-    };
-    const normalizeLayerInput=()=>{
-      const maxLayers=Math.max(1,Math.floor(115/(Number(heightInput.value)||1)));
-      layerInput.value=String(Math.min(maxLayers,Math.max(1,Math.floor(Number(layerInput.value)||1))));
-      update();
-    };
-    updateLayerLimit();
-    heightInput.addEventListener('input',updateLayerLimit);
-    layerInput.addEventListener('change',normalizeLayerInput);
+    div.innerHTML=`<strong class="line-type">Cartons on shelves</strong><label>L cm<input class="l" type="number" min="1" max="240" value="${v.length}"></label><label>W cm<input class="w" type="number" min="1" max="240" value="${v.width}"></label><label>H cm<input class="h" type="number" min="1" max="240" value="${v.height}"></label><label>Qty<input class="q" type="number" min="0" max="100000" step="1" value="${v.quantity}"></label><button class="remove" type="button" aria-label="Remove line">×</button>`;
   }
   if(Number.isInteger(v.shelfSlot))div.dataset.shelfSlot=String(v.shelfSlot);
   div.querySelector('.remove').onclick=()=>{div.remove();update()};
@@ -85,7 +69,7 @@ $('add-pallet').onclick=addPalletLine;
 const lines=()=>[...goods.querySelectorAll('.line')].map(x=>{
   const base={storageType:x.dataset.storageType,quantity:+x.querySelector('.q').value};
   if(base.storageType==='eu-pallet')return {...base,length:120,width:80,height:+x.querySelector('.ph').value,palletHeight:+x.querySelector('.ph').value};
-  return {...base,length:+x.querySelector('.l').value,width:+x.querySelector('.w').value,height:+x.querySelector('.h').value,stackable:x.querySelector('.stackable').value==='yes',maxLayers:+x.querySelector('.layers').value,...(x.dataset.shelfSlot?{shelfSlot:+x.dataset.shelfSlot}:{})};
+  return {...base,length:+x.querySelector('.l').value,width:+x.querySelector('.w').value,height:+x.querySelector('.h').value,...(x.dataset.shelfSlot?{shelfSlot:+x.dataset.shelfSlot}:{})};
 });
 let current=summarize(lines()), preview=null, priceEstimate=null, timer, requestNumber=0, needsCapacityPlanning=false;
 try{preview=createWarehousePreview($('three'),$('fallback'),addShelfLine);$('fallback').style.display='none'}catch(error){console.error('3D preview unavailable:',error);$('three').style.display='none';$('fallback').style.display='block';preview={update:items=>drawWarehouseFallback($('fallback'),items)}}

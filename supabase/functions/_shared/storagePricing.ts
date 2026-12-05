@@ -68,7 +68,7 @@ export function packGoods(lines: BoxLine[]) {
       perLayer = Math.max(1, perLayer);
       const heightM = h / 100;
       const heightLimit = Math.max(1, Math.floor(1.15 / heightM));
-      const layers = line.stackable === false ? 1 : Math.min(heightLimit, Math.floor(clamp(line.maxLayers ?? 2, 1, heightLimit)));
+      const layers = heightLimit; // always stacked as high as the shelf allows
       const bays = Math.ceil(quantity / (perLayer * layers));
       shelfBays += bays;
       // Space the goods block is the larger of their own volume (+15% handling gap) and the whole bays they occupy.

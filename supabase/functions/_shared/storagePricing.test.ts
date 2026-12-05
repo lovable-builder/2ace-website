@@ -21,10 +21,10 @@ Deno.test('supports shelf cartons and EU pallets independently and together', ()
     { storageType: 'shelf', length: 40, width: 30, height: 30, quantity: 100, maxLayers: 2 },
     { storageType: 'eu-pallet', palletHeight: 100, quantity: 2, length: 120, width: 80, height: 100 },
   ]);
-  assertEquals(q.shelfBays, 7);
+  assertEquals(q.shelfBays, 5);
   assertEquals(q.palletPlaces, 2);
   assertEquals(q.footprint, 1.92);
-  assertEquals(q.envelopeVolume, 11.773);
+  assertEquals(q.envelopeVolume, 8.958);
 });
 
 Deno.test('allows three or four shelf layers only when carton height permits', () => {
@@ -34,9 +34,9 @@ Deno.test('allows three or four shelf layers only when carton height permits', (
   assertEquals(threeLayers.shelfBays, 5);
 
   const fourLayers = packGoods([
-    { storageType: 'shelf', length: 40, width: 30, height: 20, quantity: 100, maxLayers: 4 },
+    { storageType: 'shelf', length: 40, width: 30, height: 20, quantity: 100, maxLayers: 1, stackable: false },
   ]);
-  assertEquals(fourLayers.shelfBays, 4);
+  assertEquals(fourLayers.shelfBays, 3); // stacking is automatic: the caller's layer settings are ignored
 
   const heightLimited = packGoods([
     { storageType: 'shelf', length: 40, width: 30, height: 40, quantity: 100, maxLayers: 4 },
