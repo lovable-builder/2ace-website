@@ -28,7 +28,7 @@ Deno.serve(withMonitoring('storage-quote', async (req) => {
       palletHeight: Math.min(240, Math.max(15, Number(x.palletHeight) || 100)),
       quantity: Math.min(100000, Math.max(0, Number(x.quantity) || 0)),
       stackable: x.stackable !== false,
-      maxLayers: Math.min(storageType === 'shelf' ? 4 : 2, Math.max(1, Number(x.maxLayers) || 2)),
+      maxLayers: Math.max(1, Math.floor(Number(x.maxLayers) || 2)),
     };
   }) as BoxLine[];
   if (!lines.length) return json(req, { error: 'invalid lines' }, 400);

@@ -45,6 +45,16 @@ const shelfHeightLimited = storage.summarize([
 ]);
 assert.equal(shelfHeightLimited.shelfBays, 7);
 
+const screenshotCartonsAtFourLayers = storage.summarize([
+  { storageType: 'shelf', length: 85, width: 11, height: 11, quantity: 950, stackable: true, maxLayers: 4 },
+]);
+assert.equal(screenshotCartonsAtFourLayers.shelfBays, 20);
+
+const screenshotCartonsAtHeightLimit = storage.summarize([
+  { storageType: 'shelf', length: 85, width: 11, height: 11, quantity: 950, stackable: true, maxLayers: 10 },
+]);
+assert.equal(screenshotCartonsAtHeightLimit.shelfBays, 8);
+
 const mixed = storage.summarize([
   { storageType: 'shelf', length: 40, width: 30, height: 30, quantity: 100, stackable: true, maxLayers: 2 },
   { storageType: 'eu-pallet', palletHeight: 100, quantity: 2 },
@@ -60,7 +70,7 @@ assert.match(page, /Live estimate unavailable/);
 assert.match(page, /Add cartons to shelves/);
 assert.match(page, /Add EU pallet/);
 assert.match(page, /createWarehousePreview\(\$\('three'\),\$\('fallback'\),addShelfLine\)/);
-assert.match(page, /<option value="4">4<\/option>/);
+assert.match(page, /class="layers" type="number"/);
 assert.match(page, /Math\.floor\(115\/\(Number\(heightInput\.value\)\|\|1\)\)/);
 assert.match(page, /availability==='check'/);
 assert.match(page, /Contact us to plan storage/);

@@ -44,6 +44,13 @@ Deno.test('allows three or four shelf layers only when carton height permits', (
   assertEquals(heightLimited.shelfBays, 7);
 });
 
+Deno.test('fits short cartons into all shelf layers allowed by clearance', () => {
+  const q = packGoods([
+    { storageType: 'shelf', length: 85, width: 11, height: 11, quantity: 950, maxLayers: 10 },
+  ]);
+  assertEquals(q.shelfBays, 8);
+});
+
 Deno.test('profit floor holds across small and large quantities', () => {
   for (const quantity of [1, 10, 100, 1000]) {
     const q = calculateStorage([{ length: 20, width: 20, height: 20, quantity }]);

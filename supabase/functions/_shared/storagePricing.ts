@@ -67,7 +67,7 @@ export function packGoods(lines: BoxLine[]) {
       perLayer = Math.max(1, perLayer);
       const heightM = h / 100;
       const heightLimit = Math.max(1, Math.floor(1.15 / heightM));
-      const layers = line.stackable === false ? 1 : Math.min(4, heightLimit, clamp(line.maxLayers ?? 2, 1, 4));
+      const layers = line.stackable === false ? 1 : Math.min(heightLimit, Math.floor(clamp(line.maxLayers ?? 2, 1, heightLimit)));
       shelfBays += Math.ceil(quantity / (perLayer * layers));
       envelopeVolume += quantity * (l * w * h / 1_000_000) * 1.15;
       continue;
