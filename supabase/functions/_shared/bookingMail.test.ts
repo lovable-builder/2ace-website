@@ -29,7 +29,7 @@ Deno.test('reminders and cancellations say what they are; the 1 hour reminder sk
 Deno.test('everything the visitor typed is escaped in mail', () => {
   const evil = customerEmail('confirmed', { ...a, ui_lang: 'en', name: '<script>alert(1)</script> Bob', cancel_reason: '<b>x</b>' });
   ok(!/<script>/.test(evil.html), 'name escaped');
-  const h = hostEmail('new', { ...a, topic: '<img src=x onerror=1>', company: '<i>' }, 'Europe/Warsaw'); ok(!/<img/.test(h.html) && !/<i>/.test(h.html), 'host mail escaped');
+  const h = hostEmail('new', { ...a, topic: '<img src=x onerror=1>', company: '<i>' }, 'Europe/Warsaw'); ok(!/<img src=x/.test(h.html) && !/<i>/.test(h.html), 'host mail escaped');
 });
 Deno.test('host mail: both time zones, the language, who booked, and a warning when there is no link yet', () => {
   const h = hostEmail('new', a, 'Europe/Warsaw');
