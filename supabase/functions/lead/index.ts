@@ -34,10 +34,9 @@ function calcLines(raw: string): string[] {
     const out: string[] = [];
     for (const l of Array.isArray(c.lines) ? c.lines : []) {
       const q = Number(l.quantity) || 0;
-      if (l.storageType === 'eu-pallet') out.push(`${q} EU pallet${q === 1 ? '' : 's'}, ${Number(l.palletHeight || l.height) || 100} cm high`);
-      else out.push(`${q} carton${q === 1 ? '' : 's'} on ${l.storageType === 'shelf' ? 'shelves' : 'pallets'}, ${l.length} x ${l.width} x ${l.height} cm, ${l.stackable === false ? 'not stackable' : 'up to ' + (l.maxLayers || 1) + ' layer(s)'}`);
+      out.push(`${q} carton${q === 1 ? '' : 's'} on shelves, ${l.length} x ${l.width} x ${l.height} cm`);
     }
-    const sp = [c.palletPlaces != null && `${c.palletPlaces} pallet places`, c.shelfBays != null && `${c.shelfBays} shelf bays`, c.footprintM2 != null && `${c.footprintM2} m² floor`, c.chargeableVolumeM3 != null && `${c.chargeableVolumeM3} m³ chargeable`].filter(Boolean);
+    const sp = [c.shelfBays != null && `${c.shelfBays} shelf bays`, c.chargeableVolumeM3 != null && `${c.chargeableVolumeM3} m³ chargeable`].filter(Boolean);
     if (sp.length) out.push('Space: ' + sp.join(', '));
     const e = c.estimatedPrice;
     if (e && Number.isFinite(e.rangeLow) && Number.isFinite(e.rangeHigh)) out.push(`Estimated price: ${e.rangeLow}-${e.rangeHigh} PLN/month, net of VAT`);
