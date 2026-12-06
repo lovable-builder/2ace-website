@@ -90,7 +90,7 @@ const shelfDefaults={storageType:'shelf',length:40,width:30,height:30,quantity:1
 function lineRow(v){
   const div=document.createElement('div');div.className='line';div.dataset.storageType=v.storageType;
   {
-    div.innerHTML=`<strong class="line-type">Cartons on shelves</strong><label>L cm<input class="l" type="number" min="1" max="240" value="${v.length}"></label><label>W cm<input class="w" type="number" min="1" max="240" value="${v.width}"></label><label>H cm<input class="h" type="number" min="1" max="240" value="${v.height}"></label><label>Qty<input class="q" type="number" min="0" max="100000" step="1" value="${v.quantity}"></label><button class="remove" type="button" aria-label="Remove line">×</button>`;
+    div.innerHTML=`<strong class="line-type">Cartons on shelves</strong><label>L cm<input class="l" type="number" min="1" max="240" value="${v.length}"></label><label>W cm<input class="w" type="number" min="1" max="240" value="${v.width}"></label><label>H cm<input class="h" type="number" min="1" max="240" value="${v.height}"></label><label>Cartons<input class="q" type="number" min="0" max="100000" step="1" value="${v.quantity}"></label><label>Items per carton<input class="u" type="number" min="1" max="100000" step="1" placeholder="optional" value="${v.unitsPerCarton||''}"></label><button class="remove" type="button" aria-label="Remove line">×</button>`;
   }
   if(Number.isInteger(v.shelfSlot))div.dataset.shelfSlot=String(v.shelfSlot);
   div.querySelector('.remove').onclick=()=>{div.remove();update()};
@@ -101,7 +101,7 @@ function lineRow(v){
 const addShelfLine=shelfSlot=>{goods.append(lineRow({...shelfDefaults,...(Number.isInteger(shelfSlot)?{shelfSlot}: {})}));update()};
 $('add-shelf').onclick=()=>addShelfLine();
 const lines=()=>[...goods.querySelectorAll('.line')].map(x=>{
-  const base={storageType:x.dataset.storageType,quantity:+x.querySelector('.q').value};
+  const units=Math.floor(+x.querySelector('.u').value),base={storageType:x.dataset.storageType,quantity:+x.querySelector('.q').value,...(units>0?{unitsPerCarton:units}:{})};
   return {...base,length:+x.querySelector('.l').value,width:+x.querySelector('.w').value,height:+x.querySelector('.h').value,...(x.dataset.shelfSlot?{shelfSlot:+x.dataset.shelfSlot}:{})};
 });
 let current=summarize(lines()), preview=null, priceEstimate=null, timer, requestNumber=0, needsCapacityPlanning=false;
