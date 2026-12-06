@@ -46,7 +46,7 @@
 <label class="addon"><input type="checkbox" name="addon" value="Pick and pack"><span class="at"><b>Pick and pack</b><small>We pick, pack and label every order.</small></span><span class="ap" data-k="pick"><b></b><small></small></span></label>
 <label class="addon"><input type="checkbox" name="addon" value="Ship in original box (no repacking)"><span class="at"><b>Ship in original box</b><small>Big boxed items go out as they are. No packing needed.</small></span><span class="ap" data-k="asis"><b></b><small></small></span></label>
 <label class="addon"><input type="checkbox" name="addon" value="Returns handling"><span class="at"><b>Returns handling</b><small>Inspected, graded and restocked within 48 hours.</small></span><span class="ap" data-k="return"><b></b><small></small></span></label>
-<label class="addon"><input type="checkbox" name="addon" value="Relabelling or kitting"><span class="at"><b>Relabelling or kitting</b><small>EU labels, bundles and repacking.</small></span><span class="ap"><b>Quoted for your case</b></span></label>
+<label class="addon"><input type="checkbox" name="addon" value="Relabelling or kitting"><span class="at"><b>Relabelling or kitting</b><small>EU labels, bundles and repacking.</small></span><span class="ap" data-k="relabel"><b>Quoted for your case</b></span></label>
 </div>
 <div class="contact"><label>Your name<input id="name" autocomplete="name"></label><label>Work email<input id="email" type="email" autocomplete="email"></label></div>
 <div class="actions"><button id="quote" class="btn" type="button" disabled>Request a firm quote</button></div><p id="msg" class="msg" role="status"></p>
@@ -139,6 +139,7 @@ const r=await fetch(c.supabaseUrl+'/rest/v1/rpc/storage_tariff',{method:'POST',h
 const has=(...k)=>k.every(x=>v[x]);
 const txt={pick:has('pick_xs','pick_s','pick_m','pick_l','pick_extra_item')?[T('from {price} PLN per order',{price:f(v.pick_xs.net)}),T('XS {xs} · S {s} · M {m} · L {l} PLN · +{extra} PLN per extra item',{xs:f(v.pick_xs.net),s:f(v.pick_s.net),m:f(v.pick_m.net),l:f(v.pick_l.net),extra:f(v.pick_extra_item.net)})]:null,
 asis:has('pick_asis','asis_heavy_surcharge')?[T('{price} PLN per unit',{price:f(v.pick_asis.net)}),T('Heavy items +{heavy} PLN',{heavy:f(v.asis_heavy_surcharge.net)})]:null,
+relabel:has('relabel_unit')?[T('{price} PLN per unit',{price:f(v.relabel_unit.net)}),'']:null,
 return:has('return_basic','return_inspect')?[T('from {price} PLN per return',{price:f(v.return_basic.net)}),T('{price} PLN with inspection',{price:f(v.return_inspect.net)})]:null};
 for(const e of document.querySelectorAll('.ap[data-k]')){const t=txt[e.dataset.k];if(t){e.querySelector('b').textContent=t[0];e.querySelector('small').textContent=t[1]}else e.querySelector('b').textContent=T('Quoted for your case')}}catch(e){console.error('Add-on prices unavailable',e)}})();
 $('quote').onclick=async()=>{
