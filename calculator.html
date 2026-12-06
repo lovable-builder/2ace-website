@@ -14,6 +14,22 @@
 </style>
 <style>
 .line-type{grid-column:1/-1;font-size:13px}.add-actions{display:flex;flex-wrap:wrap;gap:8px}.add-actions .add{margin-top:10px}.summary{grid-template-columns:repeat(2,minmax(0,1fr))}@media(max-width:800px){.summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.addons{gap:0;border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden}
+.addon{display:grid!important;grid-template-columns:20px 1fr auto;gap:4px 14px!important;align-items:start!important;padding:14px 16px;border-top:1px solid var(--line);cursor:pointer}
+.addon:first-child{border-top:0}.addon:hover{background:#faf9f6}.addon input{margin-top:3px}
+.addon .at b{display:block;font-weight:600;font-size:15px}.addon .at small,.addon .ap small{display:block;font-size:12.5px;color:rgba(11,12,14,.62);line-height:1.4;margin-top:2px}
+.addon .ap{text-align:right;max-width:210px}.addon .ap b{display:block;font-weight:600;font-size:15px;white-space:nowrap}
+@media(max-width:560px){.addon{grid-template-columns:20px 1fr}.addon .ap{grid-column:2;text-align:left;max-width:none}}
+.why{margin:56px 0 24px}.why h2{font-size:clamp(26px,3.4vw,40px);line-height:1.1;margin:0 0 12px;max-width:820px}
+.why .lede{max-width:760px;color:rgba(11,12,14,.72);margin:0 0 28px}
+.cmp{display:grid;grid-template-columns:1.1fr 1fr 1.3fr;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+.cmp>div{padding:14px 18px;border-top:1px solid var(--line);font-size:15px}.cmp>div:nth-child(-n+3){border-top:0;font-weight:700;background:#faf9f6}
+.cmp .topic{font-weight:600}.cmp .them{color:rgba(11,12,14,.6)}.cmp .us{background:rgba(227,154,43,.09)}.cmp>div:nth-child(3){background:rgba(227,154,43,.22)}
+@media(max-width:760px){.cmp{grid-template-columns:1fr}.cmp>div:nth-child(-n+3){display:none}.cmp .topic{background:#faf9f6;border-top:1px solid var(--line)}.cmp .them::before{content:'Storage only: ';font-weight:600}.cmp .us::before{content:'2ACE: ';font-weight:600}}
+.proof{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:24px 0}
+.proof div{border:1px solid var(--line);border-radius:12px;background:#fff;padding:16px 18px}.proof b{display:block;font-size:20px;margin-bottom:4px}.proof span{font-size:14px;color:rgba(11,12,14,.68)}
+.why .cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}.why .cta a{display:inline-block;padding:12px 20px;border-radius:8px;font-weight:600;text-decoration:none;border:1px solid var(--ink);color:var(--ink)}.why .cta a.pri{background:var(--amber);border-color:var(--amber)}
 </style>
 <script src="/assets/i18n.js"></script><script src="/assets/consent.js" defer></script>
 </head>
@@ -26,21 +42,46 @@
 <section class="panel"><h2>Your goods</h2><div id="goods" class="goods"></div><div class="add-actions"><button id="add-shelf" class="add" type="button">+ Add cartons to shelves</button><button id="add-pallet" class="add" type="button">+ Add EU pallet</button></div>
 <div class="summary"><div class="metric"><span>Pallet places</span><b id="pallets">0</b></div><div class="metric"><span>Shelf bays</span><b id="shelves">0</b></div><div class="metric"><span>Floor footprint</span><b id="footprint">0 m²</b></div><div class="metric"><span>Chargeable volume</span><b id="volume">0 m³</b></div></div>
 <h2>Estimated monthly range</h2><div id="range" class="range">Add goods to see an estimate</div><p id="availability" class="note">Choose shelf cartons, EU pallets, or both. Net of VAT.</p>
-<h2>Add-ons</h2><div class="addons">
-<label class="addon"><input type="checkbox" name="addon" value="Pick and pack"> Pick and pack <small class="ap" data-k="pick"></small></label>
-<label class="addon"><input type="checkbox" name="addon" value="Returns handling"> Returns handling <small class="ap" data-k="return"></small></label>
-<label class="addon"><input type="checkbox" name="addon" value="Ship in original box (no repacking)"> Ship in original box (no repacking) <small class="ap" data-k="asis"></small></label>
-<label class="addon"><input type="checkbox" name="addon" value="Packaging materials"> Packaging materials <small class="ap" data-k="packaging"></small></label>
-<label class="addon"><input type="checkbox" name="addon" value="Receiving"> Receiving <small class="ap" data-k="receiving"></small></label>
-<label class="addon"><input type="checkbox" name="addon" value="Relabelling or kitting"> Relabelling or kitting</label>
-<label class="addon"><input type="checkbox" name="addon" value="Company set-up consultation"> Company set-up consultation <small class="ap" data-k="consultation"></small></label>
-<label class="addon"><input type="checkbox" name="addon" value="Import and customs coordination"> Import and customs coordination</label>
+<h2>Add-ons</h2><p class="note">Prices in PLN, excluding VAT.</p><div class="addons">
+<label class="addon"><input type="checkbox" name="addon" value="Pick and pack"><span class="at"><b>Pick and pack</b><small>We pick, pack and label every order.</small></span><span class="ap" data-k="pick"><b></b><small></small></span></label>
+<label class="addon"><input type="checkbox" name="addon" value="Ship in original box (no repacking)"><span class="at"><b>Ship in original box</b><small>Big boxed items go out as they are. No packing needed.</small></span><span class="ap" data-k="asis"><b></b><small></small></span></label>
+<label class="addon"><input type="checkbox" name="addon" value="Packaging materials"><span class="at"><b>Packaging materials</b><small>Standard cartons and tape. Skip it if you send your own.</small></span><span class="ap" data-k="packaging"><b></b><small></small></span></label>
+<label class="addon"><input type="checkbox" name="addon" value="Returns handling"><span class="at"><b>Returns handling</b><small>Inspected, graded and restocked within 48 hours.</small></span><span class="ap" data-k="return"><b></b><small></small></span></label>
+<label class="addon"><input type="checkbox" name="addon" value="Receiving"><span class="at"><b>Receiving</b><small>Goods are counted, scanned and put away on arrival.</small></span><span class="ap" data-k="receiving"><b></b><small></small></span></label>
+<label class="addon"><input type="checkbox" name="addon" value="Relabelling or kitting"><span class="at"><b>Relabelling or kitting</b><small>EU labels, bundles and repacking.</small></span><span class="ap"><b>Quoted for your case</b></span></label>
+<label class="addon"><input type="checkbox" name="addon" value="Company set-up consultation"><span class="at"><b>Company set-up consultation</b><small>Opening and running a company in Poland.</small></span><span class="ap" data-k="consultation"><b></b><small></small></span></label>
+<label class="addon"><input type="checkbox" name="addon" value="Import and customs coordination"><span class="at"><b>Import and customs coordination</b><small>Freight booking and clearance into Poland.</small></span><span class="ap"><b>Quoted for your case</b></span></label>
 </div>
 <div class="contact"><label>Your name<input id="name" autocomplete="name"></label><label>Work email<input id="email" type="email" autocomplete="email"></label></div>
 <div class="actions"><button id="quote" class="btn" type="button" disabled>Request a firm quote</button></div><p id="msg" class="msg" role="status"></p>
 </section>
 <section class="panel"><h2>Warehouse preview</h2><div class="scene"><canvas id="fallback"></canvas><canvas id="three"></canvas><div id="share" class="share">You use 0% of usable storage</div></div><p class="note">Click an empty rack bay to add shelf cartons. The preview limits visible goods for performance; estimates use your full quantities.</p></section>
 </div>
+
+<section class="why">
+<p class="sub">Why 2ACE</p>
+<h2>Cheap storage is just shelves. Selling in the EU takes more.</h2>
+<p class="lede">A storage-only warehouse holds your boxes and leaves the hard parts to you: the factory, the border, the paperwork and the customer. We work on the ground in China and in Poland, so the whole route from factory to customer is looked after by one team.</p>
+<div class="cmp">
+<div>What you need</div><div>Storage only</div><div>2ACE</div>
+<div class="topic">From factory to shelf</div><div class="them">You chase suppliers, forwarders and couriers yourself.</div><div class="us">Our teams in China and Poland follow your goods from the factory to your rack.</div>
+<div class="topic">Customs and import</div><div class="them">Your problem, usually with another company.</div><div class="us">Import and customs help, quoted per shipment and tracked to the rack.</div>
+<div class="topic">Your stock</div><div class="them">Spreadsheets sent by email.</div><div class="us">A live dashboard. Every movement is recorded and you see every unit.</div>
+<div class="topic">When something goes wrong</div><div class="them">You find out when the customer complains.</div><div class="us">Damaged or unexpected goods are photographed and reported to you by email.</div>
+<div class="topic">Orders and returns</div><div class="them">Often slow, sometimes not offered.</div><div class="us">Orders received before 15:00 ship the same day. Returns are inspected and graded within 48 hours.</div>
+<div class="topic">Starting in the EU</div><div class="them">You work out the company, the shop and the rules alone.</div><div class="us">Company set-up and compliance help in Poland, and a .pl storefront connected to your stock.</div>
+<div class="topic">Who answers the phone</div><div class="them">Often a ticket queue.</div><div class="us">The people who run the floor, in English, Chinese or Arabic.</div>
+<div class="topic">Price</div><div class="them">Often a low headline rate, then extra fees.</div><div class="us">Every price on this page, in PLN excluding VAT, and agreed in writing before you ship.</div>
+</div>
+<div class="proof">
+<div><b>China + Poland</b><span>Teams on the ground at both ends of your supply chain.</span></div>
+<div><b>15:00 cut-off</b><span>Same-day dispatch on orders received before 15:00.</span></div>
+<div><b>48 hours</b><span>From a return arriving to graded and back on sale.</span></div>
+<div><b>One dashboard</b><span>Imports, stock, orders and returns in one place.</span></div>
+</div>
+<p class="lede">If you only need the cheapest shelf, there are bigger warehouses. If you are a brand building a business in the EU and want someone who treats your stock as their own, we are the closer partner.</p>
+<div class="cta"><a class="pri" href="/quote">Request pricing</a><a href="/book">Book a call</a></div>
+</section>
 </main>
 <footer>2ACE sp. z o.o. · Warsaw, Poland · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="#cookie-settings" data-cookie-settings data-cc-label data-i18n-skip>Cookie settings</a></footer>
 <script src="/config.js"></script><script src="/assets/monitor.js"></script>
@@ -105,8 +146,14 @@ async function update(){
 update();
 (async()=>{try{const c=window.ACE_CONFIG;if(!c?.supabaseUrl)return;const h={'Content-Type':'application/json'};if(c.supabaseAnonKey){h.apikey=c.supabaseAnonKey;h.Authorization='Bearer '+c.supabaseAnonKey}
 const r=await fetch(c.supabaseUrl+'/rest/v1/rpc/storage_tariff',{method:'POST',headers:h,body:'{}'});if(!r.ok)return;const t=await r.json(),v=t.services||{},f=n=>Number(n).toFixed(2).replace('.',',');
-const txt={pick:v.pick_xs&&v.pick_l&&v.pick_extra_item?T('{xs} / {s} / {m} / {l} PLN by parcel size, +{extra} PLN per extra item (net)',{xs:f(v.pick_xs.net),s:f(v.pick_s.net),m:f(v.pick_m.net),l:f(v.pick_l.net),extra:f(v.pick_extra_item.net)}):'',asis:v.pick_asis&&v.pallet_dispatch?T('{price} PLN per unit, {pallet} PLN per pallet (net)',{price:f(v.pick_asis.net),pallet:f(v.pallet_dispatch.net)}):'',packaging:v.packaging_materials?T('{price} PLN per order (net)',{price:f(v.packaging_materials.net)}):'',return:v.return_basic&&v.return_inspect?T('{basic} PLN basic, {inspect} PLN with inspection (net)',{basic:f(v.return_basic.net),inspect:f(v.return_inspect.net)}):'',receiving:v.receiving_pallet?T('{pallet} PLN per pallet · {carton} PLN per carton (net)',{pallet:f(v.receiving_pallet.net),carton:f(v.receiving_carton.net)}):'',consultation:v.consultation_hour?T('{price} PLN per hour (net)',{price:f(v.consultation_hour.net)}):''};
-for(const e of document.querySelectorAll('.ap'))if(txt[e.dataset.k])e.textContent='· '+txt[e.dataset.k]}catch(e){console.error('Add-on prices unavailable',e)}})();
+const has=(...k)=>k.every(x=>v[x]);
+const txt={pick:has('pick_xs','pick_s','pick_m','pick_l','pick_extra_item')?[T('from {price} PLN per order',{price:f(v.pick_xs.net)}),T('XS {xs} · S {s} · M {m} · L {l} PLN · +{extra} PLN per extra item',{xs:f(v.pick_xs.net),s:f(v.pick_s.net),m:f(v.pick_m.net),l:f(v.pick_l.net),extra:f(v.pick_extra_item.net)})]:null,
+asis:has('pick_asis','pallet_dispatch','asis_heavy_surcharge')?[T('{price} PLN per unit',{price:f(v.pick_asis.net)}),T('Pallet dispatch {pallet} PLN · heavy items +{heavy} PLN',{pallet:f(v.pallet_dispatch.net),heavy:f(v.asis_heavy_surcharge.net)})]:null,
+packaging:has('packaging_materials')?[T('{price} PLN per order',{price:f(v.packaging_materials.net)}),'']:null,
+return:has('return_basic','return_inspect')?[T('from {price} PLN per return',{price:f(v.return_basic.net)}),T('{price} PLN with inspection',{price:f(v.return_inspect.net)})]:null,
+receiving:has('receiving_pallet','receiving_carton')?[T('{price} PLN per pallet',{price:f(v.receiving_pallet.net)}),T('{price} PLN per carton',{price:f(v.receiving_carton.net)})]:null,
+consultation:has('consultation_hour')?[T('{price} PLN per hour',{price:f(v.consultation_hour.net)}),'']:null};
+for(const e of document.querySelectorAll('.ap[data-k]')){const t=txt[e.dataset.k];if(t){e.querySelector('b').textContent=t[0];e.querySelector('small').textContent=t[1]}else e.querySelector('b').textContent=T('Quoted for your case')}}catch(e){console.error('Add-on prices unavailable',e)}})();
 $('quote').onclick=async()=>{
   const items=lines(), quantityStatus=getQuantityStatus(items), exceedsCalculatorLimit=quantityStatus.exceedsLimit;
   if(!quantityStatus.hasGoods||quantityStatus.invalid)return;
