@@ -7,54 +7,24 @@ export function round(n, digits = 1) {
 }
 
 export function packGoods(lines) {
-  let palletPlaces = 0;
   let shelfBays = 0;
   let envelopeVolume = 0;
   for (const line of lines) {
     const quantity = Math.floor(Math.min(MAX_SELF_SERVICE_QUANTITY, Math.max(0, Number(line.quantity) || 0)));
     if (!quantity) continue;
-    if (line.storageType === 'eu-pallet') {
-      const palletHeight = Math.min(240, Math.max(15, Number(line.palletHeight) || 100)) / 100;
-      palletPlaces += quantity;
-      envelopeVolume += quantity * 0.96 * palletHeight;
-      continue;
-    }
     const l = Math.min(240, Math.max(1, Number(line.length) || 0));
     const w = Math.min(240, Math.max(1, Number(line.width) || 0));
     const h = Math.min(240, Math.max(1, Number(line.height) || 0));
-    if (line.storageType === 'shelf') {
-      const shelfOrientations = [{ l, w }, { l: w, w: l }];
-      let perLayer = 0;
-      for (const foot of shelfOrientations) perLayer = Math.max(perLayer, Math.floor(170 / foot.l) * Math.floor(72 / foot.w));
-      perLayer = Math.max(1, perLayer);
-      const heightM = h / 100;
-      const heightLimit = Math.max(1, Math.floor(1.15 / heightM + 1e-9));
-      const layers = heightLimit; // always stacked as high as the shelf allows
-      const bays = Math.ceil(quantity / (perLayer * layers));
-      shelfBays += bays;
-      // Space the goods block is the larger of their own volume (+15% handling gap) and the whole bays they occupy.
-      envelopeVolume += Math.max(quantity * (l * w * h / 1_000_000) * 1.15, bays * SHELF_BAY_M3);
-      continue;
-    }
-    let perPallet = 0;
-    for (const foot of [{ l, w }, { l: w, w: l }]) {
-      perPallet = Math.max(perPallet, Math.floor(120 / foot.l) * Math.floor(80 / foot.w));
-    }
-    perPallet = Math.max(1, perPallet);
-    const heightM = h / 100;
-    const heightLimit = Math.max(1, Math.floor(2.4 / heightM + 1e-9));
-    const maxLayers = line.stackable === false ? 1 : Math.min(2, heightLimit, Math.max(1, Number(line.maxLayers) || 2));
-    const stackable = perPallet * maxLayers;
-    let remaining = quantity;
-    while (remaining > 0) {
-      const palletItems = Math.min(remaining, stackable);
-      const layers = Math.ceil(palletItems / perPallet);
-      palletPlaces++;
-      envelopeVolume += 1.2 * 0.8 * layers * heightM;
-      remaining -= palletItems;
-    }
+    let perLayer = 0;
+    for (const foot of [{ l, w }, { l: w, w: l }]) perLayer = Math.max(perLayer, Math.floor(170 / foot.l) * Math.floor(72 / foot.w));
+    perLayer = Math.max(1, perLayer);
+    const layers = Math.max(1, Math.floor(1.15 / (h / 100) + 1e-9)); // always stacked as high as the shelf allows
+    const bays = Math.ceil(quantity / (perLayer * layers));
+    shelfBays += bays;
+    // Space the goods block is the larger of their own volume (+15% handling gap) and the whole bays they occupy.
+    envelopeVolume += Math.max(quantity * (l * w * h / 1_000_000) * 1.15, bays * SHELF_BAY_M3);
   }
-  return { palletPlaces, shelfBays, footprint: round(palletPlaces * 0.96, 2), envelopeVolume: round(envelopeVolume, 3) };
+  return { shelfBays, envelopeVolume: round(envelopeVolume, 3) };
 }
 
 export function getQuantityStatus(lines) {

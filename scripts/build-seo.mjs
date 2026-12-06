@@ -14,7 +14,7 @@ const pages = [
   { f: 'about.html', url: '/about', title: 'About 2ACE | Warehousing run by operators', desc: 'A team with a long history in manufacturing, sales and operations, working in both China and Poland to run your storage and fulfillment smoothly.' },
   { f: 'book.html', url: '/book', title: 'Book a call | 2ACE', desc: 'Book a call with 2ACE in English, Chinese or Arabic. Pick a time that suits you, no account needed. We confirm by email with a calendar invitation and a meeting link.' },
   { f: 'quote.html', url: '/quote', title: 'Request pricing | 2ACE', desc: 'Request pricing for warehousing and fulfillment in Poland. Tell us about your company, goods and monthly orders, and we reply in writing within one working day.' },
-  { f: 'calculator.html', url: '/calculator', title: 'Storage calculator | 2ACE', desc: 'Estimate the warehouse space and monthly storage range for your boxes or pallets, then request a written quote from 2ACE.' },
+  { f: 'calculator.html', url: '/calculator', title: 'Storage calculator | 2ACE', desc: 'Estimate the warehouse space and monthly storage range for your cartons, then request a written quote from 2ACE.' },
   { f: 'terms.html', url: '/terms', title: 'Terms of service | 2ACE', desc: SELF_SERVE_PRICING ? 'The terms of the 2ACE service: plans, billing, service levels, insurance, customs and domains.' : 'The terms of the 2ACE service: services and prices, billing, service levels, insurance, customs and domains.' },
   { f: 'privacy.html', url: '/privacy', title: 'Privacy policy | 2ACE', desc: 'How 2ACE collects, uses and protects personal data, who we share it with, and your rights.' },
   { f: 'login.html', url: '/login', title: 'Log in | 2ACE', desc: 'Log in to your 2ACE account.', noindex: true },

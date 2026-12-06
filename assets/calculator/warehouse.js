@@ -2,7 +2,6 @@ import * as THREE from '/assets/vendor/three.module.min.js';
 
 const PALETTE = [0xb8824b, 0xc28b51, 0xac7745, 0xd09a5e];
 const MAX_VISIBLE_SHELF_BOXES = 40000;
-const MAX_VISIBLE_FLOOR_BOXES = 400;
 const RACK_Z = -2.05;
 const RACK_SECTIONS = [-4.9, -3.0, -1.1, 0.8, 2.7];
 const SIDE_RACK_SECTIONS = [-1.6, 0.2];
@@ -24,12 +23,6 @@ const SHELF_SLOTS = [
     shelfTop: y + 0.035,
   })))),
 ];
-const PALLET_COLUMNS = 6;
-const PALLET_SLOTS = Array.from({ length: 18 }, (_, i) => ({
-  x: -3.15 + (i % PALLET_COLUMNS) * 1.26,
-  z: -0.95 + Math.floor(i / PALLET_COLUMNS) * 1.3,
-}));
-
 function box(scene, size, position, material, options = {}) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
   mesh.position.set(...position);
@@ -89,18 +82,6 @@ function buildRacks(scene) {
   return shelves;
 }
 
-function bestPalletGrid(length, width) {
-  const orientations = [
-    { length, width },
-    { length: width, width: length },
-  ].map((o) => ({
-    ...o,
-    along: Math.floor(1.2 / o.length),
-    across: Math.floor(0.8 / o.width),
-  }));
-  return orientations.sort((a, b) => b.along * b.across - a.along * a.across)[0];
-}
-
 function bestShelfGrid(length, width) {
   const orientations = [
     { length, width },
@@ -113,68 +94,25 @@ function bestShelfGrid(length, width) {
   return orientations.sort((a, b) => b.along * b.across - a.along * a.across)[0];
 }
 
-function addPallet(scene, x, z, y, wood) {
-  for (let i = 0; i < 5; i++) {
-    box(scene, [1.18, 0.045, 0.14], [x, y + 0.1, z - 0.32 + i * 0.16], wood);
-  }
-  for (const dx of [-0.42, 0, 0.42]) {
-    box(scene, [0.14, 0.09, 0.76], [x + dx, y + 0.045, z], wood);
-  }
-}
-
 function addGoods(scene, lines) {
   const bodyGeometry = new THREE.BoxGeometry(1, 1, 1);
   const bodyMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82 });
   const tapeMaterial = new THREE.MeshStandardMaterial({ color: 0xa46e38, roughness: 0.9 });
   const labelMaterial = new THREE.MeshStandardMaterial({ color: 0xf2ead8, roughness: 0.75 });
-  const wood = new THREE.MeshStandardMaterial({ color: 0x8c6947, roughness: 0.9 });
   const bodies = [];
   const tapes = [];
   const labels = [];
-  let palletIndex = 0;
-  let visiblePallets = 0;
   let visibleShelfBoxes = 0;
-  let visibleFloorBoxes = 0;
-  let visiblePalletBoxes = 0;
   const occupiedShelfSlots = new Set();
 
   lines.forEach((line, lineIndex) => {
     const quantity = Math.min(100000, Math.max(0, Math.floor(Number(line.quantity) || 0)));
     if (!quantity) return;
-    if (line.storageType === 'eu-pallet') {
-      const palletHeight = Math.min(2.4, Math.max(0.15, Number(line.palletHeight) / 100 || 1));
-      const loadHeight = Math.max(0.05, Math.min(2.25, palletHeight - 0.15));
-      const layers = Math.max(1, Math.ceil(loadHeight / 0.42));
-      const boxHeight = loadHeight / layers;
-      const count = Math.min(quantity, PALLET_SLOTS.length - visiblePallets);
-      for (let i = 0; i < count; i++) {
-        const slot = PALLET_SLOTS[palletIndex % PALLET_SLOTS.length];
-        const baseY = 0;
-        addPallet(scene, slot.x, slot.z, baseY, wood);
-        for (let layer = 0; layer < layers && visiblePalletBoxes < 400; layer++) {
-          for (const dx of [-0.29, 0.29]) for (const dz of [-0.19, 0.19]) {
-            if (visiblePalletBoxes >= 400) break;
-            const x = slot.x + dx;
-            const z = slot.z + dz;
-            const y = baseY + 0.1225 + layer * boxHeight + boxHeight / 2;
-            const size = [0.54, boxHeight * 0.98, 0.34];
-            bodies.push({ position: [x, y, z], size, color: PALETTE[(lineIndex + layer) % PALETTE.length] });
-            tapes.push({ position: [x, y + size[1] / 2 + 0.004, z], size: [size[0] * 0.94, 0.008, size[2] * 0.12] });
-            labels.push({ position: [x, y, z + size[2] / 2 + 0.004], size: [size[0] * 0.34, size[1] * 0.24, 0.008] });
-            visiblePalletBoxes++;
-          }
-        }
-        palletIndex++;
-        visiblePallets++;
-      }
-      return;
-    }
-
     let remaining = quantity;
     const length = Math.min(2.4, Math.max(0.01, (Number(line.length) || 1) / 100));
     const width = Math.min(2.4, Math.max(0.01, (Number(line.width) || 1) / 100));
     const height = Math.min(2.4, Math.max(0.01, (Number(line.height) || 1) / 100));
-    if (line.storageType === 'shelf') {
+    {
       remaining = quantity;
       const grid = bestShelfGrid(length, width);
       const perLayer = Math.max(1, grid.along * grid.across);
@@ -234,37 +172,6 @@ function addGoods(scene, lines) {
         }
         remaining -= count;
       }
-      return;
-    }
-
-    remaining = Math.min(quantity, Math.max(0, MAX_VISIBLE_FLOOR_BOXES - visibleFloorBoxes));
-    const grid = bestPalletGrid(length, width);
-    const perLayer = Math.max(1, grid.along * grid.across);
-    const heightLimit = Math.max(1, Math.floor(2.4 / height + 1e-9));
-    const maxLayers = line.stackable === false ? 1 : Math.min(2, heightLimit, Math.max(1, Number(line.maxLayers) || 2));
-    const perPallet = perLayer * maxLayers;
-    while (remaining > 0) {
-      const slot = PALLET_SLOTS[palletIndex % PALLET_SLOTS.length];
-      const level = Math.floor(palletIndex / PALLET_SLOTS.length);
-      const baseY = level * 2.45;
-      const count = Math.min(remaining, perPallet);
-      addPallet(scene, slot.x, slot.z, baseY, wood);
-      for (let item = 0; item < count; item++) {
-        const layer = Math.floor(item / perLayer);
-        const cell = item % perLayer;
-        const col = cell % grid.along;
-        const row = Math.floor(cell / grid.along);
-        const x = slot.x - 0.6 + grid.length / 2 + col * grid.length;
-        const z = slot.z - 0.4 + grid.width / 2 + row * grid.width;
-        const y = baseY + 0.1225 + layer * height + height / 2;
-        const size = [grid.length * 0.985, height * 0.985, grid.width * 0.985];
-        bodies.push({ position: [x, y, z], size, color: PALETTE[(lineIndex + item) % PALETTE.length] });
-        tapes.push({ position: [x, y + size[1] / 2 + 0.004, z], size: [size[0] * 0.94, 0.008, size[2] * 0.12] });
-        labels.push({ position: [x, y, z + size[2] / 2 + 0.004], size: [size[0] * 0.34, size[1] * 0.24, 0.008] });
-      }
-      visibleFloorBoxes += count;
-      remaining -= count;
-      palletIndex++;
     }
   });
 

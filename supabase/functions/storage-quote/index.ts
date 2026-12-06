@@ -29,26 +29,17 @@ Deno.serve(withMonitoring('storage-quote', async (req) => {
     floorMultiplier: Number(s.floor_multiplier), minimumMonthly: Number(s.minimum_monthly),
     minimumVolume: Number(s.minimum_volume),
   };
-  const lines = (Array.isArray(b.lines) ? b.lines : []).slice(0, 20).map((x: any) => {
-    const storageType = x.storageType === 'shelf' ? 'shelf' : x.storageType === 'eu-pallet' ? 'eu-pallet' : 'cartons-on-pallet';
-    return {
-      storageType,
-      length: Math.min(240, Math.max(1, Number(x.length) || 1)),
-      width: Math.min(240, Math.max(1, Number(x.width) || 1)),
-      height: Math.min(240, Math.max(1, Number(x.height) || 1)),
-      palletHeight: Math.min(240, Math.max(15, Number(x.palletHeight) || 100)),
-      quantity: Math.min(100000, Math.max(0, Number(x.quantity) || 0)),
-      stackable: x.stackable !== false,
-      maxLayers: Math.max(1, Math.floor(Number(x.maxLayers) || 2)),
-    };
-  }) as BoxLine[];
+  const lines = (Array.isArray(b.lines) ? b.lines : []).slice(0, 20).map((x: any) => ({
+    length: Math.min(240, Math.max(1, Number(x.length) || 1)),
+    width: Math.min(240, Math.max(1, Number(x.width) || 1)),
+    height: Math.min(240, Math.max(1, Number(x.height) || 1)),
+    quantity: Math.min(100000, Math.max(0, Number(x.quantity) || 0)),
+  })) as BoxLine[];
   if (!lines.length) return json(req, { error: 'invalid lines' }, 400);
   const existing = Math.max(0, Number(s.occupied_m3) || 0); // server-held, never client-supplied
   const r = calculateStorage(lines, settings, existing);
   return json(req, {
-    palletPlaces: r.palletPlaces,
     shelfBays: r.shelfBays,
-    footprint: r.footprint,
     envelopeVolume: r.envelopeVolume,
     chargeableVolume: r.chargeableVolume,
     rangeLow: r.availability === 'check' ? null : r.rangeLow,
