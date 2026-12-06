@@ -76,7 +76,7 @@ export const toBase64 = (s: string) => { const b = new TextEncoder().encode(s); 
 function frame(lang: Lang, title: string, body: string): string {
   const rtl = lang === 'ar', t = T[lang];
   return `<div dir="${rtl ? 'rtl' : 'ltr'}" lang="${lang}" style="font-family:Arial,'Noto Sans','Microsoft YaHei','PingFang SC',Tahoma,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#0B0C0E;text-align:${rtl ? 'right' : 'left'}">
-  <div style="font-weight:800;font-size:22px;letter-spacing:.02em;margin-bottom:20px">2ACE</div>
+  <div style="margin-bottom:20px"><img src="https://2ace.pl/assets/logo-black.png" alt="2ACE" width="107" height="26" style="display:block;height:26px;width:107px;border:0"></div>
   <h1 style="font-size:22px;margin:0 0 14px">${esc(title)}</h1>${body}
   <p style="margin-top:28px;font-size:12px;color:#666">${esc(t.foot)}<br>2ACE sp. z o.o., ul. Ostrobramska 101A lok. 301, 04-041 Warszawa. NIP 1133212948. +48 608 180 946.</p></div>`;
 }
