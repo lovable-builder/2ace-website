@@ -160,7 +160,7 @@ else home = home.replace('  <footer ', teaser + '\n  <footer ');
 fs.writeFileSync(idx, home);
 
 // ---- sitemap + robots ----
-const urls = [['/', null], ...(MARKET_ENABLED ? [['/market', null]] : []), ['/about', null], ['/book', null], ['/calculator', null], ['/quote', null], ['/help', null], ['/terms', null], ['/privacy', null], ['/news', sorted[0]?.date], ...sorted.map((a) => [`/news/${a.slug}`, a.date])];
+const urls = [['/', null], ...(MARKET_ENABLED ? [['/market', null]] : []), ['/about', null], ['/book', null], ['/calculator', null], ['/fulfillment-poland', null], ['/china-to-europe', null], ['/sell-in-poland', null], ['/quote', null], ['/help', null], ['/terms', null], ['/privacy', null], ['/news', sorted[0]?.date], ...sorted.map((a) => [`/news/${a.slug}`, a.date])];
 write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(([u, d]) => `  <url><loc>${SITE}${u === '/' ? '/' : u}</loc>${d ? `<lastmod>${d}</lastmod>` : ''}</url>`).join('\n')}\n</urlset>\n`);
 write('robots.txt', `User-agent: *\nAllow: /\nDisallow: /account\nDisallow: /login\nDisallow: /admin\nDisallow: /scan\nDisallow: /assets/admin/\n\nSitemap: ${SITE}/sitemap.xml\n`);
 console.log('built', sorted.length, 'articles:', sorted.map((a) => a.slug).join(', '));

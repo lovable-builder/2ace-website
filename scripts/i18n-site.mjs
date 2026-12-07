@@ -15,7 +15,7 @@ const { JSDOM } = require('jsdom');
 
 export const LANGS = ['pl', 'zh'];
 export const PAGES = [
-  'index.html', 'about.html', 'calculator.html', 'quote.html', 'help.html', 'privacy.html', 'terms.html', 'login.html', 'account.html',
+  'index.html', 'about.html', 'calculator.html', 'fulfillment-poland.html', 'china-to-europe.html', 'sell-in-poland.html', 'quote.html', 'help.html', 'privacy.html', 'terms.html', 'login.html', 'account.html',
   ...fs.readdirSync(new URL('news/', root)).filter((f) => f.endsWith('.html')).sort().map((f) => 'news/' + f),
 ];
 
