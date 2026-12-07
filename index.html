@@ -126,6 +126,7 @@
             <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 26px;">
               <a href="/quote" style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: #0B0C0E; background: #E39A2B; padding: 15px 26px 14px; border-radius: 2px;" style-hover="background: #F0AE47;">Request pricing</a>
               <a href="/book" style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: #F5F4F1; border: 1px solid rgba(245,244,241,0.35); padding: 15px 26px 14px; border-radius: 2px;" style-hover="border-color: #F5F4F1;">Book a call</a>
+              <a href="/calculator" style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: #F5F4F1; border: 1px solid rgba(245,244,241,0.35); padding: 15px 26px 14px; border-radius: 2px;" style-hover="border-color: #F5F4F1;">Estimate storage</a>
             </div>
           </div>
 
@@ -175,13 +176,13 @@
           <p style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 0.2em; margin: 0 0 26px; color: #E39A2B;">01</p>
           <h3 style="font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 106; font-weight: 700; font-size: 22px; line-height: 1.15; margin: 0 0 12px;">Warehousing</h3>
           <p style="font-size: 15px; line-height: 1.6; margin: 0 0 24px; color: rgba(245,244,241,0.66);">Receiving, put-away and storage in our warehouse in Poland. Scanned on arrival, insured from that minute, with live stock counts.</p>
-          <p style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.06em; margin: auto 0 0; padding-top: 16px; border-top: 1px solid rgba(245,244,241,0.14); color: #F5F4F1;"><!-- self-serve price: 35 zł / pallet · 35 zł / m³ a month -->Pricing on request</p>
+          <p style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.06em; margin: auto 0 0; padding-top: 16px; border-top: 1px solid rgba(245,244,241,0.14); color: #F5F4F1;">Pricing on request · <a href="/calculator" style="color:#E39A2B;text-decoration:none">or estimate it →</a></p>
         </div>
         <div class="reveal" style="background: #0B0C0E; padding: clamp(26px, 3vw, 40px); display: flex; flex-direction: column;" style-hover="background: #14161A;">
           <p style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 0.2em; margin: 0 0 26px; color: #E39A2B;">02</p>
           <h3 style="font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 106; font-weight: 700; font-size: 22px; line-height: 1.15; margin: 0 0 12px;">E-commerce fulfillment</h3>
           <p style="font-size: 15px; line-height: 1.6; margin: 0 0 24px; color: rgba(245,244,241,0.66);">Orders pulled straight from your store. Same-day dispatch on a 15:00 cut-off with InPost, DPD, DHL and GLS.</p>
-          <p style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.06em; margin: auto 0 0; padding-top: 16px; border-top: 1px solid rgba(245,244,241,0.14); color: #F5F4F1;"><!-- self-serve price: From 2.89 zł per order -->Pricing on request</p>
+          <p style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.06em; margin: auto 0 0; padding-top: 16px; border-top: 1px solid rgba(245,244,241,0.14); color: #F5F4F1;">Pricing on request · <a href="/calculator" style="color:#E39A2B;text-decoration:none">or see prices →</a></p>
         </div>
         <div class="reveal" style="background: #0B0C0E; padding: clamp(26px, 3vw, 40px); display: flex; flex-direction: column;" style-hover="background: #14161A;">
           <p style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 0.2em; margin: 0 0 26px; color: #E39A2B;">03</p>
@@ -248,82 +249,7 @@
       <p class="reveal" style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; margin: 0; color: rgba(11,12,14,0.55);">Prices in PLN, excl. VAT, agreed in writing</p>
     </div>
   </section>
-  <!-- Self-service pricing (rental model, estimator): kept, hidden. Show it again with SELF_SERVE_PRICING in scripts/features.mjs and by removing the hidden attribute. -->
-  <div style="display:none" aria-hidden="true" data-self-serve>
-  <section id="pricing-rates" data-nav="ink" style="position: relative; background: #F5F4F1; padding: clamp(80px, 13vh, 150px) clamp(18px, 4vw, 48px);">
-    <div style="max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: clamp(36px, 6vh, 60px);">
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: clamp(28px, 5vw, 80px); align-items: start;">
-        <p class="reveal" style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; margin: 0; color: #A8701A;">Pricing</p>
-        <div>
-          <h2 class="reveal" style="font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 108; font-weight: 700; font-size: clamp(28px, 3.4vw, 50px); line-height: 1.04; letter-spacing: -0.02em; margin: 0 0 18px;">Market prices or lower. No monthly minimum.</h2>
-          <p class="reveal" style="font-size: clamp(15px, 1.2vw, 18px); line-height: 1.6; margin: 0; max-width: 56ch; color: rgba(11,12,14,0.66);">Every price at or below what Polish fulfillment warehouses charge, plus what they charge extra for: Chinese, Polish and English support, photo reports and import help. Monthly, no minimum term, no minimum fee.</p>
-        </div>
-      </div>
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 24px; align-items: start;">
-        <div class="reveal" style="border: 1px solid rgba(11,12,14,0.12); border-radius: 4px; overflow: hidden;">
-            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 18px 22px; background: #FFFFFF; border-bottom: 1px solid rgba(11,12,14,0.08);">
-              <span style="display: flex; flex-direction: column; gap: 3px;"><span style="font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 106; font-weight: 700; font-size: 19px;">Pallet storage</span><span style="font-size: 13px; color: rgba(11,12,14,0.6);">Per pallet place (120 × 80 cm), per month</span></span>
-              <span style="font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 116; font-weight: 800; font-size: 24px; letter-spacing: -0.02em; white-space: nowrap; color: #0B0C0E;">35 zł</span>
-            </div>
-            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 18px 22px; background: #FFFFFF; border-bottom: 1px solid rgba(11,12,14,0.08);">
-              <span style="display: flex; flex-direction: column; gap: 3px;"><span style="font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 106; font-weight: 700; font-size: 19px;">Shelf storage</span><span style="font-size: 13px; color: rgba(11,12,14,0.6);">Per m³ of shelf space, per month, for small items</span></span>
-              <span style="font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 116; font-weight: 800; font-size: 24px; letter-spacing: -0.02em; white-space: nowrap; color: #0B0C0E;">35 zł</span>
-            </div>
-            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 18px 22px; background: #FFFFFF; border-bottom: 1px solid rgba(11,12,14,0.08);">
-              <span style="display: flex; flex-direction: column; gap: 3px;"><span style="font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 106; font-weight: 700; font-size: 19px;">Fulfillment</span><span style="font-size: 13px; color: rgba(11,12,14,0.6);">Pick, pack and same-day dispatch</span></span>
-              <span style="font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 116; font-weight: 800; font-size: 17px; letter-spacing: -0.01em; text-align: right; color: #0B0C0E;">from 2.89 zł<br><span style="font-size: 13px; font-weight: 500; color: rgba(11,12,14,0.6);">per order, by parcel size (up to 11.50 zł)</span></span>
-            </div>
-            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 18px 22px; background: #FFFFFF; border-bottom: 1px solid rgba(11,12,14,0.08);">
-              <span style="display: flex; flex-direction: column; gap: 3px;"><span style="font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 106; font-weight: 700; font-size: 19px;">Returns</span><span style="font-size: 13px; color: rgba(11,12,14,0.6);">Graded and restocked in 48 h</span></span>
-              <span style="font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 116; font-weight: 800; font-size: 17px; letter-spacing: -0.01em; text-align: right; color: #0B0C0E;">from 3.90 zł<br><span style="font-size: 13px; font-weight: 500; color: rgba(11,12,14,0.6);">per return, by parcel size (up to 15.50 zł)</span></span>
-            </div>
-            <div style="padding: 16px 22px; background: #0B0C0E; color: #F5F4F1; font-size: 14px; line-height: 1.55;">No monthly minimum and no fee for fulfillment or returns until you use them: you pay only for the orders you ship and the returns you get. Shipping labels cost the carrier price plus 20%. Everything is on one monthly invoice.</div>
-        </div>
-        <div class="reveal" style="background: #0B0C0E; color: #F5F4F1; border-radius: 4px; padding: clamp(22px, 2.6vw, 32px); display: flex; flex-direction: column; gap: 18px;">
-          <span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: #E39A2B;">Estimate your month</span>
-          <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px;">
-            <span style="font-size: 15px; color: rgba(245,244,241,0.75);">Pallet places</span>
-            <span style="font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 118; font-weight: 800; font-size: 34px; line-height: 1; letter-spacing: -0.02em;"><span id="plout">5</span></span>
-          </div>
-          <input id="pl" type="range" min="0" max="60" step="1" aria-label="Pallet places" style="width: 100%; accent-color: #E39A2B; background: transparent;" />
-          <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px;">
-            <span style="font-size: 15px; color: rgba(245,244,241,0.75);">Shelf space</span>
-            <span style="font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 118; font-weight: 800; font-size: 34px; line-height: 1; letter-spacing: -0.02em;"><span id="shout">2</span> <span style="font-size: 16px; color: rgba(245,244,241,0.6);">m³</span></span>
-          </div>
-          <input id="sh" type="range" min="0" max="20" step="0.5" aria-label="Shelf space" style="width: 100%; accent-color: #E39A2B; background: transparent;" />
-          <div><div style="display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid rgba(245,244,241,0.12); font-size: 14px;"><span style="color: rgba(245,244,241,0.78);">Storage</span><span id="cS" style="font-family: 'IBM Plex Mono', monospace;">0 zł</span></div><div style="padding: 10px 0; font-size: 13px; color: rgba(245,244,241,0.65); line-height: 1.5;">Orders, returns and labels are billed as you use them.</div></div>
-          <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px;">
-            <span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 0.14em; color: rgba(245,244,241,0.6);">PER MONTH</span>
-            <span id="cT" style="font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 118; font-weight: 800; font-size: 44px; line-height: 1; letter-spacing: -0.025em;">0 zł</span>
-          </div>
-          <a href="/app/plan" style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: #0B0C0E; background: #E39A2B; padding: 15px 20px 14px; border-radius: 2px; text-align: center;" style-hover="background: #F0AE47; color: #0B0C0E;">Build this plan</a>
-        </div>
-      </div>
-      <div>
-        <p class="reveal" style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; margin: 0 0 16px; color: rgba(11,12,14,0.55);">Add-ons</p>
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px;">
-        <div class="reveal" style="background: #FFFFFF; border: 1px solid rgba(11,12,14,0.1); border-radius: 4px; padding: 22px; display: flex; flex-direction: column; gap: 10px;">
-          <span style="font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 106; font-weight: 700; font-size: 18px;">Import &amp; customs</span>
-          <span style="font-size: 14px; line-height: 1.55; color: rgba(11,12,14,0.62);">Cost depends on the value, origin and route, so we quote each shipment before it moves.</span>
-          <span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #A8701A; margin-top: auto;">Quoted per shipment</span>
-        </div>
-        <div class="reveal" style="background: #FFFFFF; border: 1px solid rgba(11,12,14,0.1); border-radius: 4px; padding: 22px; display: flex; flex-direction: column; gap: 10px;">
-          <span style="font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 106; font-weight: 700; font-size: 18px;">.pl storefront</span>
-          <span style="font-size: 14px; line-height: 1.55; color: rgba(11,12,14,0.62);">Designed, hosted and synced with your stock. Domain included.</span>
-          <span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #A8701A; margin-top: auto;">2 950 zł setup · 199 zł / month</span>
-        </div>
-        <div class="reveal" style="background: #FFFFFF; border: 1px solid rgba(11,12,14,0.1); border-radius: 4px; padding: 22px; display: flex; flex-direction: column; gap: 10px;">
-          <span style="font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 106; font-weight: 700; font-size: 18px;">Company set-up &amp; compliance</span>
-          <span style="font-size: 14px; line-height: 1.55; color: rgba(11,12,14,0.62);">A Polish company, VAT and EORI, packaging registration (EPR) and KSeF e-invoicing, handled with you step by step.</span>
-          <a href="/quote?about=company" style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #A8701A; margin-top: auto;">Quoted per case · ask us</a>
-        </div>
-        </div>
-        <p class="reveal" style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; margin: 18px 0 0; color: rgba(11,12,14,0.45);">Prices in PLN, excl. VAT</p>
-      </div>
-    </div>
-  </section>
-
-  </div>
+  
   <!--MARKET-OFF
   <section id="market" data-nav="paper" style="position: relative; background: #0B0C0E; color: #F5F4F1; padding: clamp(80px, 13vh, 150px) clamp(18px, 4vw, 48px);">
     <div style="max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: clamp(36px, 6vh, 60px);">
@@ -398,48 +324,7 @@
       </div>
     </div>
   </section>
-  <!-- Self-service steps (build your own plan): kept, hidden. -->
-  <div style="display:none" aria-hidden="true" data-self-serve>
-  <section data-nav="ink" style="position: relative; background: #F5F4F1; padding: 0 clamp(18px, 4vw, 48px) clamp(80px, 13vh, 150px);">
-    <div style="max-width: 1240px; margin: 0 auto;">
-      <h2 class="reveal" style="font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 108; font-weight: 700; font-size: clamp(28px, 3.4vw, 50px); line-height: 1.04; letter-spacing: -0.02em; margin: 0 0 clamp(36px, 6vh, 64px); max-width: 24ch;">Your plan, live in four steps.</h2>
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: clamp(22px, 3vw, 40px);">
-        <div class="reveal">
-          <div style="position: relative; aspect-ratio: 4 / 3; overflow: hidden; background: #0B0C0E; margin-bottom: 20px;">
-            <img src="assets/still-dock.png" alt="Inbound dock at the 2ACE facility" style="width: 100%; height: 100%; object-fit: cover; filter: saturate(0.9) contrast(1.04);" />
-          </div>
-          <p style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 0.2em; margin: 0 0 10px; color: #A8701A;">STEP 01</p>
-          <h3 style="font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 106; font-weight: 700; font-size: 22px; line-height: 1.15; margin: 0 0 10px;">Choose your space</h3>
-          <p style="font-size: 15px; line-height: 1.6; margin: 0; color: rgba(11,12,14,0.66);">Choose pallet places and shelf space, from 35 zł a month each. The price shows before you commit, not after a sales call.</p>
-        </div>
-        <div class="reveal">
-          <div style="position: relative; aspect-ratio: 4 / 3; overflow: hidden; background: #0B0C0E; margin-bottom: 20px;">
-            <img src="assets/still-conveyor.png" alt="Pick and pack line" style="width: 100%; height: 100%; object-fit: cover; filter: saturate(0.9) contrast(1.04);" />
-          </div>
-          <p style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 0.2em; margin: 0 0 10px; color: #A8701A;">STEP 02</p>
-          <h3 style="font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 106; font-weight: 700; font-size: 22px; line-height: 1.15; margin: 0 0 10px;">Add the services you need</h3>
-          <p style="font-size: 15px; line-height: 1.6; margin: 0; color: rgba(11,12,14,0.66);">Fulfillment, returns and import. Tap to add each one and the price updates, and each one can come off again.</p>
-        </div>
-        <div class="reveal">
-          <div style="position: relative; aspect-ratio: 4 / 3; overflow: hidden; background: #0B0C0E; margin-bottom: 20px;">
-            <img src="assets/still-aisle.png" alt="An aisle on the 2ACE floor" style="width: 100%; height: 100%; object-fit: cover; filter: saturate(0.9) contrast(1.04);" />
-          </div>
-          <p style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 0.2em; margin: 0 0 10px; color: #A8701A;">STEP 03</p>
-          <h3 style="font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 106; font-weight: 700; font-size: 22px; line-height: 1.15; margin: 0 0 10px;">Choose how you sell</h3>
-          <p style="font-size: 15px; line-height: 1.6; margin: 0; color: rgba(11,12,14,0.66);">Open your own designed and hosted .pl store. Add it to your plan whenever you are ready.</p>
-        </div>
-        <div class="reveal">
-          <div style="position: relative; aspect-ratio: 4 / 3; overflow: hidden; background: #0B0C0E; margin-bottom: 20px;">
-            <img src="assets/still-aerial.png" alt="The floor from above" style="width: 100%; height: 100%; object-fit: cover; filter: saturate(0.9) contrast(1.04);" />
-          </div>
-          <p style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 0.2em; margin: 0 0 10px; color: #A8701A;">STEP 04</p>
-          <h3 style="font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 106; font-weight: 700; font-size: 22px; line-height: 1.15; margin: 0 0 10px;">Sign, pay and go live</h3>
-          <p style="font-size: 15px; line-height: 1.6; margin: 0; color: rgba(11,12,14,0.66);">Review your plan, sign online and pay securely. Then track imports, stock and orders from one login.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-  </div>
+  
 
   <section id="coverage" data-nav="paper" style="position: relative; background: #14161A; color: #F5F4F1; padding: clamp(80px, 13vh, 150px) clamp(18px, 4vw, 48px);">
     <div style="max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: clamp(36px, 6vw, 80px); align-items: start;">
@@ -598,7 +483,6 @@ class Component extends DCLogic {
     this.setupReveals();
     this.setupForm();
     this.jumpToHash();
-    this.setupSlider();
   }
 
   componentWillUnmount() {
@@ -933,24 +817,6 @@ class Component extends DCLogic {
     });
   }
 
-  setupSlider() {
-    const pl = document.querySelector('#pl'), sh = document.querySelector('#sh');
-    if (!pl || !sh) return;
-    // No value attribute in the template: React would treat it as controlled and snap the handle back after every drag.
-    pl.value = 5; sh.value = 2;
-    const fmt = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' zł';
-    const set = (id, v) => { const el = document.querySelector('#' + id); if (el) el.textContent = v; };
-    const update = () => {
-      const p = Number(pl.value), m = Number(sh.value), total = p * 35 + m * 35;   // 35 zł per pallet place, 35 zł per m³ of shelf space
-      set('plout', p);
-      set('shout', String(m));
-      set('cS', fmt(total));
-      set('cT', fmt(total));
-    };
-    pl.addEventListener('input', update);
-    sh.addEventListener('input', update);
-    update();
-  }
 }
 </script>
 </body>
