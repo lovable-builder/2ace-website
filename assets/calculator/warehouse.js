@@ -82,6 +82,36 @@ function buildRacks(scene) {
   return shelves;
 }
 
+function buildPackingArea(scene) {
+  const frame = new THREE.MeshStandardMaterial({ color: 0x58616a, metalness: 0.35, roughness: 0.55 });
+  const surface = new THREE.MeshStandardMaterial({ color: 0x858b8e, metalness: 0.15, roughness: 0.72 });
+  const belt = new THREE.MeshStandardMaterial({ color: 0x30363a, roughness: 0.88 });
+  const cardboard = new THREE.MeshStandardMaterial({ color: 0xc28b51, roughness: 0.9 });
+  const label = new THREE.MeshStandardMaterial({ color: 0xf2ead8, roughness: 0.75 });
+  const zone = new THREE.MeshStandardMaterial({ color: 0xe39a2b, transparent: true, opacity: 0.2, depthWrite: false });
+
+  // Workbench and short roller conveyor at the front of the storage racks.
+  box(scene, [4.1, 0.012, 1.8], [0.25, 0.006, 1.6], zone, { castShadow: false, receiveShadow: false });
+  box(scene, [2.5, 0.12, 0.72], [0, 0.96, 1.78], surface);
+  for (const x of [-1.08, 1.08]) {
+    for (const z of [1.52, 2.04]) {
+      box(scene, [0.07, 0.9, 0.07], [x, 0.45, z], frame);
+    }
+  }
+  box(scene, [1.05, 0.08, 0.55], [1.77, 0.86, 1.78], belt);
+  for (let i = 0; i < 7; i++) {
+    box(scene, [0.035, 0.1, 0.57], [1.3 + i * 0.155, 0.92, 1.78], frame);
+  }
+
+  // Parcels staged for sealing and dispatch make the packing zone legible at a glance.
+  box(scene, [0.38, 0.3, 0.34], [-0.58, 1.17, 1.78], cardboard);
+  box(scene, [0.17, 0.006, 0.34], [-0.58, 1.323, 1.78], label);
+  box(scene, [0.3, 0.24, 0.28], [0.12, 1.14, 1.76], cardboard);
+  box(scene, [0.14, 0.006, 0.28], [0.12, 1.263, 1.76], label);
+  box(scene, [0.24, 0.34, 0.24], [1.65, 1.02, 1.78], cardboard);
+  box(scene, [0.12, 0.006, 0.24], [1.65, 1.193, 1.78], label);
+}
+
 function bestShelfGrid(length, width) {
   const orientations = [
     { length, width },
@@ -212,6 +242,16 @@ export function drawWarehouseFallback(canvas, lines) {
       ctx.fillRect(x + w * 0.32, y - h + h * 0.3, w * 0.35, h * 0.22);
     }
   }
+  ctx.fillStyle = 'rgba(227,154,43,.2)';
+  ctx.fillRect(rect.width * 0.7, rect.height * 0.58, rect.width * 0.25, rect.height * 0.28);
+  ctx.strokeStyle = '#858b8e';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(rect.width * 0.72, rect.height * 0.63, rect.width * 0.2, rect.height * 0.1);
+  ctx.fillStyle = '#30363a';
+  ctx.fillRect(rect.width * 0.84, rect.height * 0.76, rect.width * 0.1, rect.height * 0.045);
+  ctx.fillStyle = '#0B0C0E';
+  ctx.font = '12px system-ui, sans-serif';
+  ctx.fillText('PICK + PACK', rect.width * 0.72, rect.height * 0.92);
 }
 
 export function createWarehousePreview(canvas, fallbackCanvas, onShelfClick = () => {}) {
@@ -255,6 +295,7 @@ export function createWarehousePreview(canvas, fallbackCanvas, onShelfClick = ()
   edges.position.y = 2.5;
   scene.add(edges);
   const shelfTargets = buildRacks(scene);
+  buildPackingArea(scene);
 
   let goods = new THREE.Group();
   scene.add(goods);
