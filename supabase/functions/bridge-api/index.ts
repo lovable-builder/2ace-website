@@ -1,7 +1,7 @@
 // Bridge API: the door between 2ACE fulfilment and the 2acetech.pl Seller Hub (contract: docs/bridge/contract.md).
 // It has its own authentication (a pairing code once, then a bearer key per seller), so verify_jwt is off. The Supabase service key lives only
 // here, in function secrets. The organization is always taken from the key, never from the request.
-// B1: POST /v1/pair, GET /v1/connection, POST /v1/connection/rotate-key.  B2 (read-only): GET /v1/products, GET /v1/products/{sku}, GET /v1/stock.
+// B1: POST /v1/pair, GET /v1/connection, POST /v1/connection/rotate-key.  B2 (read-only): GET /v1/products, GET /v1/products/{sku}, GET /v1/stock.  L5: GET /v1/listings (approved, ready to publish, photos as short-lived links), POST /v1/listings/{id}/published.
 import { admin } from '../_shared/auth.ts';
 import { captureException } from '../_shared/monitor.ts';
 import { bearer, errorBody, routePath, statusFor, validSku } from '../_shared/bridge.ts';
@@ -63,6 +63,28 @@ Deno.serve(async (req) => {
       if (error) fromDb(error);
       if (sku !== null) { const one = (data as { items: unknown[] }).items[0]; if (!one) throw new Fail('not_found', 'Unknown sku'); return out(one); }
       return out(data);
+    }
+    if (req.method === 'GET' && path === '/listings') {
+      const c = await authed(req);
+      const { data, error } = await admin.rpc('bridge_listings', { p_conn: c.connection_id, p_limit: 20 });
+      if (error) fromDb(error);
+      const items = (data as { items: Record<string, unknown>[] }).items;
+      for (const it of items) {                       // the shop downloads the photos from these links (valid for one hour)
+        const paths = (it.photo_paths as string[]) ?? [];
+        const signed = paths.length ? (await admin.storage.from('products').createSignedUrls(paths, 3600)).data ?? [] : [];
+        it.photo_urls = signed.map((x) => x.signedUrl).filter(Boolean);
+        delete it.photo_paths;
+      }
+      return out({ items });
+    }
+    const pub = /^\/listings\/([0-9a-f-]{36})\/published$/i.exec(path);
+    if (req.method === 'POST' && pub) {
+      const c = await authed(req);
+      let b: Record<string, unknown>;
+      try { b = await req.json(); } catch { throw new Fail('bad_json', 'The body is not valid JSON'); }
+      const { error } = await admin.rpc('bridge_listing_published', { p_conn: c.connection_id, p_listing: pub[1], p_external: String(b.external_id ?? '') });
+      if (error) fromDb(error);
+      return out({ ok: true });
     }
     throw new Fail('not_found', 'No such endpoint');
   } catch (e) {
