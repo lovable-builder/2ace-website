@@ -5,7 +5,7 @@ Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, co
 Object.assign(globalThis, { window: dom.window, document: dom.window.document, Node: dom.window.Node });
 globalThis.crypto ??= (await import('node:crypto')).webcrypto;
 const base = 'file://' + ROOT + '/assets/admin/';
-const mods = {}; for (const n of ['home', 'locations', 'products', 'inbound', 'stock', 'discrepancies', 'approvals', 'orders', 'shipping', 'returns', 'bridge']) mods[n] = await import(base + n + '.js');
+const mods = {}; for (const n of ['home', 'locations', 'products', 'inbound', 'stock', 'discrepancies', 'approvals', 'orders', 'shipping', 'returns', 'bridge', 'listings']) mods[n] = await import(base + n + '.js');
 let pass = 0, fail = 0; const ok = (n, c, x = '') => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') + n + (c || !x ? '' : '  -> ' + x)); };
 const tick = (ms = 25) => new Promise((r) => setTimeout(r, ms));
 const root = () => document.getElementById('root'); const text = () => root().textContent.replace(/\s+/g, ' ');
@@ -616,5 +616,29 @@ await mount('home', 'warehouse'); ok('warehouse overview shows 4 warehouse cards
   btn('Revoke').click(); await tick(20); await modalClick('Revoke'); await tick(30);
   ok('revoking asks first and then revokes that connection', rpcs.some(([n, a]) => n === 'bridge_revoke_connection' && a.p_id === 'c1'));
   sb.rpc = baseRpc;
+}
+
+// ---- listings review ----
+{
+  const baseRpc = sb.rpc;
+  const L = { id: 'l1', org_id: 'o1', product_id: 'p1', status: 'submitted', sku: 'LST-1', title: 'Lampa biurkowa LED z regulacją jasności i ładowarką USB', bullets: ['a', 'b', 'c', 'd'], intro: 'Zdanie pierwsze. Zdanie drugie.', features: ['x', 'y', 'z'], spec_rows: [['Moc', '8 W'], ['Kolor', 'Biały'], ['Zasilanie', 'Sieciowe']], tags: ['lampa', 'biurko', 'led'], category: ['Dom'], brand: null, price_pln: 59.99, photo_paths: ['p/1.jpg'], inventory_ok: true, gtin: '5900001000045', internal_code: '2A-000001', submitted_at: '2026-12-11T10:00:00Z' };
+  DB.v_listings = [L];
+  sb.rpc = async (n, a) => { if (n === 'review_listing') { rpcs.push([n, a]); return { data: null, error: null }; } return baseRpc(n, a); };
+  await mount('listings', 'admin'); await tick(40);
+  ok('submitted listings are listed with customer, product, price, inventory and status', /LST-1/.test(text()) && /59.99 zł/.test(text()) && /submitted/.test(text()) && /approved/.test(text()));
+  root().querySelector('tbody tr').click(); await tick(30);
+  ok('opening one shows the whole listing', /Lampa biurkowa LED/.test(document.body.textContent) && /Moc/.test(document.body.textContent) && /Zdanie pierwsze/.test(document.body.textContent));
+  await modalClick('Reject'); await tick(20);
+  ok('rejecting without a reason is refused', !rpcs.some(([n]) => n === 'review_listing'));
+  document.querySelector('.modal textarea').value = 'Zdjęcie nieostre';
+  await modalClick('Reject'); await tick(30);
+  ok('rejecting with a reason sends it', rpcs.some(([n, a]) => n === 'review_listing' && a.p_approve === false && a.p_note === 'Zdjęcie nieostre'));
+  await mount('listings', 'admin'); await tick(40); root().querySelector('tbody tr').click(); await tick(30);
+  document.querySelector('.modal input[type=number]').value = '64.99';
+  await modalClick('Approve'); await tick(30);
+  ok('approving can correct the price', rpcs.some(([n, a]) => n === 'review_listing' && a.p_approve === true && a.p_price === 64.99));
+  await mount('listings', 'warehouse'); await tick(40); root().querySelector('tbody tr').click(); await tick(30);
+  ok('warehouse staff can read a listing but not review it', !document.querySelector('.modal textarea') && /Close/.test(document.body.textContent));
+  sb.rpc = baseRpc; delete DB.v_listings;
 }
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
