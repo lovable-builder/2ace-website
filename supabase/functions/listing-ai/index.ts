@@ -9,7 +9,6 @@ const DAILY_LIMIT = Number(Deno.env.get('LISTING_AI_DAILY_LIMIT') ?? 30);
 // The first model your Google project can use wins. LISTING_AI_MODEL (a secret) puts one first.
 const MODELS = [Deno.env.get('LISTING_AI_MODEL'), 'gemini-3-flash', 'gemini-3-flash-preview', 'gemini-3-pro', 'gemini-3-pro-preview', 'gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'].filter((m): m is string => !!m);
 let working: string | null = null;
-let last = '';
 const LOCATION = Deno.env.get('LISTING_AI_LOCATION') ?? 'global';
 const isUuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v);
 
@@ -27,7 +26,7 @@ async function ask(sa: { project_id: string }, token: string, user: string): Pro
   const tried: string[] = [];
   for (const m of working ? [working] : MODELS) {
     const r = await askModel(m, sa, token, user);
-    if (r.status === 200) { working = m; last = `${m}, finish=${r.finish || '?'}, ${r.text.length} chars`; return r.text; }
+    if (r.status === 200) { working = m; return r.text; }
     if (r.status !== 404) throw new Error(`Google AI error ${r.status} (${m}): ${r.why}`);
     tried.push(m);
   }
@@ -67,10 +66,10 @@ Deno.serve(withMonitoring('listing-ai', async (req) => {
       const again = parse(await ask(sa, token, `${base}\n\nPoprzednia wersja miała błędy: ${issues.join('; ')}. Popraw je i odpowiedz tylko JSON.`));
       if (again) { draft = again; issues = problems(again); }
     }
-    if (!draft) return json(req, { error: 'The AI did not return a usable draft (' + last + '). Try again with a few more details.' }, 502);   // TEMP detail
+    if (!draft) return json(req, { error: 'The AI did not return a usable draft. Try again with a few more details.' }, 502);
     return json(req, { draft, problems: issues });
   } catch (e) {
     await captureException(e, { fn: 'listing-ai' });
-    return json(req, { error: 'The AI helper failed (' + String((e as Error).message ?? e).slice(0, 220) + '). Try again in a minute, or write the listing yourself.' }, 502);   // TEMP: shows Google's reason while we set it up
+    return json(req, { error: 'The AI helper failed. Try again in a minute, or write the listing yourself.' }, 502);
   }
 }));
