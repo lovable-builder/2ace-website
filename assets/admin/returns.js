@@ -7,6 +7,35 @@ const KIND = { announced: 'warn', label_issued: 'warn', received: 'warn', graded
 const LABEL = { announced: 'announced', label_issued: 'label issued, on its way', received: 'received, to inspect', graded: 'graded', cancelled: 'cancelled' };
 const GRADE = { A: 'A: sellable, back on the shelf', B: 'B: damaged, set aside', C: 'C: not sellable, set aside' };
 
+
+// Staff record a return for a customer (the customer only watches): pick the shipped order, set how many of each line come back, and confirm the buyer's address.
+function newReturn(ctx, orgs, after) {
+  return modal('New return for a customer', (body, done) => {
+    const o = orgSelect(orgs, '', 'Choose a customer'), ord = el('select', { 'aria-label': 'Shipped order' }, el('option', { value: '', text: 'Choose a customer first' })), err = el('p', { class: 'err' });
+    const f = { name: el('input', { placeholder: 'Buyer: first name and surname' }), phone: el('input', { placeholder: 'Phone' }), email: el('input', { type: 'email', placeholder: 'Email (optional)' }), line1: el('input', { placeholder: 'Street and number' }),
+      postal: el('input', { placeholder: 'Postal code' }), city: el('input', { placeholder: 'City' }), country: el('input', { maxlength: '2', value: 'PL', style: 'width:60px' }), reason: el('input', { placeholder: 'Reason (optional)' }) };
+    const lines = el('div'); let orders = [];
+    o.addEventListener('change', async () => {
+      clear(lines); clear(ord);
+      orders = o.value ? (await ctx.sb.from('orders').select('id, ref, ship_name, ship_phone, ship_email, ship_line1, ship_line2, ship_postal, ship_city, ship_country, order_lines(product_id, qty, products(sku, name))').eq('org_id', o.value).eq('status', 'shipped').order('created_at', { ascending: false }).limit(100)).data || [] : [];
+      ord.append(el('option', { value: '', text: o.value ? (orders.length ? 'Choose a shipped order' : 'No shipped orders yet') : 'Choose a customer first' }), ...orders.map((x) => el('option', { value: x.id, text: x.ref + ' · ' + x.ship_name + ', ' + x.ship_city })));
+    });
+    ord.addEventListener('change', () => {
+      clear(lines); const x = orders.find((y) => y.id === ord.value); if (!x) return;
+      f.name.value = x.ship_name || ''; f.phone.value = x.ship_phone || ''; f.email.value = x.ship_email || ''; f.line1.value = [x.ship_line1, x.ship_line2].filter(Boolean).join(' '); f.postal.value = x.ship_postal || ''; f.city.value = x.ship_city || ''; f.country.value = x.ship_country || 'PL';
+      (x.order_lines || []).forEach((l) => lines.append(el('div', { class: 'row line', 'data-pid': l.product_id }, el('span', { text: `${l.products.sku} - ${l.products.name} (ordered ${l.qty})` }), el('input', { type: 'number', min: '0', value: '0', 'aria-label': 'Units coming back', style: 'width:90px' }))));
+    });
+    const go = el('button', { class: 'btn', text: 'Record the return', onclick: () => guarded(go, err, async () => {
+      if (!o.value) throw new Error('Choose a customer'); if (!ord.value) throw new Error('Choose the order the goods come from');
+      const ls = [...lines.querySelectorAll('.line')].map((r) => ({ product_id: r.dataset.pid, qty: Number(r.querySelector('input').value) })).filter((l) => l.qty > 0);
+      if (!ls.length) throw new Error('Enter how many of each product are coming back');
+      const r = await rpc(ctx, 'create_return', { p_org: o.value, p_order: ord.value, p_buyer: { name: f.name.value, phone: f.phone.value, email: f.email.value, line1: f.line1.value, postal: f.postal.value, city: f.city.value, country: f.country.value }, p_reason: f.reason.value || null, p_lines: ls });
+      done(r); }) });
+    body.append(field('Customer', o), field('Order', ord), lines, el('div', { class: 'row' }, field('Buyer', f.name), field('Phone', f.phone), field('Email', f.email)), field('Street and number', f.line1),
+      el('div', { class: 'row' }, field('Postal code', f.postal), field('City', f.city), field('Country', f.country)), field('Reason', f.reason), err, el('div', { class: 'row end' }, el('button', { class: 'btn ghost', onclick: () => done(null), text: 'Cancel' }), go));
+  }).then((r) => { if (r) { toast(`${r.ref} recorded. The customer sees it under Returns.`); after(); } });
+}
+
 export async function render(ctx, root, params) {
   if (params && params[0]) return detail(ctx, root, params[0]);
   clear(root).append(el('h1', { text: 'Returns' }), el('p', { class: 'muted', text: 'Loading…' }));
@@ -25,7 +54,7 @@ export async function render(ctx, root, params) {
     ], rows, (r) => ctx.go('returns/' + r.id)));
     if (!rows.length) holder.append(el('p', { class: 'muted', text: tab === 'todo' ? 'No returns waiting. When a customer announces one it appears here.' : 'Nothing here.' }));
   };
-  clear(root).append(el('h1', { text: 'Returns' }), el('p', { class: 'muted', text: 'Parcels coming back for our customers. Receive each one when it arrives, then inspect and grade every line. The customer is emailed the outcome.' }), tabs, holder); show();
+  clear(root).append(el('div', { class: 'row between' }, el('h1', { text: 'Returns' }), canAct(ctx) && el('button', { class: 'btn', text: 'New return', onclick: () => newReturn(ctx, orgs, () => render(ctx, root)) })), el('p', { class: 'muted', text: 'Parcels coming back for our customers. Receive each one when it arrives, then inspect and grade every line. The customer is emailed the outcome.' }), tabs, holder); show();
 }
 
 async function detail(ctx, root, id) {

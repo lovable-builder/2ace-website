@@ -554,6 +554,19 @@ await mount('home', 'warehouse'); ok('warehouse overview shows 4 warehouse cards
   DB.shipments = [{ return_id: 'rt1', status: 'purchased', carrier: 'dpd', service_name: 'DPD · package', tracking_numbers: ['WB5'], created_at: 'x' }]; DB.shipping_charges = [];
   await mount('returns', 'warehouse'); await tick(60);
   ok('the list shows returns to handle with their items and status, and the others under their own tabs', /RET-000001/.test(text()) && /MUG-BLUE × 2/.test(text()) && /label issued, on its way/.test(text()) && !/RET-000002/.test(text()) && /To handle \(1\)/.test(text()) && /Graded \(1\)/.test(text()) && /Cancelled \(1\)/.test(text()), text().slice(0, 300));
+  // A7: staff record returns for the customer
+  DB.orders.push({ id: 'od9', org_id: 'o1', ref: 'ORD-000009', status: 'shipped', ship_name: 'Maria Nowak', ship_phone: '600100200', ship_email: null, ship_line1: 'Dluga 3', ship_line2: null, ship_postal: '80-001', ship_city: 'Gdansk', ship_country: 'PL', created_at: '2026-10-06T09:00:00Z', order_lines: [{ product_id: 'p1', qty: 3, products: { sku: 'SKU-1', name: 'Blue mug' } }] });
+  btn('New return').click(); await tick(20);
+  const mdl = document.querySelector('.modal'); const selC = mdl.querySelectorAll('select')[0]; selC.value = 'o1'; selC.dispatchEvent(new window.Event('change')); await tick(40);
+  const selO = mdl.querySelector('select[aria-label="Shipped order"]'); selO.value = 'od9'; selO.dispatchEvent(new window.Event('change')); await tick(20);
+  ok('choosing the shipped order fills the buyer from it and lists its lines', mdl.querySelector('input[placeholder="Buyer: first name and surname"]').value === 'Maria Nowak' && /SKU-1 - Blue mug \(ordered 3\)/.test(mdl.textContent));
+  const unitsIn = mdl.querySelector('input[aria-label="Units coming back"]'); unitsIn.value = '2';
+  await modalClick('Record the return');
+  const crt = rpcs.find(([n]) => n === 'create_return');
+  ok('staff create the return with the order, the buyer and only the lines coming back', crt && crt[1].p_org === 'o1' && crt[1].p_order === 'od9' && crt[1].p_buyer.name === 'Maria Nowak' && JSON.stringify(crt[1].p_lines) === JSON.stringify([{ product_id: 'p1', qty: 2 }]), JSON.stringify(crt));
+  await mount('returns', 'support'); await tick(60);
+  ok('support (read-only) has no New return button', !btn('New return'));
+  await mount('returns', 'warehouse'); await tick(60);
   btn('Graded (1)').click(); await tick(20); ok('the graded tab shows graded returns', /RET-000002/.test(text()));
   await mount('returns', 'warehouse', ['rt1']); await tick(60);
   ok('the detail shows the buyer, the reason, the label and the goods', /Anna Nowak/.test(text()) && /Too small/.test(text()) && /WB5/.test(text()) && /MUG-BLUE · Blue mug/.test(text()) && /2 are coming back/.test(text()) && /Pay as you go: a handling fee per return/.test(text()));
