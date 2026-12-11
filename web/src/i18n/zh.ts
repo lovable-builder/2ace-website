@@ -615,7 +615,6 @@ export const zh: Record<string, string> = {
   "Needs changes": "需要修改",
   "No listing yet": "尚无商品信息",
   "No products yet": "暂无产品",
-  "Photos for the listing (up to {n}). Choose from your product photos.": "商品信息照片(最多 {n} 张)。请从产品照片中选择。",
   "Price in PLN": "价格(PLN)",
   "Select": "选择",
   "Selected": "已选",
@@ -643,4 +642,7 @@ export const zh: Record<string, string> = {
   "Writing…": "撰写中…",
   "The AI helper failed. Try again in a minute, or write the listing yourself.": "AI 助手出错。请一分钟后重试,或自行撰写。",
   "The AI wrote a draft. Read every line and fix anything that is not true before you send it.": "AI 已写好草稿。发送前请逐行阅读并更正不属实之处。",
+  "At most 5 photos. Remove one first.": "最多 5 张照片。请先删除一张。",
+  "Photos for the listing (up to {n}). Upload your own or choose from your product photos.": "商品信息照片(最多 {n} 张)。可上传自己的,或从产品照片中选择。",
+  "Upload photos": "上传照片",
 };

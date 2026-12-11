@@ -6,18 +6,33 @@ import { accessToken, credentials } from '../_shared/googleAuth.ts';
 import { parse, problems, PROMPT, type Listing } from '../_shared/listingRules.ts';
 
 const DAILY_LIMIT = Number(Deno.env.get('LISTING_AI_DAILY_LIMIT') ?? 30);
-const MODEL = Deno.env.get('LISTING_AI_MODEL') ?? 'gemini-2.5-flash';
+// The first model your Google project can use wins. LISTING_AI_MODEL (a secret) puts one first.
+const MODELS = [Deno.env.get('LISTING_AI_MODEL'), 'gemini-3-flash', 'gemini-3-flash-preview', 'gemini-3-pro', 'gemini-3-pro-preview', 'gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'].filter((m): m is string => !!m);
+let working: string | null = null;
+let last = '';
 const LOCATION = Deno.env.get('LISTING_AI_LOCATION') ?? 'global';
 const isUuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v);
 
-async function ask(sa: { project_id: string }, token: string, user: string): Promise<string> {
+async function askModel(model: string, sa: { project_id: string }, token: string, user: string): Promise<{ status: number; text: string; why: string; finish: string }> {
   const host = LOCATION === 'global' ? 'aiplatform.googleapis.com' : `${LOCATION}-aiplatform.googleapis.com`;
-  const url = `https://${host}/v1/projects/${encodeURIComponent(sa.project_id)}/locations/${LOCATION}/publishers/google/models/${MODEL}:generateContent`;
+  const url = `https://${host}/v1/projects/${encodeURIComponent(sa.project_id)}/locations/${LOCATION}/publishers/google/models/${model}:generateContent`;
   const r = await fetch(url, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ systemInstruction: { parts: [{ text: PROMPT }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { temperature: 0.4, maxOutputTokens: 2048, responseMimeType: 'application/json' } }) });
+    body: JSON.stringify({ systemInstruction: { parts: [{ text: PROMPT }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { temperature: 0.4, maxOutputTokens: 8192, responseMimeType: 'application/json' } }) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error('Google AI error ' + r.status + ': ' + String(j?.error?.message ?? '').slice(0, 200));
-  return String(j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join('') ?? '');
+  return { status: r.status, finish: String(j?.candidates?.[0]?.finishReason ?? j?.promptFeedback?.blockReason ?? ''), why: String(j?.error?.message ?? '').slice(0, 120), text: String(j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join('') ?? '') };
+}
+
+// Tries the models in order; only "not found" moves on to the next one. Remembers the one that worked.
+async function ask(sa: { project_id: string }, token: string, user: string): Promise<string> {
+  const tried: string[] = [];
+  for (const m of working ? [working] : MODELS) {
+    const r = await askModel(m, sa, token, user);
+    if (r.status === 200) { working = m; last = `${m}, finish=${r.finish || '?'}, ${r.text.length} chars`; return r.text; }
+    if (r.status !== 404) throw new Error(`Google AI error ${r.status} (${m}): ${r.why}`);
+    tried.push(m);
+  }
+  working = null;
+  throw new Error('No Gemini text model found in this Google project. Tried: ' + tried.join(', '));
 }
 
 Deno.serve(withMonitoring('listing-ai', async (req) => {
@@ -52,10 +67,10 @@ Deno.serve(withMonitoring('listing-ai', async (req) => {
       const again = parse(await ask(sa, token, `${base}\n\nPoprzednia wersja miała błędy: ${issues.join('; ')}. Popraw je i odpowiedz tylko JSON.`));
       if (again) { draft = again; issues = problems(again); }
     }
-    if (!draft) return json(req, { error: 'The AI did not return a usable draft. Try again with a few more details.' }, 502);
+    if (!draft) return json(req, { error: 'The AI did not return a usable draft (' + last + '). Try again with a few more details.' }, 502);   // TEMP detail
     return json(req, { draft, problems: issues });
   } catch (e) {
     await captureException(e, { fn: 'listing-ai' });
-    return json(req, { error: 'The AI helper failed. Try again in a minute, or write the listing yourself.' }, 502);
+    return json(req, { error: 'The AI helper failed (' + String((e as Error).message ?? e).slice(0, 220) + '). Try again in a minute, or write the listing yourself.' }, 502);   // TEMP: shows Google's reason while we set it up
   }
 }));

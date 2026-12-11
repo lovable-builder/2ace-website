@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useT } from '../../i18n';
 import { useAccount } from '../../state/account';
 import { useWarehouse, type InvRow } from '../../state/warehouse';
-import { callFn, errText, rest, rpc } from '../../lib/api';
+import { callFn, errText, rest, rpc, signUrls } from '../../lib/api';
+import { uploadPhotos } from '../../lib/requests';
 import { EMPTY, fromRow, MAX_LISTING_PHOTOS, problems, toArgs, lines, type Draft, type Row } from '../../lib/listing';
 import { ErrLine, Field, Note } from '../../ui';
 
@@ -19,11 +20,21 @@ export function Listings() {
   const [d, setD] = useState<Draft>(EMPTY);
   const [err, setErr] = useState(''); const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
   const [facts, setFacts] = useState(''); const [ai, setAi] = useState(false);
+  const [urls, setUrls] = useState<Record<string, string>>({}); const [up, setUp] = useState(false);
 
   const load = () => rest<Row[]>('v_listings?select=*&order=updated_at.desc&limit=200').then((r) => { setRows(r); setErr(''); }).catch((e) => { setRows([]); setErr(errText(e)); });
   useEffect(() => { void load(); }, []);
 
-  const edit = (p: InvRow) => { const r = (rows || []).find((x) => x.product_id === p.product_id && x.status !== 'published' && x.status !== 'withdrawn'); setD(r ? fromRow(r) : { ...EMPTY, photos: (p.photo_paths || []).slice(0, MAX_LISTING_PHOTOS) }); setOpen(p.product_id); setErr(''); setNote(''); setFacts(''); };
+  const edit = (p: InvRow) => { const r = (rows || []).find((x) => x.product_id === p.product_id && x.status !== 'published' && x.status !== 'withdrawn'); setD(r ? fromRow(r) : { ...EMPTY, photos: (p.photo_paths || []).slice(0, MAX_LISTING_PHOTOS) }); setOpen(p.product_id); setErr(''); setNote(''); setFacts('');
+    const own = (r ? r.photo_paths : []).filter((x) => !w.photoUrls[x]); if (own.length) void signUrls('products', own).then((u) => setUrls((o) => ({ ...o, ...u }))); };
+  const addPhotos = async (files: FileList | null) => {
+    if (!files?.length || !open || !orgId || up) return;
+    const room = MAX_LISTING_PHOTOS - d.photos.length;
+    if (room <= 0) return setErr(t('At most 5 photos. Remove one first.'));
+    setUp(true); setErr('');
+    try { const paths = await uploadPhotos(orgId, open, files, room); setUrls({ ...urls, ...(await signUrls('products', paths)) }); setD({ ...d, photos: [...d.photos, ...paths] }); }
+    catch (e) { setErr(errText(e)); } finally { setUp(false); }
+  };
   const set = (k: keyof Draft) => (e: { target: { value: string } }) => setD({ ...d, [k]: e.target.value });
   const probs = problems(d);
 
@@ -90,12 +101,13 @@ export function Listings() {
           <Field label={t('Category, levels separated by > (for example: Dom i ogród > Oświetlenie)')} value={d.category} onChange={set('category')} />
           <Field label={t('Brand, only if it is a real brand')} value={d.brand} onChange={set('brand')} />
           <Field label={t('Price in PLN')} inputMode="decimal" value={d.price} onChange={set('price')} />
-          <div className="stack-sm"><span className="small">{t('Photos for the listing (up to {n}). Choose from your product photos.', { n: MAX_LISTING_PHOTOS })}</span>
-            <div className="row">{(cur.photo_paths || []).map((ph) => {
-              const on = d.photos.includes(ph);
+          <div className="stack-sm"><span className="small">{t('Photos for the listing (up to {n}). Upload your own or choose from your product photos.', { n: MAX_LISTING_PHOTOS })}</span>
+            <div className="row">{[...new Set([...(cur.photo_paths || []), ...d.photos])].map((ph) => {
+              const on = d.photos.includes(ph), url = w.photoUrls[ph] || urls[ph];
               return <button key={ph} type="button" className={on ? 'btn small' : 'btn ghost small'} aria-pressed={on} onClick={() => setD({ ...d, photos: on ? d.photos.filter((x) => x !== ph) : d.photos.length < MAX_LISTING_PHOTOS ? [...d.photos, ph] : d.photos })}>
-                {w.photoUrls[ph] ? <img className="thumb" src={w.photoUrls[ph]} alt="" /> : null}{on ? t('Selected') : t('Select')}</button>;
-            })}</div></div>
+                {url ? <img className="thumb" src={url} alt="" /> : null}{on ? t('Selected') : t('Select')}</button>;
+            })}</div>
+            <label className="field"><span>{up ? t('Uploading…') : t('Upload photos')}</span><input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={up} onChange={(e) => { void addPhotos(e.target.files); e.target.value = ''; }} /></label></div>
           {probs.length ? <ul className="small text-warn">{probs.map(([m, v], i) => <li key={i}>{t(m, v)}</li>)}</ul> : <p className="small">{t('Everything meets the standard. You can send it to 2ACE.')}</p>}
           <div className="row">
             <button className="btn ghost small" disabled={busy} onClick={() => save(false)}>{t('Save draft')}</button>
