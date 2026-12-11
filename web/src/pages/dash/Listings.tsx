@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useT } from '../../i18n';
 import { useAccount } from '../../state/account';
 import { useWarehouse, type InvRow } from '../../state/warehouse';
-import { errText, rest, rpc } from '../../lib/api';
+import { callFn, errText, rest, rpc } from '../../lib/api';
 import { EMPTY, fromRow, MAX_LISTING_PHOTOS, problems, toArgs, lines, type Draft, type Row } from '../../lib/listing';
 import { ErrLine, Field, Note } from '../../ui';
 
@@ -18,11 +18,12 @@ export function Listings() {
   const [open, setOpen] = useState<string | null>(null);        // product_id being edited
   const [d, setD] = useState<Draft>(EMPTY);
   const [err, setErr] = useState(''); const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
+  const [facts, setFacts] = useState(''); const [ai, setAi] = useState(false);
 
   const load = () => rest<Row[]>('v_listings?select=*&order=updated_at.desc&limit=200').then((r) => { setRows(r); setErr(''); }).catch((e) => { setRows([]); setErr(errText(e)); });
   useEffect(() => { void load(); }, []);
 
-  const edit = (p: InvRow) => { const r = (rows || []).find((x) => x.product_id === p.product_id && x.status !== 'published' && x.status !== 'withdrawn'); setD(r ? fromRow(r) : { ...EMPTY, photos: (p.photo_paths || []).slice(0, MAX_LISTING_PHOTOS) }); setOpen(p.product_id); setErr(''); setNote(''); };
+  const edit = (p: InvRow) => { const r = (rows || []).find((x) => x.product_id === p.product_id && x.status !== 'published' && x.status !== 'withdrawn'); setD(r ? fromRow(r) : { ...EMPTY, photos: (p.photo_paths || []).slice(0, MAX_LISTING_PHOTOS) }); setOpen(p.product_id); setErr(''); setNote(''); setFacts(''); };
   const set = (k: keyof Draft) => (e: { target: { value: string } }) => setD({ ...d, [k]: e.target.value });
   const probs = problems(d);
 
@@ -34,6 +35,18 @@ export function Listings() {
       if (submit) { await rpc('submit_listing', { p_listing: id }); setNote(t('Sent to 2ACE for approval.')); setOpen(null); } else setNote(t('Draft saved.'));
       await load();
     } catch (e) { setErr(errText(e)); } finally { setBusy(false); }
+  };
+
+  const draftWithAi = async () => {
+    if (ai || !open) return;
+    setAi(true); setErr(''); setNote('');
+    try {
+      const r = await callFn<{ draft: { title: string; bullets: string[]; intro: string; features: string[]; spec_rows: string[][]; tags: string[]; category: string[]; brand: string | null } }>('listing-ai', { product_id: open, facts });
+      if (!r.ok || !r.data.draft) { setErr(r.data.error || t('The AI helper failed. Try again in a minute, or write the listing yourself.')); return; }
+      const x = r.data.draft;
+      setD({ ...d, title: x.title, bullets: x.bullets.join('\n'), intro: x.intro, features: x.features.join('\n'), spec: x.spec_rows.map((q) => q[0] + ': ' + q[1]).join('\n'), tags: x.tags.join(', '), category: x.category.join(' > '), brand: x.brand || '' });
+      setNote(t('The AI wrote a draft. Read every line and fix anything that is not true before you send it.'));
+    } catch (e) { setErr(errText(e)); } finally { setAi(false); }
   };
 
   const cur = open ? w.inv.find((p) => p.product_id === open) : null;
@@ -64,6 +77,10 @@ export function Listings() {
         <div className="card stack-sm">
           <div className="head"><strong>{cur.sku}</strong><button className="btn ghost small" onClick={() => setOpen(null)}>{t('Close')}</button></div>
           <p className="small">{t('Write in Polish. Use only facts you can prove: no guarantees, certificates, delivery promises or "best".')}</p>
+          <div className="stack-sm">
+            <label className="field"><span>{t('Tell the AI about the product (material, size, use, what is in the box). It writes the Polish draft.')}</span><textarea rows={3} value={facts} onChange={(e) => setFacts(e.target.value)} /></label>
+            <div className="row"><button type="button" className="btn ghost small" disabled={ai || facts.trim().length < 15} onClick={draftWithAi}>{ai ? t('Writing…') : t('Draft with AI')}</button></div>
+          </div>
           <Field label={t('Title (45 to 65 characters)') + ' · ' + [...d.title.trim()].length} value={d.title} onChange={set('title')} />
           <label className="field"><span>{t('Short points, one per line (4 to 6, up to 10 words each)') + ' · ' + lines(d.bullets).length}</span><textarea rows={5} value={d.bullets} onChange={set('bullets')} /></label>
           <label className="field"><span>{t('Introduction (2 or 3 sentences)')}</span><textarea rows={3} value={d.intro} onChange={set('intro')} /></label>

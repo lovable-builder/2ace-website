@@ -638,4 +638,9 @@ export const pl: Record<string, string> = {
   "Write listing": "Napisz ofertę",
   "Write the shop listing for a product, in Polish. 2ACE approves it before it appears on 2acetech.pl.": "Napisz ofertę sklepową produktu po polsku. 2ACE zatwierdza ją, zanim pojawi się na 2acetech.pl.",
   "You have {n} short points (you need 4 to 6)": "Masz {n} krótkich punktów (potrzeba od 4 do 6)",
+  "Tell the AI about the product (material, size, use, what is in the box). It writes the Polish draft.": "Opisz produkt dla AI (materiał, rozmiar, zastosowanie, co jest w pudełku). Napisze polską wersję roboczą.",
+  "Draft with AI": "Napisz szkic z AI",
+  "Writing…": "Piszę…",
+  "The AI helper failed. Try again in a minute, or write the listing yourself.": "Asystent AI zawiódł. Spróbuj za minutę albo napisz ofertę samodzielnie.",
+  "The AI wrote a draft. Read every line and fix anything that is not true before you send it.": "AI napisało szkic. Przeczytaj każdy wiersz i popraw wszystko, co nie jest prawdą, zanim wyślesz.",
 };

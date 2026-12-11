@@ -638,4 +638,9 @@ export const zh: Record<string, string> = {
   "Write listing": "撰写商品信息",
   "Write the shop listing for a product, in Polish. 2ACE approves it before it appears on 2acetech.pl.": "用波兰语为产品撰写商店商品信息。2ACE 批准后才会出现在 2acetech.pl。",
   "You have {n} short points (you need 4 to 6)": "您有 {n} 条要点(需要 4 到 6 条)",
+  "Tell the AI about the product (material, size, use, what is in the box). It writes the Polish draft.": "向 AI 介绍产品(材质、尺寸、用途、包装内容)。它会撰写波兰语草稿。",
+  "Draft with AI": "用 AI 起草",
+  "Writing…": "撰写中…",
+  "The AI helper failed. Try again in a minute, or write the listing yourself.": "AI 助手出错。请一分钟后重试,或自行撰写。",
+  "The AI wrote a draft. Read every line and fix anything that is not true before you send it.": "AI 已写好草稿。发送前请逐行阅读并更正不属实之处。",
 };
