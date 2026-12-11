@@ -378,3 +378,6 @@ verify_jwt = false
 
 [functions.booking-reminders]
 verify_jwt = false
+
+[functions.bridge-api]
+verify_jwt = false
