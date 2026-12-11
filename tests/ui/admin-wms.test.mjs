@@ -79,6 +79,19 @@ const rl = rpcs.find(([n]) => n === 'receive_line');
 ok('receive posts product, qty, condition and an idempotency key', rl && rl[1].p_product && rl[1].p_qty === 3 && rl[1].p_condition === 'good' && typeof rl[1].p_key === 'string' && rl[1].p_key.length > 8, JSON.stringify(rl));
 await mount('inbound', 'warehouse', ['b1']); [...root().querySelectorAll('button')].find((b) => b.textContent === 'Close receiving').click(); await modalClick('Close receiving');
 ok('closing receiving asks first, then calls the function', rpcs.some(([n, a]) => n === 'receive_close' && a.p_booking === 'b1'));
+// scan a box (A5)
+DB.inbound_boxes = [{ booking_id: 'b1', code: 'IN-000001-01', units: 6, box_no: 1, received_units: null, received_at: null }, { booking_id: 'b1', code: 'IN-000001-02', units: 4, box_no: 2, received_units: 4, received_at: '2026-10-02T10:00:00Z' }];
+await mount('inbound', 'warehouse', ['b1']);
+ok('boxes appear with a scan form', /Scan a box/.test(text()) && /IN-000001-02/.test(text()));
+const boxIn = root().querySelector('input[aria-label="Box code"]'), unitsIn = root().querySelector('input[aria-label="Units in the box"]');
+set(boxIn, 'in-000001-01');
+ok('the declared units are filled in once the code matches an open box', unitsIn.value === '6');
+[...root().querySelectorAll('button')].find((b) => b.textContent === 'Receive box').click(); await tick();
+const rbx = rpcs.find(([n]) => n === 'receive_box');
+ok('scan posts the code, the counted units and the condition', rbx && rbx[1].p_code === 'in-000001-01' && rbx[1].p_units === 6 && rbx[1].p_condition === 'good', JSON.stringify(rbx));
+await mount('inbound', 'support', ['b1']);
+ok('support (read-only) gets no scan form', !/Scan a box/.test(text()));
+DB.inbound_boxes = [];
 // photos of damage
 DB.receipt_lines.push({ booking_id: 'b1', product_id: 'p1', qty: 1, condition: 'damaged', note: 'cracked', created_at: '2026-10-02T11:00:00Z', products: { sku: 'SKU-1' }, photo_paths: ['o1/b1/p1.jpg'] });
 await mount('inbound', 'warehouse', ['b1']);

@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { baseRoutes, callsTo, mockFetch, ORG, renderApp, signIn, status, text, until, where, type Handler } from './harness';
 
 const INV = [
-  { product_id: 'p1', sku: 'MUG-BLUE', name: 'Blue mug', active: true, on_hand: 10, available: 8, unplaced: 1, quarantined: 1, incoming: 0, photo_paths: ['o1/p1/a.jpg'] },
-  { product_id: 'p2', sku: 'MUG-RED', name: 'Red mug', active: true, on_hand: 0, available: 0, unplaced: 0, quarantined: 0, incoming: 0, photo_paths: null },
-  { product_id: 'p3', sku: 'OLD', name: 'Old thing', active: false, on_hand: 0, available: 0, unplaced: 0, quarantined: 0, incoming: 5, photo_paths: null },
+  { product_id: 'p1', sku: 'MUG-BLUE', name: 'Blue mug', active: true, on_hand: 10, available: 8, unplaced: 1, quarantined: 1, incoming: 0, photo_paths: ['o1/p1/a.jpg'], internal_code: '2A-000001', gtin: '5901234123457' },
+  { product_id: 'p2', sku: 'MUG-RED', name: 'Red mug', active: true, on_hand: 0, available: 0, unplaced: 0, quarantined: 0, incoming: 0, photo_paths: null, internal_code: '2A-000002', gtin: null },
+  { product_id: 'p3', sku: 'OLD', name: 'Old thing', active: false, on_hand: 0, available: 0, unplaced: 0, quarantined: 0, incoming: 5, photo_paths: null, internal_code: '2A-000003', gtin: null },
 ];
 const line = (pid: string, sku: string, name: string) => ({ product_id: pid, products: { sku, name } });
 const ORDER = (o: object) => ({ id: 'or1', ref: 'O-0001', external_ref: 'SHOP-1', status: 'allocated', label_source: null, hold_reason: null, details_request_note: null, ship_name: 'Jan Kowalski', ship_line1: 'Prosta 1', ship_line2: 'm. 4', ship_postal: '00-001', ship_city: 'Warszawa', ship_country: 'PL', ship_phone: '600100200', ship_email: 'jan@x.pl', created_at: '2026-10-01T10:00:00Z', shipped_at: null, order_lines: [{ ...line('p1', 'MUG-BLUE', 'Blue mug'), qty: 2 }], ...o });
@@ -128,58 +128,77 @@ describe('inventory and products', () => {
 });
 
 describe('inbound', () => {
-  it('books a delivery with every line; refuses empty, duplicate and zero lines in the browser', async () => {
-    const { calls, user } = app('/dashboard/inbound', { 'POST /rest/v1/rpc/book_inbound': () => 'b1' });
+  const B = (o: object) => ({ id: 'b1', ref: 'IN-0001', status: 'booked', expected_date: '2026-10-20', carrier: 'DSV', tracking: 'T1', notes: null, created_at: '2026-10-01', inbound_lines: [{ ...line('p1', 'MUG-BLUE', 'Blue mug'), expected_qty: 40 }], inbound_boxes: [{ code: 'IN-0001-01', units: 25, box_no: 1 }, { code: 'IN-0001-02', units: 15, box_no: 2 }], ...o });
+
+  it('creates a draft for one product: only products with a GTIN and a photo are offered; boxes are built from the numbers', async () => {
+    const { calls, user } = app('/dashboard/inbound', { 'POST /rest/v1/rpc/save_notice_draft': () => 'b9' });
     await until(() => expect(text()).toContain('No deliveries yet'));
-    await user.click(screen.getByRole('button', { name: 'Book a delivery' }));
-    expect(within(screen.getByRole('combobox', { name: 'Product' })).queryByText(/OLD/)).toBeNull();   // switched-off products are not offered
-    await user.click(screen.getByRole('button', { name: 'Book delivery' }));
-    expect(text()).toContain('Add at least one product to the delivery.');
-    await user.click(screen.getByRole('button', { name: 'Add' }));
-    expect(text()).toContain('Choose a product first.');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Product' }), 'p1');
-    await user.clear(screen.getByRole('spinbutton', { name: 'Quantity' })); await user.type(screen.getByRole('spinbutton', { name: 'Quantity' }), '0');
-    await user.click(screen.getByRole('button', { name: 'Add' }));
-    expect(text()).toContain('Enter a quantity of at least 1.');
-    await user.clear(screen.getByRole('spinbutton', { name: 'Quantity' })); await user.type(screen.getByRole('spinbutton', { name: 'Quantity' }), '40');
-    await user.click(screen.getByRole('button', { name: 'Add' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Product' }), 'p1');
-    await user.click(screen.getByRole('button', { name: 'Add' }));
-    expect(text()).toContain('That product is already on this delivery.');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Product' }), 'p2');
-    await user.click(screen.getByRole('button', { name: 'Add' }));
-    fireEvent.change(screen.getByLabelText('Expected arrival date'), { target: { value: '2026-10-20' } });
-    await user.type(screen.getByRole('textbox', { name: 'Carrier' }), 'DSV');
-    await user.click(screen.getByRole('button', { name: 'Book delivery' }));
-    await until(() => expect(text()).toContain('Delivery booked.'));
-    expect(callsTo(calls, 'POST /rest/v1/rpc/book_inbound')[0].body).toEqual({ p_org: 'o1', p_carrier: 'DSV', p_tracking: null, p_expected: '2026-10-20', p_notes: null, p_lines: [{ product_id: 'p1', qty: 40 }, { product_id: 'p2', qty: 1 }] });
+    await user.click(screen.getByRole('button', { name: 'New delivery notice' }));
+    const sel = screen.getByRole('combobox', { name: 'Product' });
+    expect(within(sel).getByText(/MUG-BLUE/)).toBeInTheDocument();
+    expect(within(sel).queryByText(/MUG-RED/)).toBeNull();     // no GTIN and no photo
+    expect(within(sel).queryByText(/OLD/)).toBeNull();         // switched off
+    expect(text()).toContain('Not available yet, missing a GTIN or a photo: MUG-RED');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(text()).toContain('Choose the product you are sending.');
+    await user.selectOptions(sel, 'p1');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(text()).toContain('Enter how many boxes and how many units are in each box.');
+    await user.type(screen.getByRole('spinbutton', { name: 'Units in each full box' }), '25');
+    await user.clear(screen.getByRole('spinbutton', { name: 'Number of full boxes' })); await user.type(screen.getByRole('spinbutton', { name: 'Number of full boxes' }), '2');
+    await user.type(screen.getByRole('spinbutton', { name: 'Units in a last, smaller box (optional)' }), '10');
+    expect(text()).toContain('3 boxes, 60 units in total.');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    await until(() => expect(text()).toContain('Draft saved.'));
+    expect(callsTo(calls, 'POST /rest/v1/rpc/save_notice_draft')[0].body).toEqual({ p_org: 'o1', p_product: 'p1', p_boxes: [25, 25, 10], p_units: null, p_notes: null, p_draft: null });
+    expect(callsTo(calls, 'POST /rest/v1/rpc/book_inbound')).toHaveLength(0);
   });
 
-  it('lists deliveries with status, units, differences and photos; edits and deletes are requests', async () => {
-    const B = (o: object) => ({ id: 'b1', ref: 'IN-0001', status: 'booked', expected_date: '2026-10-20', carrier: 'DSV', tracking: 'T1', notes: null, created_at: '2026-10-01', inbound_lines: [{ ...line('p1', 'MUG-BLUE', 'Blue mug'), expected_qty: 40 }], ...o });
+  it('a draft is sent only with carrier and airway bill; a sent notice can print its box labels', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue({ document: { open() {}, write() {}, close() {} } } as unknown as Window);
     const { calls, user } = app('/dashboard/inbound', {
-      'GET /rest/v1/inbound_bookings': () => [B({}), B({ id: 'b2', ref: 'IN-0002', status: 'received' }), B({ id: 'b3', ref: 'IN-0003', status: 'cancelled' })],
+      'GET /rest/v1/inbound_bookings': () => [B({ id: 'd1', ref: 'IN-0002', status: 'draft', carrier: null, tracking: null, expected_date: null }), B({})],
+      'POST /rest/v1/rpc/submit_notice': () => null,
+    });
+    await until(() => expect(text()).toContain('IN-0002'));
+    expect(text()).toContain('Draft, not sent yet');
+    await user.click(screen.getByRole('button', { name: 'Add airway bill and send' }));
+    await user.click(screen.getByRole('button', { name: 'Send to 2ACE' }));
+    expect(text()).toContain('Add the carrier and the airway bill');
+    expect(callsTo(calls, 'POST /rest/v1/rpc/submit_notice')).toHaveLength(0);
+    await user.type(screen.getByRole('textbox', { name: 'Carrier' }), 'DHL');
+    await user.type(screen.getByRole('textbox', { name: 'Airway bill (tracking number)' }), 'JD123');
+    await user.click(screen.getByRole('button', { name: 'Send to 2ACE' }));
+    await until(() => expect(text()).toContain('Sent to 2ACE.'));
+    expect(callsTo(calls, 'POST /rest/v1/rpc/submit_notice')[0].body).toEqual({ p_booking: 'd1', p_carrier: 'DHL', p_tracking: 'JD123', p_expected: null });
+    expect(screen.getAllByRole('button', { name: 'Print box labels' })).toHaveLength(2);
+    await user.click(screen.getAllByRole('button', { name: 'Print box labels' })[1]);
+    expect(open).toHaveBeenCalled();
+  });
+
+  it('lists deliveries with status, units, boxes, differences and photos; a draft can be deleted; a booked one is deleted by request', async () => {
+    const { calls, user } = app('/dashboard/inbound', {
+      'GET /rest/v1/inbound_bookings': () => [B({}), B({ id: 'b2', ref: 'IN-0002', status: 'received' }), B({ id: 'b3', ref: 'IN-0003', status: 'cancelled' }), B({ id: 'd1', ref: 'IN-0004', status: 'draft' })],
       'GET /rest/v1/discrepancies': () => [{ booking_id: 'b2', kind: 'short', expected_qty: 40, received_qty: 38, products: { sku: 'MUG-BLUE' } }],
       'GET /rest/v1/receipt_lines': () => [{ booking_id: 'b2', photo_paths: ['o1/b2/d.jpg'] }],
       'POST /storage/v1/object/sign/receiving': (c) => c.body.paths.map((p: string) => ({ path: p, signedURL: '/object/sign/receiving/' + p })),
       'POST /functions/v1/change-request': () => ({ ok: true }),
+      'POST /rest/v1/rpc/delete_notice_draft': () => null,
     });
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     await until(() => expect(text()).toContain('IN-0001'));
-    expect(text()).toContain('40 units');
+    expect(text()).toContain('40 units · 2 boxes');
     expect(text()).toContain('Differences found: MUG-BLUE: 38 of 40 arrived');
     expect(screen.getByRole('link', { name: 'Photo 1' })).toHaveAttribute('href', 'https://proj.supabase.co/storage/v1/object/sign/receiving/o1/b2/d.jpg');
-    expect(screen.getAllByRole('button', { name: 'Request edit' })).toHaveLength(1);     // booked only
+    expect(screen.queryByRole('button', { name: 'Request edit' })).toBeNull();            // boxes and codes would go out of step; a draft is edited instead
     expect(screen.getAllByRole('button', { name: 'Request delete' })).toHaveLength(2);   // booked and cancelled
-    await user.click(screen.getByRole('button', { name: 'Request edit' }));
-    expect(text()).toContain('Request a change to this delivery');
-    expect(text()).toContain('MUG-BLUE - Blue mug × 40');
-    await user.click(screen.getByRole('button', { name: 'Send for approval' }));
-    await until(() => expect(text()).toContain('Sent for approval. Your delivery stays as booked'));
-    expect(callsTo(calls, 'POST /functions/v1/change-request')[0].body).toEqual({ action: 'request', entity: 'inbound', id: 'b1', kind: 'update', payload: { carrier: 'DSV', tracking: 'T1', expected: '2026-10-20', notes: null, lines: [{ product_id: 'p1', qty: 40 }] } });
-    expect(callsTo(calls, 'POST /rest/v1/rpc/book_inbound')).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Edit draft' }));
+    expect(text()).toContain('Change this draft');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByRole('button', { name: 'Delete draft' }));
+    await until(() => expect(callsTo(calls, 'POST /rest/v1/rpc/delete_notice_draft')[0].body).toEqual({ p_booking: 'd1' }));
     await user.click(screen.getAllByRole('button', { name: 'Request delete' })[0]);
-    await until(() => expect(callsTo(calls, 'POST /functions/v1/change-request')[1].body).toEqual({ action: 'request', entity: 'inbound', id: 'b1', kind: 'delete' }));
+    await until(() => expect(callsTo(calls, 'POST /functions/v1/change-request')[0].body).toEqual({ action: 'request', entity: 'inbound', id: 'b1', kind: 'delete' }));
   });
 });
 
