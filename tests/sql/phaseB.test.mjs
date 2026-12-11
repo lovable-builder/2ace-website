@@ -79,6 +79,12 @@ ok('two open assignments on one bin are impossible', !!(await one(`select 1 from
 const pr = async (u, org, sku, name, ean) => (await call(u, 'aal1', 'select public.create_product($1,$2,$3,$4) id', [org, sku, name, ean || null])).rows?.[0]?.id;
 const S1 = await pr(ua, orgA, 'SKU-1', 'Blue mug', '5901234123457'), S2 = await pr(ua, orgA, 'SKU-2', 'Red mug'), SB = await pr(ub, orgB, 'SKU-1', 'B product');
 ok('customers create their own products (same SKU allowed across customers)', !!(S1 && S2 && SB));
+// A2: products can only go on a delivery notice with a GTIN and a photo
+const gtinOf = (b) => { let s = 0; for (let i = 0; i < 12; i++) s += +b[i] * (i % 2 ? 3 : 1); return b + ((10 - s % 10) % 10); };
+await one(`update public.products set photo_paths = array['t.jpg'] where id = any($1::uuid[])`, [[S1, S2, SB]]);
+let gN = 200000; const ready = async (...ids) => { for (const id of ids) await one(`update public.products set photo_paths = array['t.jpg'], gtin = coalesce(gtin, $2) where id = $1`, [id, gtinOf('590' + String(++gN).padStart(9, '0'))]); };
+await one(`update public.products set gtin = $2 where id = $1`, [S2, gtinOf('590123412346')]);
+await one(`update public.products set gtin = $2 where id = $1`, [SB, gtinOf('590123412347')]);
 ok('customer cannot create a product for another customer', !!(await call(ua, 'aal1', 'select public.create_product($1,$2,$3)', [orgB, 'X', 'x'])).err);
 ok('duplicate SKU in one org rejected', /already have a product/.test((await call(ua, 'aal1', 'select public.create_product($1,$2,$3)', [orgA, 'SKU-1', 'dup'])).err || ''));
 ok('duplicate barcode rejected', /already used/.test((await call(ua, 'aal1', 'select public.create_product($1,$2,$3,$4)', [orgA, 'SKU-3', 'x', '5901234123457'])).err || ''));
@@ -256,7 +262,7 @@ ok('photos are attached in the audit log', (await one(`select count(*)::int n fr
 ok('a customer can read photo paths on their own receipt lines', (await as(ua, 'aal1', 'select photo_paths from public.receipt_lines where id=$1', [RID])).rows[0]?.photo_paths?.length === 2);
 
 // ---- approvals: customers request, staff decide ----
-const AP1 = await pr(ua, orgA, 'AP-1', 'Approval mug');
+const AP1 = await pr(ua, orgA, 'AP-1', 'Approval mug'); await ready(AP1);
 ok('customer cannot edit a product directly any more', /need approval/.test((await call(ua, 'aal1', `select public.update_product($1, '{"name":"x"}')`, [AP1])).err || ''));
 ok('customer cannot delete a product directly any more', /need approval/.test((await call(ua, 'aal1', 'select public.delete_product($1)', [AP1])).err || ''));
 ok('customer cannot add a barcode to an existing product directly', /need approval/.test((await call(ua, 'aal1', `select public.add_product_barcode($1,'ABC12345')`, [AP1])).err || ''));
@@ -297,7 +303,7 @@ ok('switch-off request summary says so', /Switch off product/.test((await one('s
 await W('select public.decide_change($1,true,null)', [CP2]);
 ok('approved switch-off applies', (await one('select active from public.products where id=$1', [AP1]))[0].active === false);
 ok('a product used on a delivery cannot even be requested for deletion', /Ask us to switch it off/.test((await call(ua, 'aal1', `select public.request_change('product',$1,'delete','{}'::jsonb)`, [AP1])).err || ''));
-const AP2 = await pr(ua, orgA, 'AP-2', 'Never used');
+const AP2 = await pr(ua, orgA, 'AP-2', 'Never used'); await ready(AP2);
 const CD1 = (await call(ua, 'aal1', `select public.request_change('product',$1,'delete','{}'::jsonb) id`, [AP2])).rows[0].id;
 ok('customer can cancel their own pending request', !(await call(ua, 'aal1', 'select public.cancel_change($1)', [CD1])).err && (await one('select status from public.change_requests where id=$1', [CD1]))[0].status === 'cancelled');
 const CD0 = (await call(ua, 'aal1', `select public.request_change('product',$1,'delete','{}'::jsonb) id`, [AP2])).rows[0].id;
@@ -351,6 +357,29 @@ ok('audit records the customer role for customer actions', (await one(`select ac
 ok('audit records the staff role', (await one(`select actor_role from public.audit_log where action='stock.putaway' limit 1`))[0].actor_role === 'warehouse');
 ok('internal helpers are not callable by clients', !!(await call(wh, 'aal1', `select public.wms_audit('admin','forged','x','1',null,null)`)).err && !!(await call(wh, 'aal1', `select public.wms_post($1,$2,$3,5,'adjust',null,null,'',null,null,null)`, [orgA, S1, B1])).err);
 ok('anon cannot call the warehouse functions', !!(await asAnon(`select public.create_location('Z','bin')`)).err);
+
+// ---- A2: product identity ----
+{
+  const g = (b) => gtinOf(b);
+  const NOG = await pr(ua, orgA, 'A2-NOG', 'No gtin yet');
+  const pi = (await one('select internal_code, gtin, sku from public.products where id=$1', [NOG]))[0];
+  ok('every product gets an internal 2ACE code', /^2A-\d{6}$/.test(pi.internal_code), JSON.stringify(pi));
+  ok('internal codes are unique', (await one('select count(*)::int n from (select internal_code from public.products group by 1 having count(*)>1) x'))[0].n === 0);
+  const auto = (await call(ua, 'aal1', 'select public.create_product($1,null,$2) id', [orgA, 'Auto SKU'])).rows?.[0]?.id;
+  ok('a blank SKU is generated', /^2A-\d{6}$/.test((await one('select sku from public.products where id=$1', [auto]))[0].sku));
+  ok('S1 took its GTIN from its barcode', (await one('select gtin from public.products where id=$1', [S1]))[0].gtin === '5901234123457');
+  ok('an invalid GTIN is refused', /not valid/.test((await call(ua, 'aal1', 'select public.create_product($1,$2,$3,null,null,null,null,null,null,null,false,false,$4)', [orgA, 'A2-BAD', 'bad', '5901234123458'])).err || ''));
+  ok('a valid GTIN can be given explicitly', !(await call(ua, 'aal1', 'select public.create_product($1,$2,$3,null,null,null,null,null,null,null,false,false,$4)', [orgA, 'A2-GOOD', 'good', g('590123412355')])).err);
+  const bookOne = (p) => call(ua, 'aal1', `select public.book_inbound($1,'DHL',null,null,null,$2::jsonb) id`, [orgA, JSON.stringify([{ product_id: p, qty: 1 }])]);
+  ok('no GTIN: cannot go on a delivery notice', /needs a GTIN/.test((await bookOne(NOG)).err || ''));
+  ok('a customer can add the missing GTIN', !(await call(ua, 'aal1', 'select public.set_product_gtin($1,$2)', [NOG, g('590123412356')])).err);
+  ok('GTIN but no photo: still refused', /needs a photo/.test((await bookOne(NOG)).err || ''));
+  await one(`update public.products set photo_paths = array['t.jpg'] where id=$1`, [NOG]);
+  ok('GTIN and photo: accepted', !(await bookOne(NOG)).err);
+  ok('a customer cannot overwrite an existing GTIN', /already has a GTIN/.test((await call(ua, 'aal1', 'select public.set_product_gtin($1,$2)', [NOG, g('590123412357')])).err || ''));
+  ok('set_product_gtin rejects a bad number', /not valid/.test((await call(ua, 'aal1', 'select public.set_product_gtin($1,$2)', [S2, '123'])).err || ''));
+  ok('the same GTIN cannot belong to two products', /already used/.test((await call(ua, 'aal1', 'select public.set_product_gtin($1,$2)', [auto, '5901234123457'])).err || ''));
+}
 await db.exec('rollback');
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

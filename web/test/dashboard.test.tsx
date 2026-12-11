@@ -75,23 +75,31 @@ describe('inventory and products', () => {
     expect(r.headers.Authorization).toBe('Bearer tok'); expect(r.headers.apikey).toBe('anon-key');
   });
 
-  it('adds a product, refuses an empty one without asking the server, and shows a database refusal', async () => {
+  it('adding a product needs a name, a GTIN and a photo; the server is not asked until they are there; a refusal is shown', async () => {
     let fail = true;
-    const { calls, user } = app('/dashboard/products', { 'POST /rest/v1/rpc/create_product': () => (fail ? status(400, { message: 'That SKU already exists' }) : 'p9') });
+    const { calls, user } = app('/dashboard/products', {
+      'POST /rest/v1/rpc/create_product': () => (fail ? status(400, { message: 'The GTIN is not valid.' }) : 'p9'),
+      'POST /rest/v1/rpc/set_product_photos': () => [],
+      'POST /storage/v1/object/products/*': () => ({ Key: 'x' }),
+    });
     await until(() => expect(text()).toContain('MUG-BLUE'));
     await user.click(screen.getByRole('button', { name: 'Add a product' }));
     await user.click(screen.getByRole('button', { name: 'Save product' }));
-    expect(text()).toContain('Enter a SKU and a product name.');
-    expect(callsTo(calls, 'POST /rest/v1/rpc/create_product')).toHaveLength(0);
-    await user.type(screen.getByRole('textbox', { name: 'SKU' }), 'CUP-1');
+    expect(text()).toContain('Enter a product name.');
     await user.type(screen.getByRole('textbox', { name: 'Product name' }), 'Cup');
-    await user.type(screen.getByRole('textbox', { name: 'Barcode (EAN), optional' }), '5901234123457');
     await user.click(screen.getByRole('button', { name: 'Save product' }));
-    await until(() => expect(text()).toContain('That SKU already exists'));
+    expect(text()).toContain('Enter the GTIN');
+    await user.type(screen.getByRole('textbox', { name: 'GTIN (the barcode number printed on the product)' }), '5901234123458');
+    await user.click(screen.getByRole('button', { name: 'Save product' }));
+    expect(text()).toContain('Add a photo of the real product.');
+    expect(callsTo(calls, 'POST /rest/v1/rpc/create_product')).toHaveLength(0);
+    await user.upload(screen.getByLabelText('Photos of the real product, at least one (up to 4)'), new File(['x'], 'cup.jpg', { type: 'image/jpeg' }));
+    await user.click(screen.getByRole('button', { name: 'Save product' }));
+    await until(() => expect(text()).toContain('The GTIN is not valid.'));
     fail = false;
     await user.click(screen.getByRole('button', { name: 'Save product' }));
     await until(() => expect(text()).toContain('Product added.'));
-    expect(callsTo(calls, 'POST /rest/v1/rpc/create_product').at(-1)!.body).toEqual({ p_org: 'o1', p_sku: 'CUP-1', p_name: 'Cup', p_ean: '5901234123457' });
+    expect(callsTo(calls, 'POST /rest/v1/rpc/create_product').at(-1)!.body).toEqual({ p_org: 'o1', p_sku: null, p_name: 'Cup', p_gtin: '5901234123458' });
   });
 
   it('editing a product is a request for approval; nothing is written directly', async () => {

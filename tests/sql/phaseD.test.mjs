@@ -58,7 +58,10 @@ const call = (u, aal, sql, p) => run(u, aal, sql, p);
 const W = (sql, p) => call(wh, 'aal1', sql, p);
 const lines = (a) => JSON.stringify(a);
 const ship = { name: 'Jan Nowak', line1: 'Prosta 1', postal: '00-001', city: 'Warszawa', country: 'PL', email: 'jan@example.pl', phone: '+48600100200' };
-const pr = async (u, org, sku, name) => (await call(u, 'aal1', 'select public.create_product($1,$2,$3) id', [org, sku, name])).rows?.[0]?.id;
+// every product gets a valid GTIN and a photo, as a delivery notice requires
+let gtinN = 100000;
+const mkGtin = () => { const b = '590' + String(++gtinN).padStart(9, '0'); let s = 0; for (let i = 0; i < 12; i++) s += +b[i] * (i % 2 ? 3 : 1); return b + ((10 - s % 10) % 10); };
+const pr = async (u, org, sku, name) => { const id = (await call(u, 'aal1', 'select public.create_product($1,$2,$3,$4) id', [org, sku, name, mkGtin()])).rows?.[0]?.id; if (id) await db.query("update public.products set photo_paths = array['t.jpg'] where id = $1", [id]); return id; };
 const locs = async () => await one('select code, kind, active from public.locations order by code');
 const assigned = async (org) => await one(`select l.code, l.kind from public.locations l join public.location_assignments a on a.location_id = l.id and a.released_at is null where a.org_id = $1 order by l.code`, [org]);
 const stockOf = async (org, prod) => Number((await one('select coalesce(sum(on_hand),0)::int n from public.stock_levels sl join public.locations l on l.id = sl.location_id where org_id=$1 and product_id=$2 and l.kind in (\'bin\',\'pallet\')', [org, prod]))[0].n);

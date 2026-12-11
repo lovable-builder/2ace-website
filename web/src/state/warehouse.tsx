@@ -3,7 +3,7 @@ import { errText, rest, rpc, signUrls } from '../lib/api';
 import { useAccount } from './account';
 
 // Everything the dashboard shows about the customer's goods, read with their own token (row-level security filters it).
-export type InvRow = { product_id: string; sku: string; name: string; active: boolean; on_hand: number; available: number; unplaced: number; quarantined: number; incoming: number; photo_paths: string[] | null };
+export type InvRow = { product_id: string; sku: string; name: string; active: boolean; on_hand: number; available: number; unplaced: number; quarantined: number; incoming: number; internal_code: string; gtin: string | null; photo_paths: string[] | null };
 export type Line = { product_id: string; products: { sku: string; name: string } };
 export type Booking = { id: string; ref: string; status: string; expected_date: string | null; carrier: string | null; tracking: string | null; notes: string | null; created_at: string; inbound_lines: (Line & { expected_qty: number })[] | null };
 export type Order = {
@@ -50,7 +50,7 @@ const WHY: Record<string, (d: { received_qty: number; expected_qty: number }) =>
 
 export async function loadWarehouse(orgId: string): Promise<WhData> {
   const [inv, codes, book, dis, dmg, chg, orders, returns, charges] = await Promise.all([
-    rest<InvRow[]>('v_inventory_by_product?select=product_id,sku,name,active,on_hand,available,unplaced,quarantined,incoming,photo_paths&order=sku'),
+    rest<InvRow[]>('v_inventory_by_product?select=product_id,sku,name,active,on_hand,available,unplaced,quarantined,incoming,photo_paths,internal_code,gtin&order=sku'),
     rest<{ product_id: string; barcode: string }[]>('product_barcodes?select=product_id,barcode'),
     rest<Booking[]>('inbound_bookings?select=id,ref,status,expected_date,carrier,tracking,notes,created_at,inbound_lines(product_id,expected_qty,products(sku,name))&order=created_at.desc&limit=50'),
     rest<{ booking_id: string; kind: string; expected_qty: number; received_qty: number; products: { sku: string } | null }[]>('discrepancies?select=booking_id,kind,expected_qty,received_qty,products(sku)&order=created_at'),
