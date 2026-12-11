@@ -615,7 +615,6 @@ export const pl: Record<string, string> = {
   "Needs changes": "Wymaga zmian",
   "No listing yet": "Brak oferty",
   "No products yet": "Brak produktów",
-  "Photos for the listing (up to {n}). Choose from your product photos.": "Zdjęcia oferty (do {n}). Wybierz spośród zdjęć produktu.",
   "Price in PLN": "Cena w PLN",
   "Select": "Wybierz",
   "Selected": "Wybrane",
@@ -643,4 +642,7 @@ export const pl: Record<string, string> = {
   "Writing…": "Piszę…",
   "The AI helper failed. Try again in a minute, or write the listing yourself.": "Asystent AI zawiódł. Spróbuj za minutę albo napisz ofertę samodzielnie.",
   "The AI wrote a draft. Read every line and fix anything that is not true before you send it.": "AI napisało szkic. Przeczytaj każdy wiersz i popraw wszystko, co nie jest prawdą, zanim wyślesz.",
+  "At most 5 photos. Remove one first.": "Najwyżej 5 zdjęć. Najpierw usuń jedno.",
+  "Photos for the listing (up to {n}). Upload your own or choose from your product photos.": "Zdjęcia oferty (do {n}). Dodaj własne albo wybierz ze zdjęć produktu.",
+  "Upload photos": "Dodaj zdjęcia",
 };

@@ -77,7 +77,7 @@ const mkConn = (u, aal, org) => call(u, aal, 'select public.bridge_create_connec
 const pa = await pr(ua, orgA, 'LST-1', 'Lampa'), pb = await pr(ub, orgB, 'LST-1', 'Lampa B');
 const good = { title: 'Lampa biurkowa LED z regulacją jasności i ładowarką USB', bullets: ['Regulowana jasność','Trzy barwy światła','Ładowarka USB w podstawie','Składane ramię','Zasilanie sieciowe'],
   intro: 'Lampa biurkowa o nowoczesnym kształcie. Pasuje do biurka w domu i w biurze.', features: ['Regulacja jasności','Trzy barwy światła','Port USB'], spec: [['Moc','8 W'],['Kolor','Biały'],['Zasilanie','Sieciowe']],
-  tags: ['lampa','biurko','led'], category: ['Dom i ogród','Oświetlenie'], brand: null, price: 59.99, photos: ['p/1.jpg'] };
+  tags: ['lampa','biurko','led'], category: ['Dom i ogród','Oświetlenie'], brand: null, price: 59.99, photos: [`${orgA}/${pa}/11111111-1111-1111-1111-111111111111.jpg`] };
 const save = (u, org, prod, o = {}) => { const g = { ...good, ...o }; return call(u, 'aal1', 'select public.save_listing($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12) id', [org, prod, g.title, g.bullets, g.intro, g.features, JSON.stringify(g.spec), g.tags, g.category, g.brand, g.price, g.photos]); };
 const submit = (u, id) => call(u, 'aal1', 'select public.submit_listing($1)', [id]);
 const review = (u, aal, id, ok, note, price) => call(u, aal, 'select public.review_listing($1,$2,$3,$4)', [id, ok, note ?? null, price ?? null]);
@@ -86,7 +86,8 @@ const s1 = await save(ua, orgA, pa); const lid = s1.rows?.[0]?.id;
 ok('a seller saves a draft listing', !!lid && (await one('select status from public.product_listings where id=$1', [lid]))[0].status === 'draft', JSON.stringify(s1));
 ok('saving again updates the same listing (one open listing per product)', (await save(ua, orgA, pa, { price: 61 })).rows?.[0]?.id === lid && (await one('select count(*)::int n from public.product_listings where product_id=$1', [pa]))[0].n === 1);
 ok('another customer cannot write a listing for this product', !!(await save(ub, orgB, pa)).err && !!(await save(ub, orgA, pa)).err);
-ok('more than 5 photos is refused', /5 photos/.test((await save(ua, orgA, pa, { photos: ['1','2','3','4','5','6'] })).err || ''));
+ok('a photo that belongs to another product or customer is refused', /uploaded for this product/.test((await save(ua, orgA, pa, { photos: [`${orgB}/${pb}/11111111-1111-1111-1111-111111111111.jpg`] })).err || '') && /uploaded for this product/.test((await save(ua, orgA, pa, { photos: ['p/1.jpg'] })).err || ''));
+ok('more than 5 photos is refused', /5 photos/.test((await save(ua, orgA, pa, { photos: ['1','2','3','4','5','6'].map((n) => `${orgA}/${pa}/${n.repeat(8)}-1111-1111-1111-111111111111.jpg`) })).err || ''));
 const bad = async (o, re, label) => { const x = await save(ua, orgA, pa, o); const sub = await submit(ua, x.rows?.[0]?.id); ok(label, re.test(sub.err || ''), sub.err); };
 await bad({ title: 'Za krótki tytuł' }, /45 to 65/, 'a short title cannot be submitted');
 await bad({ title: 'Lampa biurkowa LED z REGULACJĄ jasności i ładowarką USB' }, /capital/, 'a CAPITALS word in the title cannot be submitted');
