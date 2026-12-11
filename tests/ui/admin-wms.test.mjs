@@ -5,7 +5,7 @@ Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, co
 Object.assign(globalThis, { window: dom.window, document: dom.window.document, Node: dom.window.Node });
 globalThis.crypto ??= (await import('node:crypto')).webcrypto;
 const base = 'file://' + ROOT + '/assets/admin/';
-const mods = {}; for (const n of ['home', 'locations', 'products', 'inbound', 'stock', 'discrepancies', 'approvals', 'orders', 'shipping', 'returns']) mods[n] = await import(base + n + '.js');
+const mods = {}; for (const n of ['home', 'locations', 'products', 'inbound', 'stock', 'discrepancies', 'approvals', 'orders', 'shipping', 'returns', 'bridge']) mods[n] = await import(base + n + '.js');
 let pass = 0, fail = 0; const ok = (n, c, x = '') => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') + n + (c || !x ? '' : '  -> ' + x)); };
 const tick = (ms = 25) => new Promise((r) => setTimeout(r, ms));
 const root = () => document.getElementById('root'); const text = () => root().textContent.replace(/\s+/g, ' ');
@@ -592,4 +592,29 @@ await mount('home', 'warehouse'); ok('warehouse overview shows 4 warehouse cards
   sb.rpc = baseRpc;
 }
 
+
+// ---- shop link (bridge) ----
+{
+  const baseRpc = sb.rpc;
+  DB.__conns = [{ id: 'c1', org_id: 'o1', org_name: 'Acme', channel: '2acetech', status: 'active', key_prefix: 'ace_bk_live_AbCd', seller_label: 'Rimfya shop', created_at: '2026-12-11T10:00:00Z', pairing_expires_at: null, paired_at: '2026-12-11T10:05:00Z', last_seen_at: '2026-12-11T10:30:00Z' }];
+  sb.rpc = async (n, a) => { if (n === 'bridge_list_connections') return { data: DB.__conns, error: null }; if (n === 'bridge_create_connection') { rpcs.push([n, a]); return { data: { id: 'c2', code: 'ABCD-EFGH-JKMN', expires_at: '2026-12-14T10:00:00Z' }, error: null }; } if (n === 'bridge_revoke_connection') { rpcs.push([n, a]); return { data: null, error: null }; } return baseRpc(n, a); };
+  DB.__orgs.push({ id: 'o3', name: 'Pending Co', status: 'pending' });
+  await mount('bridge', 'admin'); await tick(40);
+  ok('the connections are listed with their status, shop and key prefix, and no secrets', /Acme/.test(text()) && /connected/.test(text()) && /Rimfya shop/.test(text()) && /ace_bk_live_AbCd/.test(text()));
+  ok('an admin can create a code and revoke', !!btn('Create pairing code') && !!btn('Revoke'));
+  await mount('bridge', 'support'); await tick(40);
+  ok('support sees the list but has no buttons', /Acme/.test(text()) && !btn('Create pairing code') && !btn('Revoke'));
+  await mount('bridge', 'admin'); await tick(40);
+  btn('Create pairing code').click(); await tick(20);
+  const m1 = document.querySelector('.modal'); const sel = m1.querySelector('select');
+  ok('only active customers can be chosen', ![...sel.options].some((o) => /Pending Co/.test(o.textContent)));
+  sel.value = 'o1'; sel.dispatchEvent(new window.Event('change'));
+  await modalClick('Create code'); await tick(30);
+  ok('the code is asked for with the chosen customer', rpcs.some(([n, a]) => n === 'bridge_create_connection' && a.p_org === 'o1'));
+  ok('the code is shown once, large, with its expiry', /ABCD-EFGH-JKMN/.test(document.body.textContent) && /Valid until/.test(document.body.textContent));
+  await modalClick('I have copied it'); await tick(30);
+  btn('Revoke').click(); await tick(20); await modalClick('Revoke'); await tick(30);
+  ok('revoking asks first and then revokes that connection', rpcs.some(([n, a]) => n === 'bridge_revoke_connection' && a.p_id === 'c1'));
+  sb.rpc = baseRpc;
+}
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
