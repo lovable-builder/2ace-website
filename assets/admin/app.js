@@ -118,7 +118,7 @@ async function start() {
     el('div', { class: 'body' }, nav, main), scrim));
 
   // Red dots: how many things in each section wait for a person. Refreshed on every page change and every minute.
-  const DOTS = { approvals: ['change_requests', (q) => q.eq('status', 'pending')], listings: ['product_listings', (q) => q.eq('status', 'submitted')], requests: ['requests', (q) => q.eq('status', 'new')], discrepancies: ['discrepancies', (q) => q.eq('status', 'open')],
+  const DOTS = { approvals: ['change_requests', (q) => q.eq('status', 'pending')], listings: ['product_listings', (q) => q.or('status.eq.submitted,shop_edited_at.not.is.null')], requests: ['requests', (q) => q.eq('status', 'new')], discrepancies: ['discrepancies', (q) => q.eq('status', 'open')],
     returns: ['returns', (q) => q.eq('status', 'received')], orders: ['orders', (q) => q.eq('status', 'held')] };
   const dots = async () => {
     for (const a of nav.querySelectorAll('a')) {

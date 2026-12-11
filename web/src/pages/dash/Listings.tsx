@@ -8,7 +8,10 @@ import { EMPTY, fromRow, MAX_LISTING_PHOTOS, problems, shopPrice, specRows, comm
 import { ErrLine, Field, Note } from '../../ui';
 
 // i18n
-const STATUS: Record<string, string> = { draft: 'Draft', submitted: 'Waiting for 2ACE to approve', approved: 'Approved. It goes live in the shop once your stock is checked in', rejected: 'Needs changes', published: 'Live in the shop', withdrawn: 'Taken back' };
+const STATUS: Record<string, string> = { draft: 'Draft', submitted: 'Waiting for 2ACE to approve', approved: 'Approved. It goes live in the shop once your stock is checked in', rejected: 'Needs changes', published: 'Live in the shop', withdrawn: 'Taken back', removed: 'Removed from the shop', superseded: 'Replaced by a newer version' };
+const OPEN = ['draft', 'submitted', 'approved', 'rejected', 'removed'];
+// i18n
+const REMOVED: Record<string, string> = { deleted: 'it was deleted', trashed: 'it was moved to the trash', unpublished: 'it was switched off' };
 
 // The seller writes the shop listing (in Polish), submits it, and 2ACE approves it before it can appear on 2acetech.pl.
 export function Listings() {
@@ -23,10 +26,12 @@ export function Listings() {
   const [urls, setUrls] = useState<Record<string, string>>({}); const [up, setUp] = useState(false);
   const [view, setView] = useState(false); const [big, setBig] = useState(0);
 
-  const load = () => rest<Row[]>('v_listings?select=*&order=updated_at.desc&limit=200').then((r) => { setRows(r); setErr(''); }).catch((e) => { setRows([]); setErr(errText(e)); });
+  const load = () => rest<Row[]>('v_listings?select=*&order=updated_at.desc&limit=200').then((r) => { setRows(r); setErr(''); window.dispatchEvent(new Event('listings-changed')); }).catch((e) => { setRows([]); setErr(errText(e)); });
   useEffect(() => { void load(); }, []);
 
-  const edit = (p: InvRow) => { const r = (rows || []).find((x) => x.product_id === p.product_id && x.status !== 'published' && x.status !== 'withdrawn'); setD(r ? fromRow(r) : { ...EMPTY, photos: (p.photo_paths || []).slice(0, MAX_LISTING_PHOTOS) }); setOpen(p.product_id); setErr(''); setNote(''); setFacts(''); setView(false); setBig(0);
+  const openOf = (pid: string) => (rows || []).find((x) => x.product_id === pid && OPEN.includes(x.status));
+  const liveOf = (pid: string) => (rows || []).find((x) => x.product_id === pid && x.status === 'published');
+  const edit = (p: InvRow) => { const r = openOf(p.product_id) || liveOf(p.product_id); /* no open listing but a live one: editing it starts a revision */ setD(r ? fromRow(r) : { ...EMPTY, photos: (p.photo_paths || []).slice(0, MAX_LISTING_PHOTOS) }); setOpen(p.product_id); setErr(''); setNote(''); setFacts(''); setView(false); setBig(0);
     const own = (r ? r.photo_paths : []).filter((x) => !w.photoUrls[x]); if (own.length) void signUrls('products', own).then((u) => setUrls((o) => ({ ...o, ...u }))); };
   const addPhotos = async (files: FileList | null) => {
     if (!files?.length || !open || !orgId || up) return;
@@ -72,14 +77,17 @@ export function Listings() {
         w.inv.length ? (
           <div className="list">
             {w.inv.map((p) => {
-              const r = (rows || []).find((x) => x.product_id === p.product_id && x.status !== 'withdrawn');
+              const r = openOf(p.product_id), live = liveOf(p.product_id), shown = r || live;
               return (
                 <div className="item" key={p.product_id}>
-                  <div className="head"><strong>{p.sku}</strong><span className="status">{r ? t(STATUS[r.status] ?? r.status) : t('No listing yet')}</span></div>
+                  <div className="head"><strong>{p.sku}</strong><span className="status">{shown ? t(STATUS[shown.status] ?? shown.status) : t('No listing yet')}</span></div>
                   <span>{p.name}</span>
+                  {r && live ? <span className="small">{t('Your live listing stays as it is until 2ACE approves your changes.')}</span> : null}
+                  {live?.shop_edit_note ? <span className="small text-warn">{t('This listing was changed in the shop ({what}). Buyers now see the shop version, not the one 2ACE approved.', { what: live.shop_edit_note })} <button className="btn ghost small" onClick={async () => { await rpc('ack_shop_edit', { p_listing: live.id }).catch((e) => setErr(errText(e))); await load(); }}>{t('Keep the shop version')}</button> {t('Or edit it and send it again to make the shop match.')}</span> : null}
+                  {r?.status === 'removed' ? <span className="small text-warn">{t('This product was removed from the shop: {why}. Edit it and send it again to put it back.', { why: t(REMOVED[r.removed_reason ?? ''] ?? 'it was removed') })}</span> : null}
                   {r?.review_note && r.status === 'rejected' ? <span className="small text-warn">{t('2ACE says:')} {r.review_note}</span> : null}
                   {r && ['submitted', 'approved'].includes(r.status) ? <button className="btn ghost small" onClick={async () => { await rpc('withdraw_listing', { p_listing: r.id }).catch((e) => setErr(errText(e))); await load(); }}>{t('Take back to edit')}</button>
-                    : r?.status === 'published' ? null : <button className="btn small" onClick={() => edit(p)}>{r ? t('Edit listing') : t('Write listing')}</button>}
+                    : <button className="btn small" onClick={() => edit(p)}>{r ? t('Edit listing') : live ? t('Edit live listing') : t('Write listing')}</button>}
                 </div>
               );
             })}

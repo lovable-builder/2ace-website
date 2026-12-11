@@ -23,7 +23,7 @@ describe('listing standard', () => {
 });
 
 describe('shop price', () => {
-  it('rounds up to .99 like the shop', () => {
-    expect(shopPrice('59,99')).toBe('59,99 zł'); expect(shopPrice('60')).toBe('60,99 zł'); expect(shopPrice('59.5')).toBe('59,99 zł'); expect(shopPrice('')).toBeNull(); expect(shopPrice('abc')).toBeNull();
+  it('shows the price exactly as entered', () => {
+    expect(shopPrice('59,99')).toBe('59,99 zł'); expect(shopPrice('60')).toBe('60,00 zł'); expect(shopPrice('59.5')).toBe('59,50 zł'); expect(shopPrice('')).toBeNull(); expect(shopPrice('abc')).toBeNull();
   });
 });
