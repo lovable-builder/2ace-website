@@ -69,5 +69,5 @@ ok('non-staff sees "No access" and nothing else', /No access/.test(s.app()) && !
 
 // 4. warehouse works without MFA and sees only its own area
 s = await scenario('a4', { role: 'warehouse', factors: { totp: [], all: [] }, meResponses: [{ status: 200, body: { id: 'u4', role: 'warehouse', email: 'floor@2ace.pl' } }] });
-ok('warehouse gets in without a second factor and sees only the warehouse screens (no customers, requests, staff, audit, shipping)', /floor@2ace\.pl/.test(s.app()) && [...document.querySelectorAll('.side a')].map((a) => a.textContent).join('|') === 'Overview|Approvals|Orders|Returns|Inbound|Stock|Products|Discrepancies|Locations|Help|Scan app ↗' && !s.log.includes('enroll'), [...document.querySelectorAll('.side a')].map((a) => a.textContent).join('|'));
+ok('warehouse gets in without a second factor and sees only the warehouse screens (no customers, requests, staff, audit, shipping)', /floor@2ace\.pl/.test(s.app()) && [...document.querySelectorAll('.side a')].map((a) => a.textContent).join('|') === 'Overview|Approvals|Listings|Orders|Returns|Inbound|Stock|Products|Discrepancies|Locations|Help|Scan app ↗' && !s.log.includes('enroll'), [...document.querySelectorAll('.side a')].map((a) => a.textContent).join('|'));
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
