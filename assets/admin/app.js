@@ -26,7 +26,11 @@ const NAV = {
   support: [['', 'Overview'], ['customers', 'Customers'], ['requests', 'Requests'], ['appointments', 'Appointments'], ['domains', 'Domains'], ...WH_READ, ['audit', 'Audit log'], ['help', 'Help']],
   warehouse: [['', 'Overview'], ...WH_READ, ['locations', 'Locations'], ['help', 'Help'], ['/scan', 'Scan app ↗']],
 };
-const screen = (children) => clear(app).append(el('div', { class: 'center' }, el('div', { class: 'auth-card' }, children)));
+// Menu headings (only a visual grouping; the links themselves are unchanged).
+const GROUP = { customers: 'Customers', requests: 'Customers', appointments: 'Customers', domains: 'Customers', approvals: 'Warehouse', listings: 'Warehouse', orders: 'Warehouse', returns: 'Warehouse', inbound: 'Warehouse', stock: 'Warehouse', products: 'Warehouse', discrepancies: 'Warehouse', locations: 'Warehouse',
+  shipping: 'Settings', bridge: 'Settings', staff: 'Settings', audit: 'Settings', help: 'More', '/scan': 'More' };
+const menuItems = (role) => { const out = []; let last = ''; for (const [r, label] of NAV[role]) { const g = GROUP[r] || ''; if (g && g !== last) out.push(el('div', { class: 'grp', role: 'presentation', text: g })); if (g) last = g; out.push(el('a', { href: r.startsWith('/') ? r : '#' + r, 'data-route': r, text: label })); } return out; };
+const screen = (children) => clear(app).append(el('div', { class: 'center' }, el('div', { class: 'auth-card' }, el('span', { class: 'logomark dark', role: 'img', 'aria-label': '2ACE' }), children)));
 
 // ---------- sign-in extras ----------
 async function setPassword(reason) {
@@ -102,7 +106,7 @@ async function start() {
   if (me.role !== 'warehouse') { try { staff = (await api('staff.directory')).staff; } catch { /* names only */ } }
   const ctx = { sb, api, me, staff, session: {}, go: (r) => { location.hash = r; } };
   const main = el('main', { class: 'main' });
-  const nav = el('nav', { class: 'side', id: 'sidenav', 'aria-label': 'Admin menu' }, NAV[me.role].map(([r, label]) => el('a', { href: r.startsWith('/') ? r : '#' + r, 'data-route': r, text: label })));
+  const nav = el('nav', { class: 'side', id: 'sidenav', 'aria-label': 'Admin menu' }, menuItems(me.role));
   // On a phone the menu is a drawer: the Menu button opens it, and it closes on a tap outside, on a link, on Escape and on every page change.
   const scrim = el('div', { class: 'scrim' });
   const menuBtn = el('button', { class: 'menubtn', type: 'button', 'aria-label': 'Open the menu', 'aria-expanded': 'false', 'aria-controls': 'sidenav', text: '☰ Menu' });
@@ -113,7 +117,7 @@ async function start() {
   addEventListener('keydown', (e) => { if (e.key === 'Escape') setMenu(false); });
   addEventListener('resize', () => { if (window.innerWidth > 860) setMenu(false); });
   clear(app).append(el('div', { class: 'shell' },
-    el('header', { class: 'top' }, menuBtn, el('a', { class: 'logo', href: '#', text: '2ACE' }), el('span', { class: 'tag', text: 'admin' }), el('span', { class: 'sp' }),
+    el('header', { class: 'top' }, menuBtn, el('a', { class: 'logo', href: '#', 'aria-label': '2ACE' }, el('span', { class: 'logomark', role: 'img', 'aria-label': '2ACE' })), el('span', { class: 'tag', text: 'admin' }), el('span', { class: 'sp' }),
       el('span', { class: 'who', text: me.email }), el('span', { class: 'pill', text: me.role }), signOutLink()),
     el('div', { class: 'body' }, nav, main), scrim));
 

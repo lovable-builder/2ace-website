@@ -35,7 +35,7 @@ export function Shell() {
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
       <header className="top">
-        <div className="brand"><a href="/">2ACE</a><span>PLATFORM</span></div>
+        <div className="brand"><a href="/" aria-label="2ACE"><span className="logomark" role="img" aria-label="2ACE" /></a><span>PLATFORM</span></div>
         <nav className="vtabs" aria-label={t('Sections')}>
           {selfServe() ? <Link to="/plan" className={onDash ? '' : 'on'}>{t('Build plan')}</Link> : null}
           <Link to="/dashboard" className={onDash ? 'on' : ''} onClick={goDash}>{t('Dashboard')}</Link>

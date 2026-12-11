@@ -39,7 +39,7 @@ async function camera(onCode) {
   } catch { end(); say('Camera not available. Use a scanner or type the code.', true); }
 }
 
-const shell = (title, back, ...kids) => clear(app).append(el('header', { class: 'bar' }, back ? el('button', { class: 'back', text: '‹', 'aria-label': 'Back', onclick: back }) : el('span', { class: 'logo', text: '2ACE' }), el('strong', { text: title }), el('a', { class: 'out', href: '/admin', text: 'Admin' })), el('main', {}, msg, ...kids));
+const shell = (title, back, ...kids) => clear(app).append(el('header', { class: 'bar' }, back ? el('button', { class: 'back', text: '‹', 'aria-label': 'Back', onclick: back }) : el('span', { class: 'logo', role: 'img', 'aria-label': '2ACE' }), el('strong', { text: title }), el('a', { class: 'out', href: '/admin', text: 'Admin' })), el('main', {}, msg, ...kids));
 
 // First photo of a product, so the person at the shelf can check they hold the right thing. Optional: no photo, no picture.
 async function productPhoto(productId) {
