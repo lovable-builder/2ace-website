@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY, problems, specRows, toArgs, type Draft } from '../src/lib/listing';
+import { EMPTY, problems, shopPrice, specRows, toArgs, type Draft } from '../src/lib/listing';
 
 const good: Draft = { title: 'Lampa biurkowa LED z regulacją jasności i ładowarką USB', bullets: 'Regulowana jasność\nTrzy barwy światła\nŁadowarka USB w podstawie\nSkładane ramię', intro: 'Lampa biurkowa o nowoczesnym kształcie. Pasuje do biurka w domu i w biurze.',
   features: 'Regulacja jasności\nTrzy barwy światła\nPort USB', spec: 'Moc: 8 W\nKolor: Biały\nZasilanie: Sieciowe', tags: 'lampa, biurko, led', category: 'Dom i ogród > Oświetlenie', brand: '', price: '59,99', photos: ['p/1.jpg'] };
@@ -19,5 +19,11 @@ describe('listing standard', () => {
   it('turns the form into the database call', () => {
     const a = toArgs('o', 'p', good);
     expect(a.p_price).toBe(59.99); expect(a.p_category).toEqual(['Dom i ogród', 'Oświetlenie']); expect(a.p_bullets).toHaveLength(4); expect(a.p_spec).toEqual(specRows(good.spec)); expect(a.p_brand).toBeNull();
+  });
+});
+
+describe('shop price', () => {
+  it('rounds up to .99 like the shop', () => {
+    expect(shopPrice('59,99')).toBe('59,99 zł'); expect(shopPrice('60')).toBe('60,99 zł'); expect(shopPrice('59.5')).toBe('59,99 zł'); expect(shopPrice('')).toBeNull(); expect(shopPrice('abc')).toBeNull();
   });
 });
