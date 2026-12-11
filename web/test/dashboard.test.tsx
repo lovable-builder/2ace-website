@@ -300,7 +300,7 @@ describe('listings', () => {
 });
 
 describe('listing preview', () => {
-  it('shows how the listing will look in the shop (price rounded up to .99) and goes back to editing', async () => {
+  it('shows how the listing will look in the shop (price exactly as entered) and goes back to editing', async () => {
     const { user } = app('/dashboard/listings', { 'GET /rest/v1/v_listings': () => [] });
     await until(() => expect(text()).toContain('No listing yet'));
     await user.click(screen.getAllByRole('button', { name: 'Write listing' })[0]);
@@ -314,7 +314,7 @@ describe('listing preview', () => {
     const box = screen.getByLabelText('Shop preview');
     expect(box.textContent).toContain('2acetech.pl › Dom i ogród › Oświetlenie');
     expect(box.textContent).toContain('Lampa biurkowa LED z regulacją jasności i ładowarką USB');
-    expect(box.textContent).toContain('60,99 zł');
+    expect(box.textContent).toContain('60,00 zł');
     expect(box.textContent).toContain('Regulowana jasność');
     expect(box.textContent).toContain('Moc8 W');
     await user.click(screen.getByRole('button', { name: 'Back to editing' }));

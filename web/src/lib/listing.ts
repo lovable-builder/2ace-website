@@ -61,8 +61,8 @@ export const toArgs = (org: string, product: string, d: Draft) => ({
 export type Row = { id: string; product_id: string; status: string; title: string; bullets: string[]; intro: string; features: string[]; spec_rows: string[][]; tags: string[]; category: string[]; brand: string | null; price_pln: number | null; photo_paths: string[]; review_note: string | null; inventory_ok: boolean; removed_reason?: string | null; shop_edit_note?: string | null };
 export const fromRow = (r: Row): Draft => ({ title: r.title, bullets: r.bullets.join('\n'), intro: r.intro, features: r.features.join('\n'), spec: r.spec_rows.map((x) => x[0] + ': ' + x[1]).join('\n'), tags: r.tags.join(', '), category: r.category.join(' > '), brand: r.brand || '', price: r.price_pln == null ? '' : String(r.price_pln), photos: r.photo_paths });
 
-// What the shop will charge: rounded up to .99 like the rest of the shop (59.99 stays, 60.00 becomes 60.99).
+// The price exactly as the seller entered it (no rounding).
 export const shopPrice = (raw: string): string | null => {
   const p = Number(raw.replace(',', '.'));
-  return p > 0 ? (Math.ceil(p - 0.99) + 0.99).toFixed(2).replace('.', ',') + ' zł' : null;
+  return p > 0 ? p.toFixed(2).replace('.', ',') + ' zł' : null;
 };
