@@ -157,6 +157,8 @@ p { margin: 0; }
 .dashnav .who-co { padding: 0 12px 12px; font-family: var(--mono); font-size: 10px; letter-spacing: 0.2em; color: rgba(245,244,241,0.45); text-transform: uppercase; }
 .dashnav a, .dashnav button.navbtn { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 11px 12px; border: 0; border-radius: 3px; background: transparent; color: rgba(245,244,241,0.66); text-align: left; font-size: 14px; font-weight: 500; }
 .dashnav a.on { background: rgba(245,244,241,0.1); color: var(--on-dark); }
+.dashnav a { display: flex; justify-content: space-between; align-items: center; }
+.dashnav a .dot { background: #d93025; color: #fff; border-radius: 999px; min-width: 20px; height: 20px; padding: 0 6px; font-size: 12px; line-height: 20px; text-align: center; font-weight: 700; }
 .dashnav a .badge { font-family: var(--mono); font-size: 11px; color: var(--accent); }
 .dashnav .outline, .dashnav button.navbtn.outline { margin-top: 8px; border: 1px solid rgba(245,244,241,0.25); color: var(--on-dark); }
 .dashnav .outline.first { margin-top: 14px; }

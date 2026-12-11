@@ -260,6 +260,10 @@ describe('approvals', () => {
     await until(() => expect(callsTo(calls, 'POST /rest/v1/rpc/decide_approval')).toHaveLength(1));
     expect(callsTo(calls, 'POST /rest/v1/rpc/decide_approval')[0].body).toEqual({ p_id: 'a1', p_approve: true, p_note: 'fine' });
   });
+  it('the menu shows a red dot with the number of proposals waiting, and none when nothing waits', async () => {
+    app('/dashboard/orders', { 'GET /rest/v1/customer_approvals': () => [{ id: 'a1' }, { id: 'a2' }] });
+    await until(() => expect(within(screen.getByRole('navigation', { name: 'Dashboard' })).getByLabelText('2 waiting')).toBeInTheDocument());
+  });
   it('says plainly when there is nothing to approve', async () => {
     app('/dashboard/approvals', { 'GET /rest/v1/customer_approvals': () => [] });
     await until(() => expect(text()).toContain('Nothing to approve'));

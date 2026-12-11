@@ -593,4 +593,5 @@ export const pl: Record<string, string> = {
   "Approve": "Zatwierdź",
   "Decline": "Odrzuć",
   "Your note:": "Twoja uwaga:",
+  "{n} waiting": "{n} oczekuje",
 };

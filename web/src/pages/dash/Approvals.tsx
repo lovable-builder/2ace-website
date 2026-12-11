@@ -27,7 +27,7 @@ export function Approvals() {
     if (busy) return;
     if (!window.confirm(yes ? t('Approve this: {what}?', { what: a.proposal }) : t('Decline this proposal? 2ACE will contact you.'))) return;
     setBusy(a.id); setErr('');
-    try { await rpc('decide_approval', { p_id: a.id, p_approve: yes, p_note: text[a.id]?.trim() || null }); setNote(yes ? t('Approved. Thank you.') : t('Declined. 2ACE will contact you.')); await load(); }
+    try { await rpc('decide_approval', { p_id: a.id, p_approve: yes, p_note: text[a.id]?.trim() || null }); setNote(yes ? t('Approved. Thank you.') : t('Declined. 2ACE will contact you.')); await load(); window.dispatchEvent(new Event('approvals-changed')); }
     catch (e) { setErr(errText(e)); }
     finally { setBusy(''); }
   };

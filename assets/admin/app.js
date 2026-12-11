@@ -117,7 +117,23 @@ async function start() {
       el('span', { class: 'who', text: me.email }), el('span', { class: 'pill', text: me.role }), signOutLink()),
     el('div', { class: 'body' }, nav, main), scrim));
 
+  // Red dots: how many things in each section wait for a person. Refreshed on every page change and every minute.
+  const DOTS = { approvals: ['change_requests', (q) => q.eq('status', 'pending')], requests: ['requests', (q) => q.eq('status', 'new')], discrepancies: ['discrepancies', (q) => q.eq('status', 'open')],
+    returns: ['returns', (q) => q.eq('status', 'received')], orders: ['orders', (q) => q.eq('status', 'held')] };
+  const dots = async () => {
+    for (const a of nav.querySelectorAll('a')) {
+      const d = DOTS[a.dataset.route]; if (!d) continue;
+      try {
+        const { count } = await d[1](sb.from(d[0]).select('id', { count: 'exact', head: true }));
+        let b = a.querySelector('.dot'); if (!count) { if (b) b.remove(); continue; }
+        if (!b) { b = el('span', { class: 'dot' }); a.append(b); }
+        b.textContent = count > 99 ? '99+' : String(count); b.setAttribute('aria-label', count + ' waiting');
+      } catch { /* the dot is a convenience */ }
+    }
+  };
+  setInterval(dots, 60000);
   const route = async () => {
+    void dots();
     const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
     const name = parts[0] || '';
     nav.querySelectorAll('a').forEach((a) => a.classList.toggle('on', a.dataset.route === name));
