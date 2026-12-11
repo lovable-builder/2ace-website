@@ -11,6 +11,7 @@ import { Products } from './dash/Products';
 import { Inbound } from './dash/Inbound';
 import { Orders } from './dash/Orders';
 import { Returns } from './dash/Returns';
+import { Approvals } from './dash/Approvals';
 import { Domain } from './dash/Domain';
 import { Contact, type Topic } from './dash/Contact';
 import { selfServe } from '../lib/flags';
@@ -18,7 +19,7 @@ import { selfServe } from '../lib/flags';
 // i18n
 export const TABS = [
   ['', 'Overview'], ['imports', 'Imports'], ['tracking', 'Shipment tracking'], ['inbound', 'Inbound'], ['products', 'Products'], ['inventory', 'Inventory'],
-  ['orders', 'Orders'], ['returns', 'Returns'], ['storefront', 'Storefront'], ['domain', 'Domain'], ['team', 'Team'],
+  ['orders', 'Orders'], ['returns', 'Returns'], ['approvals', 'Approvals'], ['storefront', 'Storefront'], ['domain', 'Domain'], ['team', 'Team'],
 ] as const;
 export type Tab = (typeof TABS)[number][0];
 const WAREHOUSE_TABS = ['inbound', 'products', 'inventory'];
@@ -107,6 +108,7 @@ function DashboardInner() {
         {tab === 'inbound' ? <Inbound /> : null}
         {tab === 'orders' ? <Orders /> : null}
         {tab === 'returns' ? <Returns /> : null}
+        {tab === 'approvals' ? <Approvals /> : null}
         {tab === 'domain' ? <Domain /> : null}
         {em ? (
           <div className="stack narrow">

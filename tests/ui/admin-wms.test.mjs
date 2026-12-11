@@ -123,6 +123,16 @@ await mount('stock', 'support', ['ledger']); ok('ledger tab lists movements', /\
 await mount('discrepancies', 'warehouse'); ok('discrepancies list with resolve', /IN-000001/.test(text()) && /Resolve/.test(text()));
 [...root().querySelectorAll('button')].find((b) => b.textContent === 'Resolve').click(); await modalClick('Mark resolved', (m) => { m.querySelector('textarea').value = 'Customer accepts short delivery'; });
 ok('resolve posts the decision', rpcs.some(([n, a]) => n === 'resolve_discrepancy' && a.p_id === 'd1' && /accepts/.test(a.p_resolution)));
+DB.customer_approvals = [];
+await mount('discrepancies', 'warehouse');
+[...root().querySelectorAll('button')].find((b) => b.textContent === 'Ask customer').click();
+ok('Ask customer opens a dialog that names the delivery', await modalClick('Ask the customer', (m) => { const ta = m.querySelectorAll('textarea'); ok('summary is prefilled from the discrepancy', /IN-000001/.test(ta[0].value) && /SKU-1/.test(ta[0].value)); ta[1].value = 'Accept the short delivery'; }));
+const rca = rpcs.find(([n]) => n === 'request_customer_approval');
+ok('it raises a delivery_difference approval tied to the discrepancy', rca && rca[1].p_kind === 'delivery_difference' && rca[1].p_ref_type === 'discrepancy' && rca[1].p_ref_id === 'd1' && rca[1].p_org === 'o1' && /short/.test(rca[1].p_proposal), JSON.stringify(rca));
+DB.customer_approvals = [{ id: 'a1', ref_type: 'discrepancy', ref_id: 'd1', status: 'pending' }];
+await mount('discrepancies', 'warehouse');
+ok('a discrepancy waiting for the customer says so and offers no second request', /Waiting for the customer/.test(text()) && ![...root().querySelectorAll('button')].some((b) => b.textContent === 'Ask customer'));
+DB.customer_approvals = [];
 await mount('discrepancies', 'support'); ok('support cannot resolve', ![...root().querySelectorAll('button')].some((b) => b.textContent === 'Resolve'));
 
 

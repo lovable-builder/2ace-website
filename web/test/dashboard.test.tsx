@@ -243,6 +243,29 @@ describe('returns', () => {
   });
 });
 
+describe('approvals', () => {
+  const AP = (o: object) => ({ id: 'a1', kind: 'write_off', qty: 2, summary: 'Two mugs broke in storage', proposal: 'Write off 2 units', status: 'pending', decision_note: null, created_at: '2026-10-05T10:00:00Z', products: { sku: 'MUG-BLUE', name: 'Blue mug' }, ...o });
+  it('shows what 2ACE proposes; approving asks first and sends the decision with the note', async () => {
+    const { calls, user } = app('/dashboard/approvals', {
+      'GET /rest/v1/customer_approvals': () => [AP({}), AP({ id: 'a2', kind: 'return_grade', status: 'rejected', summary: 'Scratched', proposal: 'Sell as grade B', decision_note: 'send back' })],
+      'POST /rest/v1/rpc/decide_approval': () => null,
+    });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await until(() => expect(text()).toContain('Two mugs broke in storage'));
+    expect(text()).toContain('2ACE proposes: Write off 2 units');
+    expect(text()).toContain('You declined');
+    expect(text()).toContain('Your note: send back');
+    await user.type(screen.getByRole('textbox', { name: 'Your note, optional' }), 'fine');
+    await user.click(screen.getByRole('button', { name: 'Approve' }));
+    await until(() => expect(callsTo(calls, 'POST /rest/v1/rpc/decide_approval')).toHaveLength(1));
+    expect(callsTo(calls, 'POST /rest/v1/rpc/decide_approval')[0].body).toEqual({ p_id: 'a1', p_approve: true, p_note: 'fine' });
+  });
+  it('says plainly when there is nothing to approve', async () => {
+    app('/dashboard/approvals', { 'GET /rest/v1/customer_approvals': () => [] });
+    await until(() => expect(text()).toContain('Nothing to approve'));
+  });
+});
+
 describe('domain', () => {
   it('checks a name, needs the agreement ticked, then pays through Stripe', async () => {
     const { calls, user, left } = app('/dashboard/domain', {
@@ -295,7 +318,7 @@ describe('contact and navigation', () => {
     await user.click(screen.getByRole('button', { name: 'Ask for team access' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Dashboard' });
-    expect(within(nav).getAllByRole('link').map((l) => l.textContent?.replace('New', ''))).toEqual(['Overview', 'Imports', 'Shipment tracking', 'Inbound', 'Products', 'Inventory', 'Orders', 'Returns', 'Storefront', 'Domain', 'Team', 'Help and user guide']);
+    expect(within(nav).getAllByRole('link').map((l) => l.textContent?.replace('New', ''))).toEqual(['Overview', 'Imports', 'Shipment tracking', 'Inbound', 'Products', 'Inventory', 'Orders', 'Returns', 'Approvals', 'Storefront', 'Domain', 'Team', 'Help and user guide']);
   });
 
   it('signed out, the dashboard sends to login and comes back to the same tab', async () => {
