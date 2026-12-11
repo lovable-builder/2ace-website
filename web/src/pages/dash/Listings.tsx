@@ -4,7 +4,7 @@ import { useAccount } from '../../state/account';
 import { useWarehouse, type InvRow } from '../../state/warehouse';
 import { callFn, errText, rest, rpc, signUrls } from '../../lib/api';
 import { uploadPhotos } from '../../lib/requests';
-import { EMPTY, fromRow, MAX_LISTING_PHOTOS, problems, toArgs, lines, type Draft, type Row } from '../../lib/listing';
+import { EMPTY, fromRow, MAX_LISTING_PHOTOS, problems, shopPrice, specRows, commas, path, toArgs, lines, type Draft, type Row } from '../../lib/listing';
 import { ErrLine, Field, Note } from '../../ui';
 
 // i18n
@@ -21,11 +21,12 @@ export function Listings() {
   const [err, setErr] = useState(''); const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
   const [facts, setFacts] = useState(''); const [ai, setAi] = useState(false);
   const [urls, setUrls] = useState<Record<string, string>>({}); const [up, setUp] = useState(false);
+  const [view, setView] = useState(false); const [big, setBig] = useState(0);
 
   const load = () => rest<Row[]>('v_listings?select=*&order=updated_at.desc&limit=200').then((r) => { setRows(r); setErr(''); }).catch((e) => { setRows([]); setErr(errText(e)); });
   useEffect(() => { void load(); }, []);
 
-  const edit = (p: InvRow) => { const r = (rows || []).find((x) => x.product_id === p.product_id && x.status !== 'published' && x.status !== 'withdrawn'); setD(r ? fromRow(r) : { ...EMPTY, photos: (p.photo_paths || []).slice(0, MAX_LISTING_PHOTOS) }); setOpen(p.product_id); setErr(''); setNote(''); setFacts('');
+  const edit = (p: InvRow) => { const r = (rows || []).find((x) => x.product_id === p.product_id && x.status !== 'published' && x.status !== 'withdrawn'); setD(r ? fromRow(r) : { ...EMPTY, photos: (p.photo_paths || []).slice(0, MAX_LISTING_PHOTOS) }); setOpen(p.product_id); setErr(''); setNote(''); setFacts(''); setView(false); setBig(0);
     const own = (r ? r.photo_paths : []).filter((x) => !w.photoUrls[x]); if (own.length) void signUrls('products', own).then((u) => setUrls((o) => ({ ...o, ...u }))); };
   const addPhotos = async (files: FileList | null) => {
     if (!files?.length || !open || !orgId || up) return;
@@ -87,6 +88,31 @@ export function Listings() {
       ) : (
         <div className="card stack-sm">
           <div className="head"><strong>{cur.sku}</strong><button className="btn ghost small" onClick={() => setOpen(null)}>{t('Close')}</button></div>
+          {view ? (
+            <div className="stack-sm">
+              <p className="small">{t('This is how your listing will look in the shop. Photos and layout are close to the real page.')}</p>
+              <div className="card stack-sm" aria-label={t('Shop preview')}>
+                <span className="small">{['2acetech.pl', ...path(d.category)].join(' › ')}</span>
+                <div className="row">
+                  <div className="stack-sm">
+                    {d.photos.length ? <img src={w.photoUrls[d.photos[big]] || urls[d.photos[big]]} alt="" style={{ maxWidth: 280, width: '100%', borderRadius: 8 }} /> : <div className="small">{t('No photo yet')}</div>}
+                    <div className="row">{d.photos.map((ph, i) => <button key={ph} type="button" className="btn ghost small" onClick={() => setBig(i)}><img className="thumb" src={w.photoUrls[ph] || urls[ph]} alt="" /></button>)}</div>
+                  </div>
+                  <div className="stack-sm" style={{ flex: 1, minWidth: 240 }}>
+                    <h2 className="h2">{d.title || t('(no title)')}</h2>
+                    <strong style={{ fontSize: '1.4em' }}>{shopPrice(d.price) ?? t('No price yet')}</strong>
+                    <ul>{lines(d.bullets).map((b, i) => <li key={i}>{b}</li>)}</ul>
+                    <span className="small">{t('SKU')}: {cur.sku}{d.brand ? ' · ' + d.brand : ''}</span>
+                  </div>
+                </div>
+                <p>{d.intro}</p>
+                {lines(d.features).length ? <><h3 className="h3">{t('Key features')}</h3><ul>{lines(d.features).map((f, i) => <li key={i}>{f}</li>)}</ul></> : null}
+                {specRows(d.spec).length ? <><h3 className="h3">{t('Specification')}</h3><table><tbody>{specRows(d.spec).map((r, i) => <tr key={i}><th style={{ textAlign: 'left', paddingRight: 16 }}>{r[0]}</th><td>{r[1]}</td></tr>)}</tbody></table></> : null}
+                {commas(d.tags).length ? <span className="small">{t('Tags')}: {commas(d.tags).join(', ')}</span> : null}
+              </div>
+              <div className="row"><button className="btn small" onClick={() => setView(false)}>{t('Back to editing')}</button></div>
+            </div>
+          ) : (<>
           <p className="small">{t('Write in Polish. Use only facts you can prove: no guarantees, certificates, delivery promises or "best".')}</p>
           <div className="stack-sm">
             <label className="field"><span>{t('Tell the AI about the product (material, size, use, what is in the box). It writes the Polish draft.')}</span><textarea rows={3} value={facts} onChange={(e) => setFacts(e.target.value)} /></label>
@@ -110,9 +136,11 @@ export function Listings() {
             <label className="field"><span>{up ? t('Uploading…') : t('Upload photos')}</span><input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={up} onChange={(e) => { void addPhotos(e.target.files); e.target.value = ''; }} /></label></div>
           {probs.length ? <ul className="small text-warn">{probs.map(([m, v], i) => <li key={i}>{t(m, v)}</li>)}</ul> : <p className="small">{t('Everything meets the standard. You can send it to 2ACE.')}</p>}
           <div className="row">
+            <button className="btn ghost small" disabled={busy} onClick={() => { setBig(0); setView(true); }}>{t('Preview')}</button>
             <button className="btn ghost small" disabled={busy} onClick={() => save(false)}>{t('Save draft')}</button>
             <button className="btn small" disabled={busy || probs.length > 0} onClick={() => save(true)}>{t('Send to 2ACE for approval')}</button>
           </div>
+          </>)}
         </div>
       )}
     </div>
