@@ -20,10 +20,12 @@ export function Products() {
 
   const add = async () => {
     if (busy) return;
-    if (!sku.trim() || !name.trim()) return setErr(t('Enter a SKU and a product name.'));
+    if (!name.trim()) return setErr(t('Enter a product name.'));
+    if (!ean.trim()) return setErr(t('Enter the GTIN (the barcode number printed on the product).'));
+    if (!files.current?.length) return setErr(t('Add a photo of the real product.'));
     setBusy(true); setErr('');
     try {
-      const id = await rpc<string>('create_product', { p_org: orgId, p_sku: sku, p_name: name, p_ean: ean || null });
+      const id = await rpc<string>('create_product', { p_org: orgId, p_sku: sku || null, p_name: name, p_gtin: ean.trim() });
       let note = t('Product added.');
       if (files.current?.length) {
         try { await setPhotos(id, await uploadPhotos(orgId, id, files.current, MAX_PHOTOS)); }
@@ -46,10 +48,10 @@ export function Products() {
       {edit ? <EditProduct p={w.inv.find((x) => x.product_id === edit.product_id) ?? edit} onDone={() => setEdit(null)} /> : null}
       {open ? (
         <div className="card stack-sm">
-          <Field label={t('SKU')} value={sku} maxLength={60} placeholder="MUG-BLUE" onChange={(e) => { setSku(e.target.value); setErr(''); }} />
+          <Field label={t('Your SKU, optional (we generate one if you leave it empty)')} value={sku} maxLength={60} placeholder="MUG-BLUE" onChange={(e) => { setSku(e.target.value); setErr(''); }} />
           <Field label={t('Product name')} value={name} maxLength={200} placeholder={t('Blue ceramic mug')} onChange={(e) => { setName(e.target.value); setErr(''); }} />
-          <Field label={t('Barcode (EAN), optional')} value={ean} maxLength={40} placeholder="5901234123457" onChange={(e) => { setEan(e.target.value); setErr(''); }} />
-          <Field label={t('Photos, optional (up to 4)')} type="file" accept="image/*" multiple onChange={(e) => { files.current = e.target.files; }} />
+          <Field label={t('GTIN (the barcode number printed on the product)')} value={ean} maxLength={40} placeholder="5901234123457" onChange={(e) => { setEan(e.target.value); setErr(''); }} />
+          <Field label={t('Photos of the real product, at least one (up to 4)')} type="file" accept="image/*" multiple onChange={(e) => { files.current = e.target.files; }} />
           {!edit ? <ErrLine text={err} /> : null}
           <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={add} disabled={busy}>{busy ? t('Saving…') : t('Save product')}</button>
         </div>
@@ -59,7 +61,7 @@ export function Products() {
       {w.loaded && !w.err && !w.inv.length ? (
         <div className="card stack-sm">
           <span className="h3">{t('Your product catalogue')}</span>
-          <p className="sub">{t('Add each product you will store with us: a SKU, a name and its barcode. You need them before you can book a delivery.')}</p>
+          <p className="sub">{t('Add each product you will store with us: a name, its GTIN and a photo of the real product. You need them before you can announce a delivery.')}</p>
         </div>
       ) : null}
       {w.inv.length ? (
@@ -70,7 +72,7 @@ export function Products() {
             return (
               <div className="item" key={p.product_id}>
                 <div className="head">
-                  <span className="prod">{thumb ? <img className="thumb" src={thumb} alt="" /> : null}<span><strong>{p.sku}</strong>{p.active ? '' : ' ' + t('(switched off)')}<br /><span className="meta">{p.name}</span></span></span>
+                  <span className="prod">{thumb ? <img className="thumb" src={thumb} alt="" /> : null}<span><strong>{p.sku}</strong>{p.active ? '' : ' ' + t('(switched off)')}<br /><span className="meta">{p.name} · {p.internal_code}</span>{!p.gtin || !(p.photo_paths || []).length ? <><br /><span className="text-warn small">{!p.gtin ? t('Missing GTIN') : t('Missing photo')}{' · '}{t('add it before announcing a delivery')}</span></> : null}</span></span>
                   <span style={{ textAlign: 'right' }}>
                     <span className="mono small">{(w.codes[p.product_id] || []).join(', ') || t('No barcode')}</span><br />
                     <span className="meta">{t('{n} in stock', { n: p.on_hand })}</span><br />
@@ -93,6 +95,7 @@ function EditProduct({ p, onDone }: { p: InvRow; onDone: () => void }) {
   const w = useWarehouse();
   const [name, setName] = useState(p.name);
   const [ean, setEan] = useState('');
+  const [gtin, setGtin] = useState('');
   const [busy, setBusy] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -102,6 +105,13 @@ function EditProduct({ p, onDone }: { p: InvRow; onDone: () => void }) {
     if (busy) return;
     setBusy(true); setErr('');
     try { await changeRequest(body); w.setNote(done); onDone(); void w.reload(); }
+    catch (e) { setErr(errText(e)); }
+    finally { setBusy(false); }
+  };
+  const saveGtin = async () => {
+    if (busy) return;
+    setBusy(true); setErr('');
+    try { await rpc('set_product_gtin', { p_product: p.product_id, p_gtin: gtin.trim() }); w.setNote(t('GTIN saved.')); onDone(); void w.reload(); }
     catch (e) { setErr(errText(e)); }
     finally { setBusy(false); }
   };
@@ -133,6 +143,12 @@ function EditProduct({ p, onDone }: { p: InvRow; onDone: () => void }) {
       <span className="h3">{t('Request a change to {sku}', { sku: p.sku })}</span>
       <p className="small">{t('We review changes to products before they apply. Until then your product stays as it is.')}</p>
       <Field label={t('Product name')} value={name} maxLength={200} onChange={(e) => { setName(e.target.value); setErr(''); }} />
+      {!p.gtin ? (
+        <div className="stack-sm">
+          <Field label={t('GTIN (the barcode number printed on the product)')} value={gtin} maxLength={14} inputMode="numeric" onChange={(e) => { setGtin(e.target.value); setErr(''); }} />
+          <button className="btn ghost small" style={{ alignSelf: 'flex-start' }} onClick={saveGtin} disabled={busy}>{t('Save GTIN')}</button>
+        </div>
+      ) : <span className="small">{t('GTIN {gtin}', { gtin: p.gtin })}</span>}
       <div className="stack-sm">
         <span className="label">{t('Photos (applied at once, no approval needed)')}</span>
         <div className="photos">

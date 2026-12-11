@@ -2,7 +2,7 @@ import { el, clear, table, pill, field, modal, toast, kv, fmtDate, fmtDay, confi
 import { rpc, canAct, loadOrgs, orgName, orgSelect, guarded, newKey, uploadPhotos, signedUrls } from './wms.js';
 
 const OPEN = ['booked', 'receiving'];
-const KIND = { booked: 'warn', receiving: 'warn', received: 'ok', cancelled: 'muted' };
+const KIND = { booked: 'warn', receiving: 'warn', received: 'ok', cancelled: 'muted', draft: 'muted' };
 
 export async function render(ctx, root, params) {
   if (params && params[0]) return detail(ctx, root, params[0]);
@@ -21,8 +21,16 @@ export async function render(ctx, root, params) {
     ], data, (b) => ctx.go('inbound/' + b.id)));
   };
   st.addEventListener('change', load);
+  // Scanning a box code anywhere opens its delivery, ready to receive.
+  const scan = el('input', { placeholder: 'Scan a box code (IN-000012-01)', 'aria-label': 'Box code', style: 'min-width:240px' });
+  scan.addEventListener('keydown', async (e) => {
+    if (e.key !== 'Enter' || !scan.value.trim()) return;
+    const { data } = await ctx.sb.from('inbound_boxes').select('booking_id').eq('code', scan.value.trim().toUpperCase()).maybeSingle();
+    if (!data) return toast('No box has that code', true);
+    ctx.go('inbound/' + data.booking_id);
+  });
   const book = () => deliveryDialog(ctx, orgs, null).then((ok) => { if (ok) { toast('Delivery booked'); load(); } });
-  clear(root).append(el('div', { class: 'row between' }, el('h1', { text: 'Inbound' }), canAct(ctx) && el('button', { class: 'btn', onclick: book, text: 'Book a delivery' })), el('div', { class: 'row' }, st), holder); load();
+  clear(root).append(el('div', { class: 'row between' }, el('h1', { text: 'Inbound' }), canAct(ctx) && el('button', { class: 'btn', onclick: book, text: 'Book a delivery' })), el('div', { class: 'row' }, scan, st), holder); load();
 }
 
 // One dialog for booking a new delivery and editing a booked one: pick the customer (new only), details, and lines with units that can be changed or removed.
@@ -60,12 +68,14 @@ async function detail(ctx, root, id) {
   const orgs = await loadOrgs(ctx);
   const b = (await ctx.sb.from('inbound_bookings').select('*').eq('id', id).maybeSingle()).data;
   if (!b) return clear(root).append(el('p', { class: 'err', text: 'Delivery not found.' }), el('button', { class: 'btn ghost', onclick: () => ctx.go('inbound'), text: 'Back' }));
-  const [ln, rc, pr, ds] = await Promise.all([
+  const [ln, rc, pr, ds, bxr] = await Promise.all([
     ctx.sb.from('inbound_lines').select('product_id, expected_qty').eq('booking_id', id),
     ctx.sb.from('receipt_lines').select('*, products(sku, name)').eq('booking_id', id).order('created_at', { ascending: false }),
     ctx.sb.from('products').select('id, sku, name').eq('org_id', b.org_id).order('sku'),
     ctx.sb.from('discrepancies').select('kind, status, expected_qty, received_qty, products(sku)').eq('booking_id', id),
+    ctx.sb.from('inbound_boxes').select('code, units, box_no, received_units, received_at').eq('booking_id', id).order('box_no'),
   ]);
+  const boxes = bxr.data || [];
   const urls = await signedUrls(ctx, (rc.data || []).flatMap((r) => r.photo_paths || []));
   const prods = pr.data || [], pmap = Object.fromEntries(prods.map((p) => [p.id, p]));
   const got = (pid, c) => (rc.data || []).filter((r) => r.product_id === pid && r.condition === c).reduce((s, r) => s + r.qty, 0);
@@ -88,6 +98,19 @@ async function detail(ctx, root, id) {
     return el('section', { class: 'card' }, el('h2', { text: 'Receive goods' }), el('div', { class: 'row' }, sel, qty, cond, note, go), photoBox, err,
       el('p', { class: 'muted', text: 'Good goods go straight into the customer\'s own bin (created automatically) and are available at once. Damaged goods go to quarantine. Use the scan page on a phone for fast receiving.' }));
   };
+  // Scan a box: the code identifies the box, the person counts what is inside, and the units are booked in with the normal receiving rules.
+  const scanForm = () => {
+    const code = el('input', { placeholder: 'Box code', 'aria-label': 'Box code' }), units = el('input', { type: 'number', min: '1', 'aria-label': 'Units in the box', style: 'width:110px' }), err = el('p', { class: 'err' });
+    const cond = el('select', { 'aria-label': 'Condition' }, el('option', { value: 'good', text: 'Good' }), el('option', { value: 'damaged', text: 'Damaged' }));
+    code.addEventListener('input', () => { const bx = boxes.find((x) => x.code === code.value.trim().toUpperCase() && !x.received_at); if (bx && !units.value) units.value = String(bx.units); });
+    const go = el('button', { class: 'btn', text: 'Receive box', onclick: () => guarded(go, err, async () => {
+      const r = await rpc(ctx, 'receive_box', { p_code: code.value, p_units: Number(units.value), p_condition: cond.value, p_note: null });
+      toast(r.matches ? `Box ${r.box} received, ${r.boxes_left} box(es) left` : `Box ${r.box} received, but it held a different number than declared (${r.declared}). It will show as a difference when you close.`, !r.matches);
+      reload(); }) });
+    return el('section', { class: 'card' }, el('h2', { text: 'Scan a box' }), el('div', { class: 'row' }, code, units, cond, go), err,
+      el('p', { class: 'muted', text: 'One box code per outer box. Count what is inside before you confirm; the declared number is filled in as a starting point.' }),
+      table([{ label: 'Box', render: (x) => x.code }, { label: 'Declared', render: (x) => String(x.units) }, { label: 'Received', render: (x) => (x.received_at ? el('b', { class: x.received_units === x.units ? '' : 'warnText', text: String(x.received_units) }) : '-') }], boxes));
+  };
   const close = async () => {
     const short = (ln.data || []).filter((l) => got(l.product_id, 'good') < l.expected_qty).length;
     const ok = await confirmBox('Close receiving?', short ? `${short} product(s) arrived short. Closing creates a discrepancy for each difference and cannot be undone.` : 'Everything booked has arrived. Close this delivery?', 'Close receiving');
@@ -101,6 +124,7 @@ async function detail(ctx, root, id) {
     el('div', { class: 'row between' }, el('div', {}, el('button', { class: 'btn ghost tiny', onclick: () => ctx.go('inbound'), text: '← Inbound' }), el('h1', { text: b.ref + ' ' }), pill(b.status, KIND[b.status])),
       act && el('div', { class: 'row' }, editable && el('button', { class: 'btn ghost', onclick: edit, text: 'Edit' }), (editable || b.status === 'cancelled') && el('button', { class: 'btn ghost', onclick: del, text: 'Delete' }), b.status === 'booked' && el('button', { class: 'btn ghost', onclick: cancel, text: 'Cancel delivery' }), open && el('button', { class: 'btn', onclick: close, text: 'Close receiving' }))),
     el('section', { class: 'card' }, kv([['Customer', orgName(orgs, b.org_id)], ['Expected', fmtDay(b.expected_date)], ['Carrier', b.carrier], ['Tracking', b.tracking], ['Notes', b.notes], ['Booked', fmtDate(b.created_at)], ['Received', b.received_at ? fmtDate(b.received_at) : null]])),
+    act && open && boxes.length > 0 && scanForm(),
     act && open && form(),
     el('section', { class: 'card' }, el('h2', { text: 'Expected vs received' }), table([
       { label: 'Product', render: (l) => (pmap[l.product_id] ? `${pmap[l.product_id].sku} - ${pmap[l.product_id].name}` : l.product_id) }, { label: 'Booked', render: (l) => String(l.expected_qty) },

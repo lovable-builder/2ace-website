@@ -17,21 +17,21 @@ export async function render(ctx, root, params) {
     const rows = inv.data.filter((p) => (!cust.value || p.org_id === cust.value) && (!t || p.sku.toLowerCase().includes(t) || p.name.toLowerCase().includes(t) || (codes[p.product_id] || []).some((c) => c.toLowerCase().includes(t))));
     clear(holder).append(table([
       { label: '', render: (p) => thumb(urls[(p.photo_paths || [])[0]]) }, { label: 'Customer', render: (p) => orgName(orgs, p.org_id) }, { label: 'SKU', render: (p) => el('strong', { text: p.sku }) }, { label: 'Name', key: 'name' },
-      { label: 'Barcode', render: (p) => (codes[p.product_id] || []).join(', ') || '-' },
+      { label: 'Barcode', render: (p) => (codes[p.product_id] || []).join(', ') || '-' }, { label: 'Code', render: (p) => el('span', { class: 'mono', text: p.internal_code || '' }) },
       { label: 'On hand', render: (p) => String(p.on_hand) }, { label: 'Unplaced', render: (p) => (p.unplaced ? el('b', { text: String(p.unplaced) }) : '0') },
       { label: 'Incoming', render: (p) => String(p.incoming) }, { label: '', render: (p) => (p.active ? '' : pill('off', 'muted')) },
     ], rows, (p) => ctx.go('products/' + p.product_id)));
   };
   q.addEventListener('input', draw); cust.addEventListener('change', draw); draw();
   const create = () => modal('New product', (body, done) => {
-    const o = orgSelect(orgs, ''), sku = el('input', { maxlength: '60' }), name = el('input'), ean = el('input', { placeholder: 'EAN / barcode (optional)' }), err = el('p', { class: 'err' });
+    const o = orgSelect(orgs, ''), sku = el('input', { maxlength: '60' }), name = el('input'), ean = el('input', { placeholder: 'GTIN (barcode number)' }), err = el('p', { class: 'err' });
     const photos = el('input', { type: 'file', accept: 'image/*', multiple: true });
     const go = el('button', { class: 'btn', text: 'Create', onclick: () => guarded(go, err, async () => {
       if (!o.value) throw new Error('Choose a customer');
-      const id = await rpc(ctx, 'create_product', { p_org: o.value, p_sku: sku.value, p_name: name.value, p_ean: ean.value });
+      const id = await rpc(ctx, 'create_product', { p_org: o.value, p_sku: sku.value || null, p_name: name.value, p_ean: ean.value || null, p_gtin: ean.value || null });
       if (photos.files.length) { try { await setProductPhotos(ctx, id, await uploadProductPhotos(ctx, o.value, id, photos.files)); } catch (e) { toast('Product created, but the photos did not upload: ' + e.message, true); } }
       done(true); }) });
-    body.append(el('p', { class: 'muted', text: 'Creating on behalf of a customer. Customers can add their own from their dashboard.' }), field('Customer', o), field('SKU', sku), field('Name', name), field('Barcode', ean), field('Photos (optional, up to 4)', photos), err, el('div', { class: 'row end' }, el('button', { class: 'btn ghost', onclick: () => done(null), text: 'Cancel' }), go));
+    body.append(el('p', { class: 'muted', text: 'Creating on behalf of a customer. Customers can add their own from their dashboard.' }), field('Customer', o), field('SKU (empty = generated)', sku), field('Name', name), field('GTIN', ean), field('Photos (optional, up to 4)', photos), err, el('div', { class: 'row end' }, el('button', { class: 'btn ghost', onclick: () => done(null), text: 'Cancel' }), go));
   }).then((ok) => { if (ok) { toast('Product created'); render(ctx, root); } });
   clear(root).append(el('div', { class: 'row between' }, el('h1', { text: 'Products' }), canAct(ctx) && el('button', { class: 'btn', onclick: create, text: 'New product' })), el('div', { class: 'row' }, q, cust), holder);
 }

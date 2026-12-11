@@ -58,7 +58,10 @@ const call = (u, aal, sql, p) => run(u, aal, sql, p);
 const W = (sql, p) => call(wh, 'aal1', sql, p);
 const lines = (a) => JSON.stringify(a);
 const ship = { name: 'Jan Nowak', line1: 'Prosta 1', postal: '00-001', city: 'Warszawa', country: 'PL', email: 'jan@example.pl', phone: '+48600100200' };
-const pr = async (u, org, sku, name) => (await call(u, 'aal1', 'select public.create_product($1,$2,$3) id', [org, sku, name])).rows?.[0]?.id;
+// every product gets a valid GTIN and a photo, as a delivery notice requires
+let gtinN = 100000;
+const mkGtin = () => { const b = '590' + String(++gtinN).padStart(9, '0'); let s = 0; for (let i = 0; i < 12; i++) s += +b[i] * (i % 2 ? 3 : 1); return b + ((10 - s % 10) % 10); };
+const pr = async (u, org, sku, name) => { const id = (await call(u, 'aal1', 'select public.create_product($1,$2,$3,$4) id', [org, sku, name, mkGtin()])).rows?.[0]?.id; if (id) await db.query("update public.products set photo_paths = array['t.jpg'] where id = $1", [id]); return id; };
 const locs = async () => await one('select code, kind, active from public.locations order by code');
 const assigned = async (org) => await one(`select l.code, l.kind from public.locations l join public.location_assignments a on a.location_id = l.id and a.released_at is null where a.org_id = $1 order by l.code`, [org]);
 const stockOf = async (org, prod) => Number((await one('select coalesce(sum(on_hand),0)::int n from public.stock_levels sl join public.locations l on l.id = sl.location_id where org_id=$1 and product_id=$2 and l.kind in (\'bin\',\'pallet\')', [org, prod]))[0].n);
@@ -100,7 +103,7 @@ const own = (await W('select public.create_location($1,$2) id', ['A-77', 'bin'])
 const bkB2 = (await call(ub, 'aal1', `select public.book_inbound($1,'DHL',null,null,null,$2::jsonb) id`, [orgB, lines([{ product_id: SB, qty: 2 }])])).rows[0].id;
 ok('a bin assigned by hand is used before inventing one', (await W(`select public.receive_line($1,$2,$3,'good','',null,null,'rcv-b2') r`, [bkB2, SB, 2])).rows?.[0]?.r?.location === (await assigned(orgB)).map((x) => x.code).sort()[0]);
 // ---- held orders fill themselves when goods arrive ----
-const o1 = await call(ua, 'aal1', `select public.create_order($1,$2,$3::jsonb,null,$4::jsonb) r`, [orgA, 'H-1', JSON.stringify(ship), lines([{ product_id: S3, qty: 4 }])]);
+const o1 = await call(wh, 'aal2', `select public.create_order($1,$2,$3::jsonb,null,$4::jsonb) r`, [orgA, 'H-1', JSON.stringify(ship), lines([{ product_id: S3, qty: 4 }])]);
 ok('an order for goods that are not on the shelf is held', o1.rows?.[0]?.r?.status === 'held', JSON.stringify(o1.rows));
 const bk4 = await book(orgA, S3, 6);
 await W(`select public.receive_line($1,$2,$3,'good','',null,null,'rcv-s3') r`, [bk4, S3, 6]);
@@ -121,7 +124,7 @@ ok('add stock works without a note and says so in the ledger', !(await W('select
 ok('a switched-off product cannot receive stock', !(await W(`select public.update_product($1,'{"active":false}'::jsonb)`, [S4])).err && /switched off/.test((await W('select public.add_stock($1,$2,$3)', [orgA, S4, 1])).err || ''));
 // ---- the whole journey, no manual setup: order, pick, pack ----
 const S5 = await pr(ua, orgA, 'MUG-PINK', 'Pink mug'); await W('select public.add_stock($1,$2,$3)', [orgA, S5, 8]);
-const o2 = await call(ua, 'aal1', `select public.create_order($1,$2,$3::jsonb,null,$4::jsonb) r`, [orgA, 'J-1', JSON.stringify(ship), lines([{ product_id: S5, qty: 3 }])]);
+const o2 = await call(wh, 'aal2', `select public.create_order($1,$2,$3::jsonb,null,$4::jsonb) r`, [orgA, 'J-1', JSON.stringify(ship), lines([{ product_id: S5, qty: 3 }])]);
 ok('an order is reserved from stock that was added in one step', o2.rows?.[0]?.r?.status === 'allocated');
 const alloc = (await one('select id from public.allocations where order_id=$1', [o2.rows[0].r.id]))[0].id;
 ok('there is no packing station yet', !(await locs()).some((l) => l.kind === 'pack'));

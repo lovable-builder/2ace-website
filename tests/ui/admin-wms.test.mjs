@@ -79,6 +79,19 @@ const rl = rpcs.find(([n]) => n === 'receive_line');
 ok('receive posts product, qty, condition and an idempotency key', rl && rl[1].p_product && rl[1].p_qty === 3 && rl[1].p_condition === 'good' && typeof rl[1].p_key === 'string' && rl[1].p_key.length > 8, JSON.stringify(rl));
 await mount('inbound', 'warehouse', ['b1']); [...root().querySelectorAll('button')].find((b) => b.textContent === 'Close receiving').click(); await modalClick('Close receiving');
 ok('closing receiving asks first, then calls the function', rpcs.some(([n, a]) => n === 'receive_close' && a.p_booking === 'b1'));
+// scan a box (A5)
+DB.inbound_boxes = [{ booking_id: 'b1', code: 'IN-000001-01', units: 6, box_no: 1, received_units: null, received_at: null }, { booking_id: 'b1', code: 'IN-000001-02', units: 4, box_no: 2, received_units: 4, received_at: '2026-10-02T10:00:00Z' }];
+await mount('inbound', 'warehouse', ['b1']);
+ok('boxes appear with a scan form', /Scan a box/.test(text()) && /IN-000001-02/.test(text()));
+const boxIn = root().querySelector('input[aria-label="Box code"]'), unitsIn = root().querySelector('input[aria-label="Units in the box"]');
+set(boxIn, 'in-000001-01');
+ok('the declared units are filled in once the code matches an open box', unitsIn.value === '6');
+[...root().querySelectorAll('button')].find((b) => b.textContent === 'Receive box').click(); await tick();
+const rbx = rpcs.find(([n]) => n === 'receive_box');
+ok('scan posts the code, the counted units and the condition', rbx && rbx[1].p_code === 'in-000001-01' && rbx[1].p_units === 6 && rbx[1].p_condition === 'good', JSON.stringify(rbx));
+await mount('inbound', 'support', ['b1']);
+ok('support (read-only) gets no scan form', !/Scan a box/.test(text()));
+DB.inbound_boxes = [];
 // photos of damage
 DB.receipt_lines.push({ booking_id: 'b1', product_id: 'p1', qty: 1, condition: 'damaged', note: 'cracked', created_at: '2026-10-02T11:00:00Z', products: { sku: 'SKU-1' }, photo_paths: ['o1/b1/p1.jpg'] });
 await mount('inbound', 'warehouse', ['b1']);
@@ -110,6 +123,16 @@ await mount('stock', 'support', ['ledger']); ok('ledger tab lists movements', /\
 await mount('discrepancies', 'warehouse'); ok('discrepancies list with resolve', /IN-000001/.test(text()) && /Resolve/.test(text()));
 [...root().querySelectorAll('button')].find((b) => b.textContent === 'Resolve').click(); await modalClick('Mark resolved', (m) => { m.querySelector('textarea').value = 'Customer accepts short delivery'; });
 ok('resolve posts the decision', rpcs.some(([n, a]) => n === 'resolve_discrepancy' && a.p_id === 'd1' && /accepts/.test(a.p_resolution)));
+DB.customer_approvals = [];
+await mount('discrepancies', 'warehouse');
+[...root().querySelectorAll('button')].find((b) => b.textContent === 'Ask customer').click();
+ok('Ask customer opens a dialog that names the delivery', await modalClick('Ask the customer', (m) => { const ta = m.querySelectorAll('textarea'); ok('summary is prefilled from the discrepancy', /IN-000001/.test(ta[0].value) && /SKU-1/.test(ta[0].value)); ta[1].value = 'Accept the short delivery'; }));
+const rca = rpcs.find(([n]) => n === 'request_customer_approval');
+ok('it raises a delivery_difference approval tied to the discrepancy', rca && rca[1].p_kind === 'delivery_difference' && rca[1].p_ref_type === 'discrepancy' && rca[1].p_ref_id === 'd1' && rca[1].p_org === 'o1' && /short/.test(rca[1].p_proposal), JSON.stringify(rca));
+DB.customer_approvals = [{ id: 'a1', ref_type: 'discrepancy', ref_id: 'd1', status: 'pending' }];
+await mount('discrepancies', 'warehouse');
+ok('a discrepancy waiting for the customer says so and offers no second request', /Waiting for the customer/.test(text()) && ![...root().querySelectorAll('button')].some((b) => b.textContent === 'Ask customer'));
+DB.customer_approvals = [];
 await mount('discrepancies', 'support'); ok('support cannot resolve', ![...root().querySelectorAll('button')].some((b) => b.textContent === 'Resolve'));
 
 
@@ -531,6 +554,19 @@ await mount('home', 'warehouse'); ok('warehouse overview shows 4 warehouse cards
   DB.shipments = [{ return_id: 'rt1', status: 'purchased', carrier: 'dpd', service_name: 'DPD · package', tracking_numbers: ['WB5'], created_at: 'x' }]; DB.shipping_charges = [];
   await mount('returns', 'warehouse'); await tick(60);
   ok('the list shows returns to handle with their items and status, and the others under their own tabs', /RET-000001/.test(text()) && /MUG-BLUE × 2/.test(text()) && /label issued, on its way/.test(text()) && !/RET-000002/.test(text()) && /To handle \(1\)/.test(text()) && /Graded \(1\)/.test(text()) && /Cancelled \(1\)/.test(text()), text().slice(0, 300));
+  // A7: staff record returns for the customer
+  DB.orders.push({ id: 'od9', org_id: 'o1', ref: 'ORD-000009', status: 'shipped', ship_name: 'Maria Nowak', ship_phone: '600100200', ship_email: null, ship_line1: 'Dluga 3', ship_line2: null, ship_postal: '80-001', ship_city: 'Gdansk', ship_country: 'PL', created_at: '2026-10-06T09:00:00Z', order_lines: [{ product_id: 'p1', qty: 3, products: { sku: 'SKU-1', name: 'Blue mug' } }] });
+  btn('New return').click(); await tick(20);
+  const mdl = document.querySelector('.modal'); const selC = mdl.querySelectorAll('select')[0]; selC.value = 'o1'; selC.dispatchEvent(new window.Event('change')); await tick(40);
+  const selO = mdl.querySelector('select[aria-label="Shipped order"]'); selO.value = 'od9'; selO.dispatchEvent(new window.Event('change')); await tick(20);
+  ok('choosing the shipped order fills the buyer from it and lists its lines', mdl.querySelector('input[placeholder="Buyer: first name and surname"]').value === 'Maria Nowak' && /SKU-1 - Blue mug \(ordered 3\)/.test(mdl.textContent));
+  const unitsIn = mdl.querySelector('input[aria-label="Units coming back"]'); unitsIn.value = '2';
+  await modalClick('Record the return');
+  const crt = rpcs.find(([n]) => n === 'create_return');
+  ok('staff create the return with the order, the buyer and only the lines coming back', crt && crt[1].p_org === 'o1' && crt[1].p_order === 'od9' && crt[1].p_buyer.name === 'Maria Nowak' && JSON.stringify(crt[1].p_lines) === JSON.stringify([{ product_id: 'p1', qty: 2 }]), JSON.stringify(crt));
+  await mount('returns', 'support'); await tick(60);
+  ok('support (read-only) has no New return button', !btn('New return'));
+  await mount('returns', 'warehouse'); await tick(60);
   btn('Graded (1)').click(); await tick(20); ok('the graded tab shows graded returns', /RET-000002/.test(text()));
   await mount('returns', 'warehouse', ['rt1']); await tick(60);
   ok('the detail shows the buyer, the reason, the label and the goods', /Anna Nowak/.test(text()) && /Too small/.test(text()) && /WB5/.test(text()) && /MUG-BLUE · Blue mug/.test(text()) && /2 are coming back/.test(text()) && /Pay as you go: a handling fee per return/.test(text()));

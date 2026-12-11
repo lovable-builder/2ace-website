@@ -3,9 +3,9 @@ import { errText, rest, rpc, signUrls } from '../lib/api';
 import { useAccount } from './account';
 
 // Everything the dashboard shows about the customer's goods, read with their own token (row-level security filters it).
-export type InvRow = { product_id: string; sku: string; name: string; active: boolean; on_hand: number; available: number; unplaced: number; quarantined: number; incoming: number; photo_paths: string[] | null };
+export type InvRow = { product_id: string; sku: string; name: string; active: boolean; on_hand: number; available: number; unplaced: number; quarantined: number; incoming: number; internal_code: string; gtin: string | null; photo_paths: string[] | null };
 export type Line = { product_id: string; products: { sku: string; name: string } };
-export type Booking = { id: string; ref: string; status: string; expected_date: string | null; carrier: string | null; tracking: string | null; notes: string | null; created_at: string; inbound_lines: (Line & { expected_qty: number })[] | null };
+export type Booking = { id: string; ref: string; status: string; expected_date: string | null; carrier: string | null; tracking: string | null; notes: string | null; created_at: string; inbound_lines: (Line & { expected_qty: number })[] | null; inbound_boxes: { code: string; units: number; box_no: number }[] | null };
 export type Order = {
   id: string; ref: string; external_ref: string | null; status: string; label_source: string | null; hold_reason: string | null; details_request_note?: string | null;
   ship_name: string; ship_line1: string; ship_line2: string | null; ship_postal: string; ship_city: string; ship_country: string; ship_phone: string | null; ship_email: string | null;
@@ -50,9 +50,9 @@ const WHY: Record<string, (d: { received_qty: number; expected_qty: number }) =>
 
 export async function loadWarehouse(orgId: string): Promise<WhData> {
   const [inv, codes, book, dis, dmg, chg, orders, returns, charges] = await Promise.all([
-    rest<InvRow[]>('v_inventory_by_product?select=product_id,sku,name,active,on_hand,available,unplaced,quarantined,incoming,photo_paths&order=sku'),
+    rest<InvRow[]>('v_inventory_by_product?select=product_id,sku,name,active,on_hand,available,unplaced,quarantined,incoming,photo_paths,internal_code,gtin&order=sku'),
     rest<{ product_id: string; barcode: string }[]>('product_barcodes?select=product_id,barcode'),
-    rest<Booking[]>('inbound_bookings?select=id,ref,status,expected_date,carrier,tracking,notes,created_at,inbound_lines(product_id,expected_qty,products(sku,name))&order=created_at.desc&limit=50'),
+    rest<Booking[]>('inbound_bookings?select=id,ref,status,expected_date,carrier,tracking,notes,created_at,inbound_lines(product_id,expected_qty,products(sku,name)),inbound_boxes(code,units,box_no)&order=created_at.desc&limit=50'),
     rest<{ booking_id: string; kind: string; expected_qty: number; received_qty: number; products: { sku: string } | null }[]>('discrepancies?select=booking_id,kind,expected_qty,received_qty,products(sku)&order=created_at'),
     rest<{ booking_id: string; photo_paths: string[] | null }[]>('receipt_lines?select=booking_id,photo_paths&condition=eq.damaged'),
     rest<{ id: string; entity_id: string; summary: string; status: string; decision_note: string | null }[]>('change_requests?select=id,entity_id,summary,status,decision_note&order=requested_at.desc&limit=200'),

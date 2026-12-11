@@ -63,7 +63,10 @@ const raw = async (q, p = []) => { await db.exec('savepoint r'); try { await db.
 const mkLoc = async (code, kind) => (await W('select public.create_location($1,$2) id', [code, kind])).rows?.[0]?.id;
 const R1 = await mkLoc('R1', 'receiving'), Q1 = await mkLoc('Q1', 'quarantine'), B1 = await mkLoc('A-01', 'bin'), B2 = await mkLoc('A-02', 'bin'), B3 = await mkLoc('B-01', 'bin');
 await W('select public.assign_location($1,$2)', [B1, orgA]); await W('select public.assign_location($1,$2)', [B2, orgA]); await W('select public.assign_location($1,$2)', [B3, orgB]);
-const pr = async (u, org, sku, name) => (await call(u, 'aal1', 'select public.create_product($1,$2,$3) id', [org, sku, name])).rows?.[0]?.id;
+// every product gets a valid GTIN and a photo, as a delivery notice requires
+let gtinN = 100000;
+const mkGtin = () => { const b = '590' + String(++gtinN).padStart(9, '0'); let s = 0; for (let i = 0; i < 12; i++) s += +b[i] * (i % 2 ? 3 : 1); return b + ((10 - s % 10) % 10); };
+const pr = async (u, org, sku, name) => { const id = (await call(u, 'aal1', 'select public.create_product($1,$2,$3,$4) id', [org, sku, name, mkGtin()])).rows?.[0]?.id; if (id) await db.query("update public.products set photo_paths = array['t.jpg'] where id = $1", [id]); return id; };
 const S1 = await pr(ua, orgA, 'MUG-BLUE', 'Blue mug'), S2 = await pr(ua, orgA, 'MUG-RED', 'Red mug'), SB = await pr(ub, orgB, 'B-ONE', 'B product');
 const lines = (a) => JSON.stringify(a);
 // stock: 10 blue mugs in bin A-01 and 5 red mugs in A-02, put away through the real functions
@@ -75,7 +78,8 @@ let k = 0; const stock = async (org, prod, qty, bin, cond = 'good') => {
 await stock(orgA, S1, 10, B1); await stock(orgA, S2, 5, B2);
 const lvl = async (p, l) => (await one('select on_hand, reserved from public.stock_levels where product_id=$1 and location_id=$2', [p, l]))[0];
 const ship = { name: 'Jan Nowak', line1: 'Prosta 1', postal: '00-001', city: 'Warszawa', country: 'PL', email: 'jan@example.pl', phone: '+48600100200' };
-const order = (u, aal, org, ext, ls, sh = ship) => call(u, aal, `select public.create_order($1,$2,$3::jsonb,null,$4::jsonb) r`, [org, ext, JSON.stringify(sh), lines(ls)]);
+// Orders are created by 2ACE staff (customers are read-only). A customer user passed here is mapped to a warehouse user, so the suites can keep building their fixtures.
+const order = (u, aal, org, ext, ls, sh = ship) => { const st = [admin, support, wh, wh2].includes(u); return call(st ? u : wh, st ? aal : 'aal2', `select public.create_order($1,$2,$3::jsonb,null,$4::jsonb) r`, [org, ext, JSON.stringify(sh), lines(ls)]); };
 
 // =============== Returns ===============
 const svc = async (q, p = []) => { await db.exec('savepoint s'); try { await db.exec('set local role service_role'); const r = await db.query(q, p); await db.exec('reset role'); await db.exec('release savepoint s'); return { rows: r.rows }; } catch (e) { await db.exec('rollback to savepoint s'); await db.exec('reset role'); return { err: e.message }; } };
@@ -86,12 +90,12 @@ await stock(orgA, S1, 30, B1);
 await setOrg({});
 const shipped = async (qty = 3) => { const o = (await order(ua, 'aal1', orgA, 'RET-' + Math.random(), [{ product_id: S1, qty }])).rows[0].r; await direct(`update public.orders set status='shipped' where id=$1`, [o.id]); return o.id; };
 const BUYER = { name: 'Anna Nowak', phone: '+48 600 100 200', line1: 'Lipowa 5', postal: '31-000', city: 'Krakow', country: 'PL', email: 'anna@example.pl' };
-const mkRet = (oid, over = {}, lines) => call(ua, 'aal1', `select public.create_return($1,$2,$3::jsonb,$4,$5::jsonb) r`, [over.org ?? orgA, oid, JSON.stringify({ ...BUYER, ...(over.buyer ?? {}) }), over.reason ?? 'Too small', JSON.stringify(lines ?? [{ product_id: S1, qty: 2 }])]);
+const mkRet = (oid, over = {}, lines) => call(wh, 'aal2', `select public.create_return($1,$2,$3::jsonb,$4,$5::jsonb) r`, [over.org ?? orgA, oid, JSON.stringify({ ...BUYER, ...(over.buyer ?? {}) }), over.reason ?? 'Too small', JSON.stringify(lines ?? [{ product_id: S1, qty: 2 }])]);
 const O1 = await shipped();
 
 // ---- announcing a return ----
 const c1 = await mkRet(O1); const RT1 = c1.rows?.[0]?.r;
-ok('a customer announces a return of a shipped order, and gets a reference', /^RET-\d{6}$/.test(RT1?.ref) && RT1.fee_mode === 'payg', JSON.stringify(c1));
+ok('2ACE staff create a return of a shipped order, and get a reference', /^RET-\d{6}$/.test(RT1?.ref) && RT1.fee_mode === 'payg', JSON.stringify(c1));
 const rrow = (await one(`select * from public.returns where id=$1`, [RT1.id]))[0];
 ok('the buyer\'s details are stored cleaned (phone as 9 digits), the status is announced', rrow.status === 'announced' && rrow.buyer_phone === '600100200' && rrow.buyer_name === 'Anna Nowak' && rrow.buyer_country === 'PL');
 for (const [name, over, re] of [['a buyer name without a surname', { buyer: { name: 'Anna' } }, /first name and surname/], ['a bad phone', { buyer: { phone: '123' } }, /9 digits/], ['no city', { buyer: { city: '' } }, /city is required/], ['a bad postal code', { buyer: { postal: '3100' } }, /00-001/], ['a bad email', { buyer: { email: 'nope' } }, /email looks wrong/]]) ok('refused: ' + name, re.test((await mkRet(O1, over)).err ?? ''));
@@ -102,6 +106,7 @@ ok('a product that was not on the order is refused', /not on that order/.test((a
 ok('a product twice, no lines, and zero units are refused', /once per return/.test((await mkRet(await shipped(), {}, [{ product_id: S1, qty: 1 }, { product_id: S1, qty: 1 }])).err ?? '') && /at least one product/.test((await mkRet(await shipped(), {}, [])).err ?? '') && /between 1 and 100,000/.test((await mkRet(await shipped(), {}, [{ product_id: S1, qty: 0 }])).err ?? ''));
 ok('another company\'s order or product cannot be used', /Order not found/.test((await call(ub, 'aal1', `select public.create_return($1,$2,$3::jsonb,null,$4::jsonb)`, [orgB, O1, JSON.stringify(BUYER), JSON.stringify([{ product_id: SB, qty: 1 }])])).err ?? '') && !!(await call(ub, 'aal1', `select public.create_return($1,null,$2::jsonb,null,$3::jsonb)`, [orgB, JSON.stringify(BUYER), JSON.stringify([{ product_id: S1, qty: 1 }])])).err);
 ok('a return without an order is possible (goods that came back by themselves)', !!(await mkRet(null, {}, [{ product_id: S2, qty: 1 }])).rows);
+ok('a customer cannot create a return at all (2ACE staff do)', /created by 2ACE/.test((await call(ua, 'aal1', `select public.create_return($1,null,$2::jsonb,null,$3::jsonb)`, [orgA, JSON.stringify(BUYER), JSON.stringify([{ product_id: S1, qty: 1 }])])).err || ''));
 ok('a customer cannot announce a return for another company', !!(await call(ua, 'aal1', `select public.create_return($1,null,$2::jsonb,null,$3::jsonb)`, [orgB, JSON.stringify(BUYER), JSON.stringify([{ product_id: SB, qty: 1 }])])).err);
 ok('members read their returns and lines, other companies see nothing, staff see all, visitors nothing', (await call(ua, 'aal1', `select count(*)::int n from public.returns`)).rows[0].n >= 3 && (await call(ub, 'aal1', `select count(*)::int n from public.returns`)).rows[0].n === 0 && (await W(`select count(*)::int n from public.return_lines`)).rows[0].n >= 3 && ((await asAnon(`select count(*)::int n from public.returns`)).rows?.[0]?.n ?? 0) === 0);
 ok('nobody can write the tables directly', !!(await call(ua, 'aal1', `update public.returns set status='graded'`)).err && !!(await call(admin, 'aal2', `delete from public.returns`)).err);

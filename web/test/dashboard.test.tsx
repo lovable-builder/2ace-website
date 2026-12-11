@@ -1,12 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { screen, within } from '@testing-library/react';
 import { baseRoutes, callsTo, mockFetch, ORG, renderApp, signIn, status, text, until, where, type Handler } from './harness';
 
 const INV = [
-  { product_id: 'p1', sku: 'MUG-BLUE', name: 'Blue mug', active: true, on_hand: 10, available: 8, unplaced: 1, quarantined: 1, incoming: 0, photo_paths: ['o1/p1/a.jpg'] },
-  { product_id: 'p2', sku: 'MUG-RED', name: 'Red mug', active: true, on_hand: 0, available: 0, unplaced: 0, quarantined: 0, incoming: 0, photo_paths: null },
-  { product_id: 'p3', sku: 'OLD', name: 'Old thing', active: false, on_hand: 0, available: 0, unplaced: 0, quarantined: 0, incoming: 5, photo_paths: null },
+  { product_id: 'p1', sku: 'MUG-BLUE', name: 'Blue mug', active: true, on_hand: 10, available: 8, unplaced: 1, quarantined: 1, incoming: 0, photo_paths: ['o1/p1/a.jpg'], internal_code: '2A-000001', gtin: '5901234123457' },
+  { product_id: 'p2', sku: 'MUG-RED', name: 'Red mug', active: true, on_hand: 0, available: 0, unplaced: 0, quarantined: 0, incoming: 0, photo_paths: null, internal_code: '2A-000002', gtin: null },
+  { product_id: 'p3', sku: 'OLD', name: 'Old thing', active: false, on_hand: 0, available: 0, unplaced: 0, quarantined: 0, incoming: 5, photo_paths: null, internal_code: '2A-000003', gtin: null },
 ];
 const line = (pid: string, sku: string, name: string) => ({ product_id: pid, products: { sku, name } });
 const ORDER = (o: object) => ({ id: 'or1', ref: 'O-0001', external_ref: 'SHOP-1', status: 'allocated', label_source: null, hold_reason: null, details_request_note: null, ship_name: 'Jan Kowalski', ship_line1: 'Prosta 1', ship_line2: 'm. 4', ship_postal: '00-001', ship_city: 'Warszawa', ship_country: 'PL', ship_phone: '600100200', ship_email: 'jan@x.pl', created_at: '2026-10-01T10:00:00Z', shipped_at: null, order_lines: [{ ...line('p1', 'MUG-BLUE', 'Blue mug'), qty: 2 }], ...o });
@@ -76,23 +75,31 @@ describe('inventory and products', () => {
     expect(r.headers.Authorization).toBe('Bearer tok'); expect(r.headers.apikey).toBe('anon-key');
   });
 
-  it('adds a product, refuses an empty one without asking the server, and shows a database refusal', async () => {
+  it('adding a product needs a name, a GTIN and a photo; the server is not asked until they are there; a refusal is shown', async () => {
     let fail = true;
-    const { calls, user } = app('/dashboard/products', { 'POST /rest/v1/rpc/create_product': () => (fail ? status(400, { message: 'That SKU already exists' }) : 'p9') });
+    const { calls, user } = app('/dashboard/products', {
+      'POST /rest/v1/rpc/create_product': () => (fail ? status(400, { message: 'The GTIN is not valid.' }) : 'p9'),
+      'POST /rest/v1/rpc/set_product_photos': () => [],
+      'POST /storage/v1/object/products/*': () => ({ Key: 'x' }),
+    });
     await until(() => expect(text()).toContain('MUG-BLUE'));
     await user.click(screen.getByRole('button', { name: 'Add a product' }));
     await user.click(screen.getByRole('button', { name: 'Save product' }));
-    expect(text()).toContain('Enter a SKU and a product name.');
-    expect(callsTo(calls, 'POST /rest/v1/rpc/create_product')).toHaveLength(0);
-    await user.type(screen.getByRole('textbox', { name: 'SKU' }), 'CUP-1');
+    expect(text()).toContain('Enter a product name.');
     await user.type(screen.getByRole('textbox', { name: 'Product name' }), 'Cup');
-    await user.type(screen.getByRole('textbox', { name: 'Barcode (EAN), optional' }), '5901234123457');
     await user.click(screen.getByRole('button', { name: 'Save product' }));
-    await until(() => expect(text()).toContain('That SKU already exists'));
+    expect(text()).toContain('Enter the GTIN');
+    await user.type(screen.getByRole('textbox', { name: 'GTIN (the barcode number printed on the product)' }), '5901234123458');
+    await user.click(screen.getByRole('button', { name: 'Save product' }));
+    expect(text()).toContain('Add a photo of the real product.');
+    expect(callsTo(calls, 'POST /rest/v1/rpc/create_product')).toHaveLength(0);
+    await user.upload(screen.getByLabelText('Photos of the real product, at least one (up to 4)'), new File(['x'], 'cup.jpg', { type: 'image/jpeg' }));
+    await user.click(screen.getByRole('button', { name: 'Save product' }));
+    await until(() => expect(text()).toContain('The GTIN is not valid.'));
     fail = false;
     await user.click(screen.getByRole('button', { name: 'Save product' }));
     await until(() => expect(text()).toContain('Product added.'));
-    expect(callsTo(calls, 'POST /rest/v1/rpc/create_product').at(-1)!.body).toEqual({ p_org: 'o1', p_sku: 'CUP-1', p_name: 'Cup', p_ean: '5901234123457' });
+    expect(callsTo(calls, 'POST /rest/v1/rpc/create_product').at(-1)!.body).toEqual({ p_org: 'o1', p_sku: null, p_name: 'Cup', p_gtin: '5901234123458' });
   });
 
   it('editing a product is a request for approval; nothing is written directly', async () => {
@@ -121,104 +128,81 @@ describe('inventory and products', () => {
 });
 
 describe('inbound', () => {
-  it('books a delivery with every line; refuses empty, duplicate and zero lines in the browser', async () => {
-    const { calls, user } = app('/dashboard/inbound', { 'POST /rest/v1/rpc/book_inbound': () => 'b1' });
+  const B = (o: object) => ({ id: 'b1', ref: 'IN-0001', status: 'booked', expected_date: '2026-10-20', carrier: 'DSV', tracking: 'T1', notes: null, created_at: '2026-10-01', inbound_lines: [{ ...line('p1', 'MUG-BLUE', 'Blue mug'), expected_qty: 40 }], inbound_boxes: [{ code: 'IN-0001-01', units: 25, box_no: 1 }, { code: 'IN-0001-02', units: 15, box_no: 2 }], ...o });
+
+  it('creates a draft for one product: only products with a GTIN and a photo are offered; boxes are built from the numbers', async () => {
+    const { calls, user } = app('/dashboard/inbound', { 'POST /rest/v1/rpc/save_notice_draft': () => 'b9' });
     await until(() => expect(text()).toContain('No deliveries yet'));
-    await user.click(screen.getByRole('button', { name: 'Book a delivery' }));
-    expect(within(screen.getByRole('combobox', { name: 'Product' })).queryByText(/OLD/)).toBeNull();   // switched-off products are not offered
-    await user.click(screen.getByRole('button', { name: 'Book delivery' }));
-    expect(text()).toContain('Add at least one product to the delivery.');
-    await user.click(screen.getByRole('button', { name: 'Add' }));
-    expect(text()).toContain('Choose a product first.');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Product' }), 'p1');
-    await user.clear(screen.getByRole('spinbutton', { name: 'Quantity' })); await user.type(screen.getByRole('spinbutton', { name: 'Quantity' }), '0');
-    await user.click(screen.getByRole('button', { name: 'Add' }));
-    expect(text()).toContain('Enter a quantity of at least 1.');
-    await user.clear(screen.getByRole('spinbutton', { name: 'Quantity' })); await user.type(screen.getByRole('spinbutton', { name: 'Quantity' }), '40');
-    await user.click(screen.getByRole('button', { name: 'Add' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Product' }), 'p1');
-    await user.click(screen.getByRole('button', { name: 'Add' }));
-    expect(text()).toContain('That product is already on this delivery.');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Product' }), 'p2');
-    await user.click(screen.getByRole('button', { name: 'Add' }));
-    fireEvent.change(screen.getByLabelText('Expected arrival date'), { target: { value: '2026-10-20' } });
-    await user.type(screen.getByRole('textbox', { name: 'Carrier' }), 'DSV');
-    await user.click(screen.getByRole('button', { name: 'Book delivery' }));
-    await until(() => expect(text()).toContain('Delivery booked.'));
-    expect(callsTo(calls, 'POST /rest/v1/rpc/book_inbound')[0].body).toEqual({ p_org: 'o1', p_carrier: 'DSV', p_tracking: null, p_expected: '2026-10-20', p_notes: null, p_lines: [{ product_id: 'p1', qty: 40 }, { product_id: 'p2', qty: 1 }] });
+    await user.click(screen.getByRole('button', { name: 'New delivery notice' }));
+    const sel = screen.getByRole('combobox', { name: 'Product' });
+    expect(within(sel).getByText(/MUG-BLUE/)).toBeInTheDocument();
+    expect(within(sel).queryByText(/MUG-RED/)).toBeNull();     // no GTIN and no photo
+    expect(within(sel).queryByText(/OLD/)).toBeNull();         // switched off
+    expect(text()).toContain('Not available yet, missing a GTIN or a photo: MUG-RED');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(text()).toContain('Choose the product you are sending.');
+    await user.selectOptions(sel, 'p1');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(text()).toContain('Enter how many boxes and how many units are in each box.');
+    await user.type(screen.getByRole('spinbutton', { name: 'Units in each full box' }), '25');
+    await user.clear(screen.getByRole('spinbutton', { name: 'Number of full boxes' })); await user.type(screen.getByRole('spinbutton', { name: 'Number of full boxes' }), '2');
+    await user.type(screen.getByRole('spinbutton', { name: 'Units in a last, smaller box (optional)' }), '10');
+    expect(text()).toContain('3 boxes, 60 units in total.');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    await until(() => expect(text()).toContain('Draft saved.'));
+    expect(callsTo(calls, 'POST /rest/v1/rpc/save_notice_draft')[0].body).toEqual({ p_org: 'o1', p_product: 'p1', p_boxes: [25, 25, 10], p_units: null, p_notes: null, p_draft: null });
+    expect(callsTo(calls, 'POST /rest/v1/rpc/book_inbound')).toHaveLength(0);
   });
 
-  it('lists deliveries with status, units, differences and photos; edits and deletes are requests', async () => {
-    const B = (o: object) => ({ id: 'b1', ref: 'IN-0001', status: 'booked', expected_date: '2026-10-20', carrier: 'DSV', tracking: 'T1', notes: null, created_at: '2026-10-01', inbound_lines: [{ ...line('p1', 'MUG-BLUE', 'Blue mug'), expected_qty: 40 }], ...o });
+  it('a draft is sent only with carrier and airway bill; a sent notice can print its box labels', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue({ document: { open() {}, write() {}, close() {} } } as unknown as Window);
     const { calls, user } = app('/dashboard/inbound', {
-      'GET /rest/v1/inbound_bookings': () => [B({}), B({ id: 'b2', ref: 'IN-0002', status: 'received' }), B({ id: 'b3', ref: 'IN-0003', status: 'cancelled' })],
+      'GET /rest/v1/inbound_bookings': () => [B({ id: 'd1', ref: 'IN-0002', status: 'draft', carrier: null, tracking: null, expected_date: null }), B({})],
+      'POST /rest/v1/rpc/submit_notice': () => null,
+    });
+    await until(() => expect(text()).toContain('IN-0002'));
+    expect(text()).toContain('Draft, not sent yet');
+    await user.click(screen.getByRole('button', { name: 'Add airway bill and send' }));
+    await user.click(screen.getByRole('button', { name: 'Send to 2ACE' }));
+    expect(text()).toContain('Add the carrier and the airway bill');
+    expect(callsTo(calls, 'POST /rest/v1/rpc/submit_notice')).toHaveLength(0);
+    await user.type(screen.getByRole('textbox', { name: 'Carrier' }), 'DHL');
+    await user.type(screen.getByRole('textbox', { name: 'Airway bill (tracking number)' }), 'JD123');
+    await user.click(screen.getByRole('button', { name: 'Send to 2ACE' }));
+    await until(() => expect(text()).toContain('Sent to 2ACE.'));
+    expect(callsTo(calls, 'POST /rest/v1/rpc/submit_notice')[0].body).toEqual({ p_booking: 'd1', p_carrier: 'DHL', p_tracking: 'JD123', p_expected: null });
+    expect(screen.getAllByRole('button', { name: 'Print box labels' })).toHaveLength(2);
+    await user.click(screen.getAllByRole('button', { name: 'Print box labels' })[1]);
+    expect(open).toHaveBeenCalled();
+  });
+
+  it('lists deliveries with status, units, boxes, differences and photos; a draft can be deleted; a booked one is deleted by request', async () => {
+    const { calls, user } = app('/dashboard/inbound', {
+      'GET /rest/v1/inbound_bookings': () => [B({}), B({ id: 'b2', ref: 'IN-0002', status: 'received' }), B({ id: 'b3', ref: 'IN-0003', status: 'cancelled' }), B({ id: 'd1', ref: 'IN-0004', status: 'draft' })],
       'GET /rest/v1/discrepancies': () => [{ booking_id: 'b2', kind: 'short', expected_qty: 40, received_qty: 38, products: { sku: 'MUG-BLUE' } }],
       'GET /rest/v1/receipt_lines': () => [{ booking_id: 'b2', photo_paths: ['o1/b2/d.jpg'] }],
       'POST /storage/v1/object/sign/receiving': (c) => c.body.paths.map((p: string) => ({ path: p, signedURL: '/object/sign/receiving/' + p })),
       'POST /functions/v1/change-request': () => ({ ok: true }),
+      'POST /rest/v1/rpc/delete_notice_draft': () => null,
     });
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     await until(() => expect(text()).toContain('IN-0001'));
-    expect(text()).toContain('40 units');
+    expect(text()).toContain('40 units · 2 boxes');
     expect(text()).toContain('Differences found: MUG-BLUE: 38 of 40 arrived');
     expect(screen.getByRole('link', { name: 'Photo 1' })).toHaveAttribute('href', 'https://proj.supabase.co/storage/v1/object/sign/receiving/o1/b2/d.jpg');
-    expect(screen.getAllByRole('button', { name: 'Request edit' })).toHaveLength(1);     // booked only
+    expect(screen.queryByRole('button', { name: 'Request edit' })).toBeNull();            // boxes and codes would go out of step; a draft is edited instead
     expect(screen.getAllByRole('button', { name: 'Request delete' })).toHaveLength(2);   // booked and cancelled
-    await user.click(screen.getByRole('button', { name: 'Request edit' }));
-    expect(text()).toContain('Request a change to this delivery');
-    expect(text()).toContain('MUG-BLUE - Blue mug × 40');
-    await user.click(screen.getByRole('button', { name: 'Send for approval' }));
-    await until(() => expect(text()).toContain('Sent for approval. Your delivery stays as booked'));
-    expect(callsTo(calls, 'POST /functions/v1/change-request')[0].body).toEqual({ action: 'request', entity: 'inbound', id: 'b1', kind: 'update', payload: { carrier: 'DSV', tracking: 'T1', expected: '2026-10-20', notes: null, lines: [{ product_id: 'p1', qty: 40 }] } });
-    expect(callsTo(calls, 'POST /rest/v1/rpc/book_inbound')).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Edit draft' }));
+    expect(text()).toContain('Change this draft');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByRole('button', { name: 'Delete draft' }));
+    await until(() => expect(callsTo(calls, 'POST /rest/v1/rpc/delete_notice_draft')[0].body).toEqual({ p_booking: 'd1' }));
     await user.click(screen.getAllByRole('button', { name: 'Request delete' })[0]);
-    await until(() => expect(callsTo(calls, 'POST /functions/v1/change-request')[1].body).toEqual({ action: 'request', entity: 'inbound', id: 'b1', kind: 'delete' }));
+    await until(() => expect(callsTo(calls, 'POST /functions/v1/change-request')[0].body).toEqual({ action: 'request', entity: 'inbound', id: 'b1', kind: 'delete' }));
   });
 });
 
 describe('orders', () => {
-  it('places an order with the recipient and lines; a reserved order sends no email', async () => {
-    const { calls, user } = app('/dashboard/orders', { 'POST /rest/v1/rpc/create_order': () => ({ id: 'or9', ref: 'O-0009', status: 'allocated' }) });
-    await until(() => expect(text()).toContain('No orders yet'));
-    await user.click(screen.getByRole('button', { name: 'New order' }));
-    expect(within(screen.getByRole('combobox', { name: 'Product' })).getByText(/MUG-BLUE - Blue mug \(8 available\)/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Place order' }));
-    expect(text()).toContain('Add at least one product to the order.');
-    await user.type(screen.getByRole('textbox', { name: 'Your order number, optional' }), 'SHOP-9');
-    await user.type(screen.getByRole('textbox', { name: 'Recipient first name and surname' }), 'Jan Kowalski');
-    await user.type(screen.getByRole('textbox', { name: 'Recipient phone, required' }), '600100200');
-    await user.type(screen.getByRole('textbox', { name: 'Street and number' }), 'Prosta 1');
-    await user.type(screen.getByRole('textbox', { name: 'Postal code' }), '00-001');
-    await user.type(screen.getByRole('textbox', { name: 'City' }), 'Warszawa');
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Product' }), 'p1');
-    await user.click(screen.getByRole('button', { name: 'Add' }));
-    await user.click(screen.getByRole('button', { name: 'Place order' }));
-    await until(() => expect(text()).toContain('Order O-0009 received and stock reserved.'));
-    expect(callsTo(calls, 'POST /rest/v1/rpc/create_order')[0].body).toEqual({ p_org: 'o1', p_external_ref: 'SHOP-9', p_ship: { name: 'Jan Kowalski', email: '', phone: '600100200', line1: 'Prosta 1', postal: '00-001', city: 'Warszawa', country: 'PL' }, p_notes: null, p_lines: [{ product_id: 'p1', qty: 1 }], p_channel: 'manual' });
-    expect(callsTo(calls, 'POST /functions/v1/change-request')).toHaveLength(0);
-  });
-
-  it('a held order tells the customer and asks the server to email; a repeated reference says so', async () => {
-    let held = true;
-    const { calls, user } = app('/dashboard/orders', {
-      'POST /rest/v1/rpc/create_order': () => (held ? { id: 'or9', ref: 'O-0009', status: 'held' } : { id: 'or1', ref: 'O-0001', status: 'allocated', duplicate: true }),
-      'POST /functions/v1/change-request': () => ({ ok: true }),
-    });
-    await user.click(screen.getByRole('button', { name: 'New order' }));
-    await until(() => expect(screen.getByRole('combobox', { name: 'Product' }).querySelectorAll('option').length).toBeGreaterThan(1));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Product' }), 'p1');
-    await user.click(screen.getByRole('button', { name: 'Add' }));
-    await user.click(screen.getByRole('button', { name: 'Place order' }));
-    await until(() => expect(text()).toContain('Order O-0009 is on hold: not enough stock.'));
-    expect(callsTo(calls, 'POST /functions/v1/change-request')[0].body).toEqual({ action: 'order_notify', order_ids: ['or9'] });
-    held = false;
-    await user.click(screen.getByRole('button', { name: 'New order' }));
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Product' }), 'p1');
-    await user.click(screen.getByRole('button', { name: 'Add' }));
-    await user.click(screen.getByRole('button', { name: 'Place order' }));
-    await until(() => expect(text()).toContain('You already have an order with that reference: O-0001.'));
-  });
-
   it('lists orders with plain statuses, the shortage of a held order and a correction request', async () => {
     app('/dashboard/orders', {
       'GET /rest/v1/orders': () => [
@@ -233,230 +217,15 @@ describe('orders', () => {
     expect(text()).toContain('MUG-BLUE: 2 needed, 0 available');
     expect(text()).toContain('We need a correction before we can ship this order: The house number is missing.');
     expect(text()).not.toContain('old note');
-    expect(screen.getAllByRole('button', { name: 'Request cancellation' })).toHaveLength(2);   // allocated and held, not packed or shipped
-    expect(screen.getAllByRole('button', { name: 'Shipping' })).toHaveLength(3);               // not the shipped one
+    // read-only: 2ACE creates, ships and cancels orders; the customer has no buttons here
+    for (const b of ['New order', 'Import CSV', 'Request cancellation', 'Shipping']) expect(screen.queryByRole('button', { name: b })).toBeNull();
+    expect(text()).toContain('2ACE creates and ships your orders.');
   });
 
-  it('cancelling asks first, then sends a cancellation request', async () => {
-    const { calls, user } = app('/dashboard/orders', { 'GET /rest/v1/orders': () => [ORDER({})], 'POST /functions/v1/change-request': () => ({ ok: true }) });
-    const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
-    await until(() => expect(text()).toContain('O-0001'));
-    await user.click(screen.getByRole('button', { name: 'Request cancellation' }));
-    expect(callsTo(calls, 'POST /functions/v1/change-request')).toHaveLength(0);
-    await user.click(screen.getByRole('button', { name: 'Request cancellation' }));
-    await until(() => expect(text()).toContain('Cancellation requested.'));
-    expect(ask).toHaveBeenCalledTimes(2);
-    expect(callsTo(calls, 'POST /functions/v1/change-request')[0].body).toEqual({ action: 'request', entity: 'order', id: 'or1', kind: 'delete' });
-  });
-
-  it('imports a CSV: grouped orders, a result per order, one email request for held ones', async () => {
-    const { calls, user } = app('/dashboard/orders', {
-      'GET /rest/v1/orders': (c) => (c.query.includes('status=eq.held') ? [{ id: 'or11' }] : []),
-      'POST /rest/v1/rpc/import_orders': () => [{ ok: true, external_ref: 'A', ref: 'O-0010', status: 'allocated' }, { ok: true, external_ref: 'B', ref: 'O-0011', status: 'held' }, { ok: false, external_ref: 'C', error: 'Unknown SKU: NOPE' }],
-      'POST /functions/v1/change-request': () => ({ ok: true }),
-    });
-    await user.click(screen.getByRole('button', { name: 'Import CSV' }));
-    const csv = 'order_ref,name,phone,address,postal,city,country,sku,qty\nA,Jan,1,S 1,00-001,W,PL,MUG-BLUE,1\nA,Jan,1,S 1,00-001,W,PL,MUG-RED,2\nB,Ola,2,S 2,00-002,W,PL,MUG-BLUE,9\nC,Ewa,3,S 3,00-003,W,PL,NOPE,1\n';
-    await user.upload(screen.getByLabelText('Choose your CSV file'), new File([csv], 'orders.csv', { type: 'text/csv' }));
-    await until(() => expect(text()).toContain('3 orders with 4 lines ready to import.'));
-    await user.click(screen.getByRole('button', { name: 'Import orders' }));
-    await until(() => expect(text()).toContain('Result for every order'));
-    const sent = callsTo(calls, 'POST /rest/v1/rpc/import_orders')[0].body;
-    expect(sent.p_org).toBe('o1'); expect(sent.p_orders).toHaveLength(3); expect(sent.p_orders[0].lines).toEqual([{ sku: 'MUG-BLUE', qty: 1 }, { sku: 'MUG-RED', qty: 2 }]);
-    expect(text()).toContain('O-0010: reserved'); expect(text()).toContain('O-0011: on hold, not enough stock'); expect(text()).toContain('Unknown SKU: NOPE');
-    expect(callsTo(calls, 'POST /functions/v1/change-request')[0].body).toEqual({ action: 'order_notify', order_ids: ['or11'] });
-  });
-
-  it('a bad or too big file is explained and nothing can be imported', async () => {
-    const { user } = app('/dashboard/orders');
-    await user.click(screen.getByRole('button', { name: 'Import CSV' }));
-    await user.upload(screen.getByLabelText('Choose your CSV file'), new File(['order_ref,name\nA,B\n'], 'x.csv', { type: 'text/csv' }));
-    await until(() => expect(text()).toContain('Missing columns: phone, address'));
-    expect(screen.getByRole('button', { name: 'Import orders' })).toBeDisabled();
-    const big = new File(['x'], 'big.csv', { type: 'text/csv' }); Object.defineProperty(big, 'size', { value: 3_000_000 });
-    await user.upload(screen.getByLabelText('Choose your CSV file'), big);
-    await until(() => expect(text()).toContain('That file is too big.'));
-  });
-});
-
-describe('shipping an order', () => {
-  const OFFERS = { enabled: true, offers: [
-    { service_id: 11, carrier: 'inpost', name: 'InPost Kurier', available: true, bill_net: 14.5, bill_gross: 17.84 },
-    { service_id: 12, carrier: 'dhl', name: 'DHL Parcel', available: true, bill_net: 19, bill_gross: 23.37 },
-    { service_id: 13, carrier: 'ups', name: 'UPS Standard', available: false, reason: 'too heavy', bill_net: 30, bill_gross: 36.9 },
-  ] };
-  const ship = (over: Record<string, (b: any) => unknown>) => app('/dashboard/orders', {
-    'GET /rest/v1/orders': () => [ORDER({})],
-    'POST /storage/v1/object/labels/*': () => ({ Key: 'x' }),
-    'POST /functions/v1/customer-shipping': (c) => { const f = over[c.body.action]; return f ? f(c.body) : status(400, { error: 'unexpected ' + c.body.action }); },
-  });
-
-  it('buy with 2ACE: parcel from the product sizes, prices per carrier, asks first, then buys at the agreed price', async () => {
-    let bought = false;
-    const { calls, user, left } = ship({
-      capabilities: () => ({ mode: 'payg', own_label: true, buy_label: true }),
-      status: () => ({ own_label: null, bought_label: bought ? { state: 'purchased', service: 'InPost Kurier', tracking_numbers: ['TRK1'], bill_net: 14.5 } : null }),
-      suggest: () => ({ parcel: { weight_kg: 1.2, length_cm: 30, width_cm: 20, height_cm: 10 }, note: 'From the product sizes: only an estimate.' }),
-      quote: () => OFFERS,
-      buy: () => { bought = true; return { ok: true }; },
-      label: () => ({ url: 'https://files/label.pdf' }),
-    });
-    await until(() => expect(text()).toContain('O-0001'));
-    await user.click(screen.getByRole('button', { name: 'Shipping' }));
-    await until(() => expect(screen.getByRole('textbox', { name: 'Weight (kg)' })).toHaveValue('1,2'));
-    expect(text()).toContain('From the product sizes: only an estimate.');
-    expect(text()).toContain('Ship with 2ACE.');
-    expect(text()).toContain('I provide my own label.');
-    await user.clear(screen.getByRole('textbox', { name: 'Height (cm)' }));
-    await user.click(screen.getByRole('button', { name: 'Get prices' }));
-    expect(text()).toContain('Enter the weight and the three sizes of the parcel.');
-    await user.type(screen.getByRole('textbox', { name: 'Height (cm)' }), '12');
-    await user.click(screen.getByRole('button', { name: 'Get prices' }));
-    await until(() => expect(text()).toContain('InPost Kurier'));
-    expect(callsTo(calls, 'POST /functions/v1/customer-shipping').find((c) => c.body.action === 'quote')!.body).toEqual({ action: 'quote', order_id: 'or1', parcels: [{ weight_kg: '1,2', length_cm: '30', width_cm: '20', height_cm: '12' }] });
-    expect(text()).toContain('14,50 zł + VAT');
-    expect(text()).toContain('Not available: UPS Standard (too heavy).');
-    expect(screen.getAllByRole('button', { name: 'Buy' })).toHaveLength(2);
-    const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
-    await user.click(screen.getAllByRole('button', { name: 'Buy' })[0]);
-    expect(ask.mock.calls[0][0]).toBe('Buy the InPost Kurier label for 14,50 zł + VAT (17,84 zł with VAT)? It is added to your next invoice and cannot be undone here.');
-    expect(callsTo(calls, 'POST /functions/v1/customer-shipping').some((c) => c.body.action === 'buy')).toBe(false);
-    await user.click(screen.getAllByRole('button', { name: 'Buy' })[0]);
-    await until(() => expect(text()).toContain('Label bought. We will pack your order'));
-    expect(callsTo(calls, 'POST /functions/v1/customer-shipping').find((c) => c.body.action === 'buy')!.body).toEqual({ action: 'buy', order_id: 'or1', service_id: 11, parcels: [{ weight_kg: '1,2', length_cm: '30', width_cm: '20', height_cm: '12' }], expected_bill_net: 14.5 });
-    expect(text()).toContain('Label bought: InPost Kurier · tracking TRK1 · 14,50 zł + VAT');
-    expect(screen.queryByRole('button', { name: 'Get prices' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Hide shipping' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Hide shipping' }));
-    expect(screen.getByRole('button', { name: 'Shipping (label bought)' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Shipping (label bought)' }));
-    await until(() => expect(screen.getByRole('button', { name: 'Download the label' })).toBeInTheDocument());
-    await user.click(screen.getByRole('button', { name: 'Download the label' }));
-    await until(() => expect(left.open).toHaveBeenCalledWith('https://files/label.pdf'));
-  });
-
-  it('changing the parcel clears the prices; a changed price is shown and nothing is bought', async () => {
-    const { user } = ship({
-      capabilities: () => ({ mode: 'payg', own_label: true, buy_label: true }), status: () => ({}), suggest: () => ({ parcel: {} }),
-      quote: () => OFFERS, buy: () => status(409, { error: 'The price changed to 16,00 zł. Nothing was bought.' }),
-    });
-    await until(() => expect(text()).toContain('O-0001'));
-    await user.click(screen.getByRole('button', { name: 'Shipping' }));
-    for (const [k, v] of [['Weight (kg)', '2'], ['Length (cm)', '30'], ['Width (cm)', '20'], ['Height (cm)', '10']]) await user.type(await screen.findByRole('textbox', { name: k }), v);
-    await user.click(screen.getByRole('button', { name: 'Get prices' }));
-    await until(() => expect(text()).toContain('DHL Parcel'));
-    await user.type(screen.getByRole('textbox', { name: 'Weight (kg)' }), '5');
-    expect(text()).not.toContain('DHL Parcel');
-    await user.click(screen.getByRole('button', { name: 'Get prices' }));
-    await until(() => expect(text()).toContain('DHL Parcel'));
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
-    await user.click(screen.getAllByRole('button', { name: 'Buy' })[1]);
-    await until(() => expect(text()).toContain('The price changed to 16,00 zł. Nothing was bought.'));
-  });
-
-  it('an own label: PDF only, 2 MB at most, uploaded to the company\'s folder, then attached', async () => {
-    let own: unknown = null;
-    const { calls, user } = ship({
-      capabilities: () => ({ mode: 'payg', own_label: true, buy_label: false }), status: () => ({ own_label: own }),
-      'own_label.attach': (b) => { own = { filename: b.filename, carrier: b.carrier, tracking_numbers: [b.tracking] }; return { ok: true }; },
-      'own_label.remove': () => { own = null; return { ok: true }; },
-    });
-    await until(() => expect(text()).toContain('O-0001'));
-    await user.click(screen.getByRole('button', { name: 'Shipping' }));
-    await until(() => expect(text()).toContain('Buying a label with 2ACE is coming soon'));
-    expect(screen.queryByText('Ship with 2ACE.')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Save the label' }));
-    expect(text()).toContain('Add the label file, or at least a tracking number.');
-    await userEvent.setup({ applyAccept: false }).upload(screen.getByLabelText('Label PDF'), new File(['x'], 'label.png', { type: 'image/png' }));   // past the picker's own filter
-    await user.click(screen.getByRole('button', { name: 'Save the label' }));
-    expect(text()).toContain('The label must be a PDF file.');
-    const big = new File(['x'], 'big.pdf', { type: 'application/pdf' }); Object.defineProperty(big, 'size', { value: 3 * 1024 * 1024 });
-    await user.upload(screen.getByLabelText('Label PDF'), big);
-    await user.click(screen.getByRole('button', { name: 'Save the label' }));
-    expect(text()).toContain('The label file must be at most 2 MB.');
-    await user.upload(screen.getByLabelText('Label PDF'), new File(['%PDF'], 'allegro.pdf', { type: 'application/pdf' }));
-    await user.type(screen.getByRole('textbox', { name: 'Carrier' }), 'InPost');
-    await user.type(screen.getByRole('textbox', { name: 'Tracking numbers' }), '6200');
-    await user.click(screen.getByRole('button', { name: 'Save the label' }));
-    await until(() => expect(text()).toContain('Saved. We will print this label'));
-    expect(calls.filter((c) => c.path.startsWith('/storage/v1/object/labels/o1/or1/'))).toHaveLength(1);
-    const attach = callsTo(calls, 'POST /functions/v1/customer-shipping').find((c) => c.body.action === 'own_label.attach')!.body;
-    expect(attach).toMatchObject({ order_id: 'or1', filename: 'allegro.pdf', tracking: '6200', carrier: 'InPost' });
-    expect(attach.path).toMatch(/^o1\/or1\/.+\.pdf$/);
-    expect(text()).toContain('Current label: allegro.pdf · InPost · 6200');
-    expect(screen.getByRole('button', { name: 'Replace the label' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Remove' }));
-    await until(() => expect(text()).toContain('Label removed.'));
-  });
-
-  it('a plan without fulfilment gets no forms; if the function is missing the message is plain', async () => {
-    let missing = false;
-    const { user } = app('/dashboard/orders', {
-      'GET /rest/v1/orders': () => [ORDER({})],
-      'POST /functions/v1/customer-shipping': (c) => (missing ? status(404) : c.body.action === 'capabilities' ? { mode: 'flat', own_label: false, buy_label: false } : {}),
-    });
-    await until(() => expect(text()).toContain('O-0001'));
-    await user.click(screen.getByRole('button', { name: 'Shipping' }));
-    await until(() => expect(text()).toContain('Your plan does not include fulfilment'));
-    expect(screen.queryByLabelText('Label PDF')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Hide shipping' }));
-    missing = true;
-    await user.click(screen.getByRole('button', { name: 'Shipping' }));
-    await until(() => expect(text()).toContain('Shipping tools are not available yet. Please try again later.'));
-  });
 });
 
 describe('returns', () => {
   const RET = (o: object) => ({ id: 'r1', ref: 'R-0001', status: 'announced', fee_mode: 'payg', reason: null, order_id: 'or4', created_at: '2026-10-02T10:00:00Z', buyer_name: 'Jan Kowalski', buyer_city: 'Warszawa', return_lines: [{ qty: 1, received_qty: null, grade: null, note: null, products: { sku: 'MUG-BLUE', name: 'Blue mug' } }], ...o });
-
-  it('announces a return from a shipped order with the buyer and only the lines coming back', async () => {
-    const { calls, user } = app('/dashboard/returns', {
-      'GET /rest/v1/orders': () => [ORDER({}), ORDER({ id: 'or4', ref: 'O-0004', status: 'shipped', order_lines: [{ ...line('p1', 'MUG-BLUE', 'Blue mug'), qty: 2 }, { ...line('p2', 'MUG-RED', 'Red mug'), qty: 1 }] })],
-      'POST /rest/v1/rpc/create_return': () => ({ id: 'r9', ref: 'R-0009' }),
-    });
-    await until(() => expect(text()).toContain('No returns yet'));
-    expect(text()).toContain('9,00 zł to 22,50 zł per return');
-    await user.click(screen.getByRole('button', { name: 'New return' }));
-    const pick = screen.getByRole('combobox', { name: 'The order the goods came from' });
-    expect(within(pick).getAllByRole('option').map((o) => o.textContent)).toEqual(['Choose a shipped order', 'O-0004 · Jan Kowalski, Warszawa']);
-    await user.click(screen.getByRole('button', { name: 'Announce the return' }));
-    expect(text()).toContain('Choose the order the goods are coming back from.');
-    await user.selectOptions(pick, 'or4');
-    expect(screen.getByRole('textbox', { name: 'Street and number' })).toHaveValue('Prosta 1 m. 4');
-    await user.click(screen.getByRole('button', { name: 'Announce the return' }));
-    expect(text()).toContain('Enter how many of each product are coming back.');
-    await user.type(screen.getAllByRole('spinbutton', { name: 'Units coming back' })[0], '1');
-    await user.type(screen.getByRole('textbox', { name: 'Why is it coming back? Optional' }), 'Too small');
-    await user.click(screen.getByRole('button', { name: 'Announce the return' }));
-    await until(() => expect(text()).toContain('Return R-0009 announced.'));
-    expect(callsTo(calls, 'POST /rest/v1/rpc/create_return')[0].body).toEqual({ p_org: 'o1', p_order: 'or4', p_buyer: { name: 'Jan Kowalski', phone: '600100200', email: 'jan@x.pl', line1: 'Prosta 1 m. 4', postal: '00-001', city: 'Warszawa', country: 'PL' }, p_reason: 'Too small', p_lines: [{ product_id: 'p1', qty: 1 }] });
-  });
-
-  it('issues the return label: asks with the price, then buys; download opens the file', async () => {
-    let label: unknown = null;
-    const { calls, user, left } = app('/dashboard/returns', {
-      'GET /rest/v1/returns': () => [RET({})],
-      'POST /functions/v1/customer-shipping': (c) => ({
-        capabilities: () => ({ mode: 'payg', buy_return_label: true }), 'return.status': () => ({ label }),
-        'return.quote': () => ({ offers: [{ service_id: 21, carrier: 'inpost', name: 'InPost Zwrot', available: true, bill_net: 12, bill_gross: 14.76 }] }),
-        'return.buy': () => { label = { state: 'purchased', carrier: 'inpost', tracking_numbers: ['Z1'], bill_net: 12 }; return { ok: true }; },
-        'return.label': () => ({ url: 'https://files/ret.pdf' }),
-      } as Record<string, () => unknown>)[c.body.action](),
-    });
-    await until(() => expect(text()).toContain('R-0001'));
-    expect(text()).toContain('Announced. Issue the label, or wait for the parcel.');
-    await user.click(screen.getByRole('button', { name: 'Issue the return label' }));
-    for (const [k, v] of [['Weight (kg)', '1'], ['Length (cm)', '20'], ['Width (cm)', '20'], ['Height (cm)', '10']]) await user.type(await screen.findByRole('textbox', { name: k }), v);
-    await user.click(screen.getByRole('button', { name: 'Get prices' }));
-    await until(() => expect(text()).toContain('InPost Zwrot'));
-    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    await user.click(screen.getByRole('button', { name: 'Buy' }));
-    expect(ask.mock.calls[0][0]).toBe('Buy the InPost Zwrot return label for 12,00 zł + VAT (14,76 zł with VAT)? It is added to your next invoice and cannot be undone here.');
-    await until(() => expect(text()).toContain('Return label bought. Download it and send it to your buyer.'));
-    expect(callsTo(calls, 'POST /functions/v1/customer-shipping').find((c) => c.body.action === 'return.buy')!.body).toEqual({ action: 'return.buy', return_id: 'r1', service_id: 21, parcels: [{ weight_kg: '1', length_cm: '20', width_cm: '20', height_cm: '10' }], expected_bill_net: 12 });
-    await user.click(screen.getByRole('button', { name: 'Download the label' }));
-    await until(() => expect(left.open).toHaveBeenCalledWith('https://files/ret.pdf'));
-  });
 
   it('a graded return says what came back and mentions the fee; charges are listed before VAT with their status', async () => {
     app('/dashboard/returns', {
@@ -465,12 +234,35 @@ describe('returns', () => {
     });
     await until(() => expect(text()).toContain('R-0001'));
     expect(text()).toContain('MUG-BLUE: 1 back on your shelf. MUG-RED: 1 set aside (damaged, not sellable): cracked. A handling fee for this return is on your next invoice.');
-    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    for (const b of ['New return', 'Cancel']) expect(screen.queryByRole('button', { name: b })).toBeNull();   // read-only: 2ACE creates and processes returns
     expect(text()).toContain('Return handling fee (class S) · R-0001');
     expect(text()).toContain('9,00 zł + VAT · On your next invoice');
     expect(text()).toContain('Shipping label · O-0001');
     expect(text()).toMatch(/14,50 zł \+ VAT · Paid/);
     expect(text().toLowerCase()).not.toMatch(/markup|margin|cost price/);
+  });
+});
+
+describe('approvals', () => {
+  const AP = (o: object) => ({ id: 'a1', kind: 'write_off', qty: 2, summary: 'Two mugs broke in storage', proposal: 'Write off 2 units', status: 'pending', decision_note: null, created_at: '2026-10-05T10:00:00Z', products: { sku: 'MUG-BLUE', name: 'Blue mug' }, ...o });
+  it('shows what 2ACE proposes; approving asks first and sends the decision with the note', async () => {
+    const { calls, user } = app('/dashboard/approvals', {
+      'GET /rest/v1/customer_approvals': () => [AP({}), AP({ id: 'a2', kind: 'return_grade', status: 'rejected', summary: 'Scratched', proposal: 'Sell as grade B', decision_note: 'send back' })],
+      'POST /rest/v1/rpc/decide_approval': () => null,
+    });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await until(() => expect(text()).toContain('Two mugs broke in storage'));
+    expect(text()).toContain('2ACE proposes: Write off 2 units');
+    expect(text()).toContain('You declined');
+    expect(text()).toContain('Your note: send back');
+    await user.type(screen.getByRole('textbox', { name: 'Your note, optional' }), 'fine');
+    await user.click(screen.getByRole('button', { name: 'Approve' }));
+    await until(() => expect(callsTo(calls, 'POST /rest/v1/rpc/decide_approval')).toHaveLength(1));
+    expect(callsTo(calls, 'POST /rest/v1/rpc/decide_approval')[0].body).toEqual({ p_id: 'a1', p_approve: true, p_note: 'fine' });
+  });
+  it('says plainly when there is nothing to approve', async () => {
+    app('/dashboard/approvals', { 'GET /rest/v1/customer_approvals': () => [] });
+    await until(() => expect(text()).toContain('Nothing to approve'));
   });
 });
 
@@ -526,7 +318,7 @@ describe('contact and navigation', () => {
     await user.click(screen.getByRole('button', { name: 'Ask for team access' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Dashboard' });
-    expect(within(nav).getAllByRole('link').map((l) => l.textContent?.replace('New', ''))).toEqual(['Overview', 'Imports', 'Shipment tracking', 'Inbound', 'Products', 'Inventory', 'Orders', 'Returns', 'Storefront', 'Domain', 'Team', 'Help and user guide']);
+    expect(within(nav).getAllByRole('link').map((l) => l.textContent?.replace('New', ''))).toEqual(['Overview', 'Imports', 'Shipment tracking', 'Inbound', 'Products', 'Inventory', 'Orders', 'Returns', 'Approvals', 'Storefront', 'Domain', 'Team', 'Help and user guide']);
   });
 
   it('signed out, the dashboard sends to login and comes back to the same tab', async () => {
@@ -543,10 +335,10 @@ describe('contact and navigation', () => {
     expect(text()).not.toContain('Loading…');
   });
 
-  it('a company that is not active yet cannot book or order, and is told why', async () => {
+  it('a company that is not active yet cannot book a delivery, and is told why', async () => {
     signIn();
     mockFetch({ ...baseRoutes({ org: { ...ORG, organizations: { ...ORG.organizations, status: 'pending' } }, plan: null }) });
-    renderApp('/dashboard/orders');
-    await until(() => expect(text()).toContain('You can place orders once your plan is active.'));
+    renderApp('/dashboard/inbound');
+    await until(() => expect(text()).toContain('You can book deliveries once your plan is active.'));
   });
 });
