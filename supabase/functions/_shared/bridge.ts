@@ -2,7 +2,7 @@
 
 // "/functions/v1/bridge-api/v1/pair" or "/bridge-api/v1/pair" or "/v1/pair" -> "/pair"
 export function routePath(pathname: string): string {
-  const i = pathname.indexOf('/v1/');
+  const i = pathname.lastIndexOf('/v1/');
   const rest = i >= 0 ? pathname.slice(i + 3) : pathname;
   return rest.length > 1 ? rest.replace(/\/+$/, '') : rest;
 }

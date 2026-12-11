@@ -49,7 +49,7 @@ Deno.serve(async (req) => {
     throw new Fail('not_found', 'No such endpoint');
   } catch (e) {
     if (e instanceof Fail) return out(errorBody(e.code, e.message, rid), statusFor(e.code), { 'X-Request-Id': rid });
-    await captureException(e, { fn: 'bridge-api', path });
+    await captureException(e, { fn: 'bridge-api', action: path });
     return out(errorBody('internal', 'Something went wrong', rid), 500, { 'X-Request-Id': rid });
   }
 });
