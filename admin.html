@@ -28,6 +28,8 @@
   .body { display: flex; flex: 1; min-height: 0; }
   .side { width: 200px; flex: none; padding: 16px 10px; background: #14161A; display: flex; flex-direction: column; gap: 2px; }
   .side a { padding: 10px 12px; border-radius: 3px; color: rgba(245,244,241,.72); text-decoration: none; font-weight: 500; }
+  .side a { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .side a .dot { background: #d93025; color: #fff; border-radius: 999px; min-width: 20px; height: 20px; padding: 0 6px; font-size: 12px; line-height: 20px; text-align: center; font-weight: 700; }
   .side a:hover { color: var(--paper); } .side a.on { background: rgba(245,244,241,.1); color: var(--paper); }
   .main { flex: 1; min-width: 0; padding: clamp(16px, 3vw, 36px); max-width: 1180px; }
   .menubtn { display: none; font: 500 12px 'IBM Plex Mono', monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--paper); background: transparent; border: 1px solid rgba(245,244,241,.4); border-radius: 3px; padding: 10px 12px; min-height: 44px; cursor: pointer; }

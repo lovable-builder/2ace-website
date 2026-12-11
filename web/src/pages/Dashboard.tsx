@@ -5,6 +5,7 @@ import { customerName, useAccount } from '../state/account';
 import { usePlan } from '../state/plan';
 import { WarehouseProvider, useWarehouse } from '../state/warehouse';
 import { scrollTop } from '../ui';
+import { rest } from '../lib/api';
 import { Overview } from './dash/Overview';
 import { Inventory } from './dash/Inventory';
 import { Products } from './dash/Products';
@@ -44,6 +45,16 @@ function DashboardInner() {
   const [chDone] = useState<string>(() => (loc.state as { chDone?: string } | null)?.chDone ?? '');
   const [pay, setPay] = useState<'' | 'confirming' | 'slow'>(sp.get('paid') === '1' ? 'confirming' : '');
   const customer = customerName(draft.company, a);
+
+  // Red dot on Approvals: how many proposals wait for the customer's decision.
+  const [waiting, setWaiting] = useState(0);
+  useEffect(() => {
+    if (!a.session) return;
+    const count = () => rest<{ id: string }[]>('customer_approvals?select=id&status=eq.pending&limit=100').then((r) => setWaiting(Array.isArray(r) ? r.length : 0)).catch(() => undefined);
+    void count();
+    window.addEventListener('approvals-changed', count);
+    return () => window.removeEventListener('approvals-changed', count);
+  }, [tab, a.session]);
 
   // Opening Inbound, Products or Inventory always shows fresh numbers.
   const first = useRef(true);
@@ -89,7 +100,7 @@ function DashboardInner() {
         <span className="who-co">{customer}</span>
         {tabs.map(([k, label]) => (
           <Link key={k} to={'/dashboard' + (k ? '/' + k : '')} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => { setMenu(false); scrollTop(); }}>
-            <span>{t(label)}</span>{k === 'domain' && a.domainOffer ? <span className="badge">{t('New')}</span> : null}
+            <span>{t(label)}</span>{k === 'approvals' && waiting > 0 ? <span className="dot" aria-label={t('{n} waiting', { n: waiting })}>{waiting > 99 ? '99+' : waiting}</span> : null}{k === 'domain' && a.domainOffer ? <span className="badge">{t('New')}</span> : null}
           </Link>
         ))}
         <button className="navbtn outline first" onClick={() => { setMenu(false); setContact('other'); }}>{t('Contact us')}</button>

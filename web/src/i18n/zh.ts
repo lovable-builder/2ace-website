@@ -593,4 +593,5 @@ export const zh: Record<string, string> = {
   "Approve": "批准",
   "Decline": "拒绝",
   "Your note:": "您的备注：",
+  "{n} waiting": "{n} 项待处理",
 };
