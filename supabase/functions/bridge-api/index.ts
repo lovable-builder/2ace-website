@@ -1,7 +1,7 @@
 // Bridge API: the door between 2ACE fulfilment and the 2acetech.pl Seller Hub (contract: docs/bridge/contract.md).
 // It has its own authentication (a pairing code once, then a bearer key per seller), so verify_jwt is off. The Supabase service key lives only
 // here, in function secrets. The organization is always taken from the key, never from the request.
-// B1: POST /v1/pair, GET /v1/connection, POST /v1/connection/rotate-key.  B2 (read-only): GET /v1/products, GET /v1/products/{sku}, GET /v1/stock.  L5: GET /v1/listings (approved, ready to publish, photos as short-lived links), POST /v1/listings/{id}/published.
+// B1: POST /v1/pair, GET /v1/connection, POST /v1/connection/rotate-key.  B2 (read-only): GET /v1/products, GET /v1/products/{sku}, GET /v1/stock.  L5: GET /v1/listings (approved, ready to publish, photos as short-lived links), POST /v1/listings/{id}/published, POST /v1/listings/{id}/shop-event.
 import { admin } from '../_shared/auth.ts';
 import { captureException } from '../_shared/monitor.ts';
 import { bearer, errorBody, routePath, statusFor, validSku } from '../_shared/bridge.ts';
@@ -85,6 +85,15 @@ Deno.serve(async (req) => {
       const { error } = await admin.rpc('bridge_listing_published', { p_conn: c.connection_id, p_listing: pub[1], p_external: String(b.external_id ?? '') });
       if (error) fromDb(error);
       return out({ ok: true });
+    }
+    const evt = /^\/listings\/([0-9a-f-]{36})\/shop-event$/i.exec(path);
+    if (req.method === 'POST' && evt) {
+      const c = await authed(req);
+      let b: Record<string, unknown>;
+      try { b = await req.json(); } catch { throw new Fail('bad_json', 'The body is not valid JSON'); }
+      const { data, error } = await admin.rpc('bridge_listing_shop_event', { p_conn: c.connection_id, p_listing: evt[1], p_event: String(b.event ?? ''), p_note: b.note == null ? null : String(b.note) });
+      if (error) fromDb(error);
+      return out({ ok: true, status: data });
     }
     throw new Fail('not_found', 'No such endpoint');
   } catch (e) {

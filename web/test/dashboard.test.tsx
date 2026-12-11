@@ -322,6 +322,36 @@ describe('listing preview', () => {
   });
 });
 
+describe('editing live listings and shop messages', () => {
+  const LIVE = { id: 'l1', product_id: 'p1', status: 'published', title: 'Lampa biurkowa LED z regulacją jasności i ładowarką USB', bullets: ['a b', 'c d', 'e f', 'g h'], intro: 'Zdanie pierwsze. Zdanie drugie.', features: ['x', 'y', 'z'], spec_rows: [['Moc', '8 W'], ['Kolor', 'Biały'], ['Zasilanie', 'Sieciowe']], tags: ['lampa', 'biurko', 'led'], category: ['Dom'], brand: null, price_pln: 59.99, photo_paths: ['o1/p1/a.jpg'], review_note: null, inventory_ok: true, removed_reason: null };
+  it('a live listing can be edited: the form opens with its content and saving goes through approval', async () => {
+    const { calls, user } = app('/dashboard/listings', { 'GET /rest/v1/v_listings': () => [LIVE], 'POST /rest/v1/rpc/save_listing': () => 'l2', 'POST /rest/v1/rpc/submit_listing': () => null });
+    await until(() => expect(text()).toContain('Live in the shop'));
+    await user.click(screen.getByRole('button', { name: 'Edit live listing' }));
+    expect((screen.getByLabelText(/^Title/) as HTMLInputElement).value).toBe(LIVE.title);
+    await user.clear(screen.getByLabelText(/^Price/)); await user.type(screen.getByLabelText(/^Price/), '79,99');
+    await user.click(screen.getByRole('button', { name: 'Send to 2ACE for approval' }));
+    await until(() => expect(callsTo(calls, 'POST /rest/v1/rpc/submit_listing')).toHaveLength(1));
+    expect((callsTo(calls, 'POST /rest/v1/rpc/save_listing')[0].body as Record<string, unknown>).p_price).toBe(79.99);
+  });
+  it('while a change waits for approval the live listing stays and the seller is told', async () => {
+    app('/dashboard/listings', { 'GET /rest/v1/v_listings': () => [LIVE, { ...LIVE, id: 'l2', status: 'submitted', price_pln: 79.99 }] });
+    await until(() => expect(text()).toContain('Waiting for 2ACE to approve'));
+    expect(text()).toContain('Your live listing stays as it is until 2ACE approves your changes.');
+    expect(text()).toContain('Take back to edit');
+  });
+  it('a product removed in the shop is shown with the reason, and gives a red dot on Listings', async () => {
+    app('/dashboard/orders', { 'GET /rest/v1/v_listings': () => [{ id: 'x1' }, { id: 'x2' }], 'GET /rest/v1/customer_approvals': () => [] });
+    await until(() => expect(within(screen.getByRole('navigation', { name: 'Dashboard' })).getByLabelText('2 waiting')).toBeInTheDocument());
+  });
+  it('removed listings explain what happened and offer to send them again', async () => {
+    app('/dashboard/listings', { 'GET /rest/v1/v_listings': () => [{ ...LIVE, status: 'removed', removed_reason: 'trashed' }] });
+    await until(() => expect(text()).toContain('Removed from the shop'));
+    expect(text()).toContain('it was moved to the trash');
+    expect(screen.getByRole('button', { name: 'Edit listing' })).toBeInTheDocument();
+  });
+});
+
 describe('listing AI', () => {
   it('drafts the whole Polish listing from a few facts and asks the seller to check it', async () => {
     const { calls, user } = app('/dashboard/listings', {

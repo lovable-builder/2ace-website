@@ -637,6 +637,10 @@ await mount('home', 'warehouse'); ok('warehouse overview shows 4 warehouse cards
   document.querySelector('.modal input[type=number]').value = '64.99';
   await modalClick('Approve'); await tick(30);
   ok('approving can correct the price', rpcs.some(([n, a]) => n === 'review_listing' && a.p_approve === true && a.p_price === 64.99));
+  DB.v_listings = [{ ...L, status: 'removed', removed_reason: 'trashed', revision_of: 'l0' }];
+  await mount('listings', 'admin'); await tick(40); root().querySelector('tbody tr').click(); await tick(30);
+  ok('a removed listing says so, and that it is a change to a live one', /removed in the shop \(trashed\)/.test(document.body.textContent) && /change to a listing that is already live/.test(document.body.textContent) && !/null/.test(document.querySelector('.modal').textContent));
+  DB.v_listings = [L];
   await mount('listings', 'warehouse'); await tick(40); root().querySelector('tbody tr').click(); await tick(30);
   ok('warehouse staff can read a listing but not review it', !document.querySelector('.modal textarea') && /Close/.test(document.body.textContent));
   sb.rpc = baseRpc; delete DB.v_listings;

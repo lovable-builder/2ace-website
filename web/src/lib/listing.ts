@@ -58,7 +58,7 @@ export const toArgs = (org: string, product: string, d: Draft) => ({
   p_tags: commas(d.tags), p_category: path(d.category), p_brand: d.brand.trim() || null, p_price: d.price.trim() ? Number(d.price.replace(',', '.')) : null, p_photos: d.photos,
 });
 
-export type Row = { id: string; product_id: string; status: string; title: string; bullets: string[]; intro: string; features: string[]; spec_rows: string[][]; tags: string[]; category: string[]; brand: string | null; price_pln: number | null; photo_paths: string[]; review_note: string | null; inventory_ok: boolean };
+export type Row = { id: string; product_id: string; status: string; title: string; bullets: string[]; intro: string; features: string[]; spec_rows: string[][]; tags: string[]; category: string[]; brand: string | null; price_pln: number | null; photo_paths: string[]; review_note: string | null; inventory_ok: boolean; removed_reason?: string | null };
 export const fromRow = (r: Row): Draft => ({ title: r.title, bullets: r.bullets.join('\n'), intro: r.intro, features: r.features.join('\n'), spec: r.spec_rows.map((x) => x[0] + ': ' + x[1]).join('\n'), tags: r.tags.join(', '), category: r.category.join(' > '), brand: r.brand || '', price: r.price_pln == null ? '' : String(r.price_pln), photos: r.photo_paths });
 
 // What the shop will charge: rounded up to .99 like the rest of the shop (59.99 stays, 60.00 becomes 60.99).

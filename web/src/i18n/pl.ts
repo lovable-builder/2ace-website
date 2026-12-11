@@ -656,4 +656,13 @@ export const pl: Record<string, string> = {
   "Tags": "Tagi",
   "Back to editing": "Wróć do edycji",
   "Preview": "Podgląd",
+  "Removed from the shop": "Usunięte ze sklepu",
+  "Replaced by a newer version": "Zastąpione nowszą wersją",
+  "it was removed": "zostało usunięte",
+  "Your live listing stays as it is until 2ACE approves your changes.": "Twoja oferta na żywo pozostaje bez zmian, dopóki 2ACE nie zatwierdzi Twoich zmian.",
+  "This product was removed from the shop: {why}. Edit it and send it again to put it back.": "Ten produkt został usunięty ze sklepu: {why}. Edytuj go i wyślij ponownie, aby go przywrócić.",
+  "Edit live listing": "Edytuj ofertę na żywo",
+  "it was deleted": "zostało usunięte",
+  "it was moved to the trash": "zostało przeniesione do kosza",
+  "it was switched off": "zostało wyłączone",
 };

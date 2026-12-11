@@ -656,4 +656,13 @@ export const zh: Record<string, string> = {
   "Tags": "标签",
   "Back to editing": "返回编辑",
   "Preview": "预览",
+  "Removed from the shop": "已从商店移除",
+  "Replaced by a newer version": "已被新版本取代",
+  "it was removed": "已被移除",
+  "Your live listing stays as it is until 2ACE approves your changes.": "在 2ACE 批准您的修改之前,线上商品信息保持不变。",
+  "This product was removed from the shop: {why}. Edit it and send it again to put it back.": "该产品已从商店移除:{why}。请编辑后重新提交以恢复。",
+  "Edit live listing": "编辑线上商品信息",
+  "it was deleted": "已被删除",
+  "it was moved to the trash": "已被移入回收站",
+  "it was switched off": "已被下线",
 };

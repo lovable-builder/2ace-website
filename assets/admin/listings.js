@@ -2,7 +2,7 @@ import { el, clear, table, pill, modal, toast, fmtDate, field } from './ui.js';
 import { rpc } from './wms.js';
 
 // Shop listings written by sellers. Staff read them, correct the price if needed, and approve or reject with a reason.
-const KIND = { submitted: 'warn', approved: 'ok', rejected: 'bad', published: 'ok', draft: 'muted', withdrawn: 'muted' };
+const KIND = { submitted: 'warn', approved: 'ok', rejected: 'bad', published: 'ok', draft: 'muted', withdrawn: 'muted', removed: 'bad', superseded: 'muted' };
 
 export async function render(ctx, root) {
   clear(root).append(el('h1', { text: 'Listings' }), el('p', { class: 'muted', text: 'Loading…' }));
@@ -16,6 +16,8 @@ export async function render(ctx, root) {
     const note = el('textarea', { rows: 2, placeholder: 'Reason (needed to reject; the seller reads it)' });
     body.append(
       el('p', { class: 'muted', text: `${orgs[l.org_id] || ''} · GTIN ${l.gtin || '-'} · ${l.internal_code || ''} · inventory ${l.inventory_ok ? 'approved' : 'NOT approved yet'}` }),
+      l.revision_of ? el('p', { class: 'muted', text: 'This is a change to a listing that is already live. The live version stays until you approve this one.' }) : '',
+      l.status === 'removed' ? el('p', { class: 'err', text: 'The seller\'s product was removed in the shop (' + (l.removed_reason || '') + '). The seller has been told on their dashboard.' }) : '',
       el('h3', { text: l.title }), el('ul', {}, (l.bullets || []).map((b) => el('li', { text: b }))), el('p', { text: l.intro }),
       el('p', { class: 'muted', text: 'Features: ' + (l.features || []).join(' · ') }),
       el('table', { class: 'tbl' }, (l.spec_rows || []).map((r) => el('tr', {}, el('td', { text: r[0] }), el('td', { text: r[1] })))),
