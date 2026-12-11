@@ -1,10 +1,10 @@
 // Bridge API: the door between 2ACE fulfilment and the 2acetech.pl Seller Hub (contract: docs/bridge/contract.md).
 // It has its own authentication (a pairing code once, then a bearer key per seller), so verify_jwt is off. The Supabase service key lives only
 // here, in function secrets. The organization is always taken from the key, never from the request.
-// B1 covers the connection: POST /v1/pair, GET /v1/connection, POST /v1/connection/rotate-key.
+// B1: POST /v1/pair, GET /v1/connection, POST /v1/connection/rotate-key.  B2 (read-only): GET /v1/products, GET /v1/products/{sku}, GET /v1/stock.
 import { admin } from '../_shared/auth.ts';
 import { captureException } from '../_shared/monitor.ts';
-import { bearer, errorBody, routePath, statusFor } from '../_shared/bridge.ts';
+import { bearer, errorBody, routePath, statusFor, validSku } from '../_shared/bridge.ts';
 
 const out = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extra } });
@@ -13,7 +13,7 @@ class Fail extends Error { constructor(public code: string, message: string) { s
 
 // Postgres errors raised by our functions carry the contract code in `hint`.
 function fromDb(e: { message: string; hint?: string | null }): never {
-  throw new Fail(e.hint && e.hint in { invalid_code: 1, validation_failed: 1, unauthorized: 1 } ? e.hint : 'internal', e.message);
+  throw new Fail(e.hint && statusFor(e.hint) !== 500 ? e.hint : 'internal', e.message);
 }
 
 async function authed(req: Request) {
@@ -44,6 +44,24 @@ Deno.serve(async (req) => {
       const c = await authed(req);
       const { data, error } = await admin.rpc('bridge_rotate_key', { p_conn: c.connection_id });
       if (error) fromDb(error);
+      return out(data);
+    }
+    if (req.method === 'GET' && (path === '/products' || path === '/stock' || path.startsWith('/products/'))) {
+      const c = await authed(req);
+      const q = new URL(req.url).searchParams, limit = Number(q.get('limit') ?? 100), after = q.get('cursor') || null;
+      if (!Number.isFinite(limit) || limit < 1 || limit > 200) throw new Fail('validation_failed', 'limit must be 1-200');
+      if (path === '/stock') {
+        const skus = (q.get('skus') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+        if (skus.some((x) => !validSku(x))) throw new Fail('validation_failed', 'Invalid sku');
+        const { data, error } = await admin.rpc('bridge_stock', { p_conn: c.connection_id, p_after: after, p_limit: limit, p_skus: skus.length ? skus : null });
+        if (error) fromDb(error);
+        return out(data);
+      }
+      const sku = path === '/products' ? null : decodeURIComponent(path.slice('/products/'.length));
+      if (sku !== null && !validSku(sku)) throw new Fail('validation_failed', 'Invalid sku');
+      const { data, error } = await admin.rpc('bridge_products', { p_conn: c.connection_id, p_after: after, p_limit: limit, p_sku: sku });
+      if (error) fromDb(error);
+      if (sku !== null) { const one = (data as { items: unknown[] }).items[0]; if (!one) throw new Fail('not_found', 'Unknown sku'); return out(one); }
       return out(data);
     }
     throw new Fail('not_found', 'No such endpoint');

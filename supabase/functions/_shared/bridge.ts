@@ -24,3 +24,6 @@ export function statusFor(code: string): number { return STATUS[code] ?? 500; }
 export function errorBody(code: string, message: string, requestId: string, details?: Record<string, unknown>) {
   return { error: { code, message, ...(details ? { details } : {}), request_id: requestId } };
 }
+
+// Stricter than the database so a sku is URL-safe (contract 3.3).
+export const validSku = (s: string): boolean => /^[0-9A-Za-z._-]{1,60}$/.test(s);
