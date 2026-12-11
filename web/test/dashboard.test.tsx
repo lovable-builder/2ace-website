@@ -299,6 +299,32 @@ describe('listings', () => {
   });
 });
 
+describe('listing AI', () => {
+  it('drafts the whole Polish listing from a few facts and asks the seller to check it', async () => {
+    const { calls, user } = app('/dashboard/listings', {
+      'GET /rest/v1/v_listings': () => [],
+      'POST /functions/v1/listing-ai': () => ({ draft: { title: 'Lampa biurkowa LED z regulacją jasności i ładowarką USB', bullets: ['a b', 'c d', 'e f', 'g h'], intro: 'Zdanie pierwsze. Zdanie drugie.', features: ['x', 'y', 'z'], spec_rows: [['Moc', '8 W'], ['Kolor', 'Biały'], ['Zasilanie', 'Sieciowe']], tags: ['lampa', 'biurko', 'led'], category: ['Dom', 'Oświetlenie'], brand: null }, problems: [] }),
+    });
+    await until(() => expect(text()).toContain('No listing yet'));
+    await user.click(screen.getAllByRole('button', { name: 'Write listing' })[0]);
+    expect(screen.getByRole('button', { name: 'Draft with AI' })).toBeDisabled();
+    await user.type(screen.getByLabelText(/^Tell the AI/), 'Lampa na biurko, metal, 8 W, trzy barwy światła, port USB w podstawie.');
+    await user.click(screen.getByRole('button', { name: 'Draft with AI' }));
+    await until(() => expect(text()).toContain('The AI wrote a draft'));
+    expect((screen.getByLabelText(/^Title/) as HTMLInputElement).value).toContain('Lampa biurkowa LED');
+    expect((screen.getByLabelText(/^Category/) as HTMLInputElement).value).toBe('Dom > Oświetlenie');
+    expect(callsTo(calls, 'POST /functions/v1/listing-ai')[0].body).toMatchObject({ product_id: 'p1' });
+  });
+  it('shows the helper\'s own message when it refuses', async () => {
+    const { user } = app('/dashboard/listings', { 'GET /rest/v1/v_listings': () => [], 'POST /functions/v1/listing-ai': () => ({ error: 'Daily limit of 30 AI drafts reached. Try again tomorrow.' }) });
+    await until(() => expect(text()).toContain('No listing yet'));
+    await user.click(screen.getAllByRole('button', { name: 'Write listing' })[0]);
+    await user.type(screen.getByLabelText(/^Tell the AI/), 'Lampa na biurko, metal, 8 W, trzy barwy światła.');
+    await user.click(screen.getByRole('button', { name: 'Draft with AI' }));
+    await until(() => expect(text()).toContain('Daily limit of 30'));
+  });
+});
+
 describe('domain', () => {
   it('checks a name, needs the agreement ticked, then pays through Stripe', async () => {
     const { calls, user, left } = app('/dashboard/domain', {

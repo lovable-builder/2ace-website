@@ -381,3 +381,6 @@ verify_jwt = false
 
 [functions.bridge-api]
 verify_jwt = false
+
+[functions.listing-ai]
+verify_jwt = true
