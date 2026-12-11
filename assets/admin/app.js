@@ -20,7 +20,7 @@ async function api(action, payload) {
   return out;
 }
 
-const WH_READ = [['approvals', 'Approvals'], ['orders', 'Orders'], ['returns', 'Returns'], ['inbound', 'Inbound'], ['stock', 'Stock'], ['products', 'Products'], ['discrepancies', 'Discrepancies']];
+const WH_READ = [['approvals', 'Approvals'], ['listings', 'Listings'], ['orders', 'Orders'], ['returns', 'Returns'], ['inbound', 'Inbound'], ['stock', 'Stock'], ['products', 'Products'], ['discrepancies', 'Discrepancies']];
 const NAV = {
   admin: [['', 'Overview'], ['customers', 'Customers'], ['requests', 'Requests'], ['appointments', 'Appointments'], ['domains', 'Domains'], ...WH_READ, ['locations', 'Locations'], ['shipping', 'Shipping'], ['bridge', 'Shop link'], ['staff', 'Staff'], ['audit', 'Audit log'], ['help', 'Help'], ['/scan', 'Scan app ↗']],
   support: [['', 'Overview'], ['customers', 'Customers'], ['requests', 'Requests'], ['appointments', 'Appointments'], ['domains', 'Domains'], ...WH_READ, ['audit', 'Audit log'], ['help', 'Help']],
@@ -118,7 +118,7 @@ async function start() {
     el('div', { class: 'body' }, nav, main), scrim));
 
   // Red dots: how many things in each section wait for a person. Refreshed on every page change and every minute.
-  const DOTS = { approvals: ['change_requests', (q) => q.eq('status', 'pending')], requests: ['requests', (q) => q.eq('status', 'new')], discrepancies: ['discrepancies', (q) => q.eq('status', 'open')],
+  const DOTS = { approvals: ['change_requests', (q) => q.eq('status', 'pending')], listings: ['product_listings', (q) => q.eq('status', 'submitted')], requests: ['requests', (q) => q.eq('status', 'new')], discrepancies: ['discrepancies', (q) => q.eq('status', 'open')],
     returns: ['returns', (q) => q.eq('status', 'received')], orders: ['orders', (q) => q.eq('status', 'held')] };
   const dots = async () => {
     for (const a of nav.querySelectorAll('a')) {

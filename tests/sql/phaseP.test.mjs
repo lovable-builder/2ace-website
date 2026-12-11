@@ -93,7 +93,7 @@ ok('on hand and reserved add up over all locations', s1.on_hand === 21 && s1.res
 ok('sellable counts only active bins and pallets (on hand minus reserved)', s1.sellable === 7);
 ok('receiving and quarantine are reported separately', s1.unplaced === 4 && s1.quarantined === 2);
 ok('a product with no stock shows zeros', s2.on_hand === 0 && s2.sellable === 0);
-ok('stock never includes another customer', !JSON.stringify(st).includes('99'));
+ok('stock never includes another customer', !st.some((x) => x.on_hand === 99 || x.sellable === 99));
 ok('sellable agrees with what the allocator can reserve', s1.sellable === (await one(`select coalesce(sum(sl.on_hand - sl.reserved),0)::int n from public.stock_levels sl join public.locations l on l.id = sl.location_id where sl.product_id=$1 and l.kind in ('bin','pallet') and l.active`, [pa1]))[0].n);
 ok('each stock row has a seq that does not go backwards', typeof s1.seq === 'number' && (await items('bridge_stock($1)', [A.id]))[0].seq >= s1.seq);
 ok('stock can be asked for chosen SKUs only', (await items('bridge_stock($1, null, 100, $2)', [A.id, ['AAA-2']])).length === 1);

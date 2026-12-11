@@ -1,0 +1,92 @@
+import { useEffect, useState } from 'react';
+import { useT } from '../../i18n';
+import { useAccount } from '../../state/account';
+import { useWarehouse, type InvRow } from '../../state/warehouse';
+import { errText, rest, rpc } from '../../lib/api';
+import { EMPTY, fromRow, MAX_LISTING_PHOTOS, problems, toArgs, lines, type Draft, type Row } from '../../lib/listing';
+import { ErrLine, Field, Note } from '../../ui';
+
+// i18n
+const STATUS: Record<string, string> = { draft: 'Draft', submitted: 'Waiting for 2ACE to approve', approved: 'Approved. It goes live in the shop once your stock is checked in', rejected: 'Needs changes', published: 'Live in the shop', withdrawn: 'Taken back' };
+
+// The seller writes the shop listing (in Polish), submits it, and 2ACE approves it before it can appear on 2acetech.pl.
+export function Listings() {
+  const t = useT();
+  const { orgId } = useAccount();
+  const w = useWarehouse();
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [open, setOpen] = useState<string | null>(null);        // product_id being edited
+  const [d, setD] = useState<Draft>(EMPTY);
+  const [err, setErr] = useState(''); const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
+
+  const load = () => rest<Row[]>('v_listings?select=*&order=updated_at.desc&limit=200').then((r) => { setRows(r); setErr(''); }).catch((e) => { setRows([]); setErr(errText(e)); });
+  useEffect(() => { void load(); }, []);
+
+  const edit = (p: InvRow) => { const r = (rows || []).find((x) => x.product_id === p.product_id && x.status !== 'published' && x.status !== 'withdrawn'); setD(r ? fromRow(r) : { ...EMPTY, photos: (p.photo_paths || []).slice(0, MAX_LISTING_PHOTOS) }); setOpen(p.product_id); setErr(''); setNote(''); };
+  const set = (k: keyof Draft) => (e: { target: { value: string } }) => setD({ ...d, [k]: e.target.value });
+  const probs = problems(d);
+
+  const save = async (submit: boolean) => {
+    if (busy || !open || !orgId) return;
+    setBusy(true); setErr('');
+    try {
+      const id = await rpc<string>('save_listing', toArgs(orgId, open, d));
+      if (submit) { await rpc('submit_listing', { p_listing: id }); setNote(t('Sent to 2ACE for approval.')); setOpen(null); } else setNote(t('Draft saved.'));
+      await load();
+    } catch (e) { setErr(errText(e)); } finally { setBusy(false); }
+  };
+
+  const cur = open ? w.inv.find((p) => p.product_id === open) : null;
+  return (
+    <div className="stack narrow">
+      <h1 className="h1">{t('Listings')}</h1>
+      <p className="small">{t('Write the shop listing for a product, in Polish. 2ACE approves it before it appears on 2acetech.pl.')}</p>
+      <Note text={note} onClear={() => setNote('')} />
+      <ErrLine text={err} />
+      {!cur ? (
+        w.inv.length ? (
+          <div className="list">
+            {w.inv.map((p) => {
+              const r = (rows || []).find((x) => x.product_id === p.product_id && x.status !== 'withdrawn');
+              return (
+                <div className="item" key={p.product_id}>
+                  <div className="head"><strong>{p.sku}</strong><span className="status">{r ? t(STATUS[r.status] ?? r.status) : t('No listing yet')}</span></div>
+                  <span>{p.name}</span>
+                  {r?.review_note && r.status === 'rejected' ? <span className="small text-warn">{t('2ACE says:')} {r.review_note}</span> : null}
+                  {r && ['submitted', 'approved'].includes(r.status) ? <button className="btn ghost small" onClick={async () => { await rpc('withdraw_listing', { p_listing: r.id }).catch((e) => setErr(errText(e))); await load(); }}>{t('Take back to edit')}</button>
+                    : r?.status === 'published' ? null : <button className="btn small" onClick={() => edit(p)}>{r ? t('Edit listing') : t('Write listing')}</button>}
+                </div>
+              );
+            })}
+          </div>
+        ) : <div className="card stack-sm"><span className="h3">{t('No products yet')}</span><p className="sub">{t('Add a product first, then write its listing here.')}</p></div>
+      ) : (
+        <div className="card stack-sm">
+          <div className="head"><strong>{cur.sku}</strong><button className="btn ghost small" onClick={() => setOpen(null)}>{t('Close')}</button></div>
+          <p className="small">{t('Write in Polish. Use only facts you can prove: no guarantees, certificates, delivery promises or "best".')}</p>
+          <Field label={t('Title (45 to 65 characters)') + ' · ' + [...d.title.trim()].length} value={d.title} onChange={set('title')} />
+          <label className="field"><span>{t('Short points, one per line (4 to 6, up to 10 words each)') + ' · ' + lines(d.bullets).length}</span><textarea rows={5} value={d.bullets} onChange={set('bullets')} /></label>
+          <label className="field"><span>{t('Introduction (2 or 3 sentences)')}</span><textarea rows={3} value={d.intro} onChange={set('intro')} /></label>
+          <label className="field"><span>{t('Features, one per line (3 to 8)') + ' · ' + lines(d.features).length}</span><textarea rows={4} value={d.features} onChange={set('features')} /></label>
+          <label className="field"><span>{t('Specification, one per line as "Name: value" (at least 3)')}</span><textarea rows={4} value={d.spec} onChange={set('spec')} /></label>
+          <Field label={t('Tags, separated by commas (3 to 5)')} value={d.tags} onChange={set('tags')} />
+          <Field label={t('Category, levels separated by > (for example: Dom i ogród > Oświetlenie)')} value={d.category} onChange={set('category')} />
+          <Field label={t('Brand, only if it is a real brand')} value={d.brand} onChange={set('brand')} />
+          <Field label={t('Price in PLN')} inputMode="decimal" value={d.price} onChange={set('price')} />
+          <div className="stack-sm"><span className="small">{t('Photos for the listing (up to {n}). Choose from your product photos.', { n: MAX_LISTING_PHOTOS })}</span>
+            <div className="row">{(cur.photo_paths || []).map((ph) => {
+              const on = d.photos.includes(ph);
+              return <button key={ph} type="button" className={on ? 'btn small' : 'btn ghost small'} aria-pressed={on} onClick={() => setD({ ...d, photos: on ? d.photos.filter((x) => x !== ph) : d.photos.length < MAX_LISTING_PHOTOS ? [...d.photos, ph] : d.photos })}>
+                {w.photoUrls[ph] ? <img className="thumb" src={w.photoUrls[ph]} alt="" /> : null}{on ? t('Selected') : t('Select')}</button>;
+            })}</div></div>
+          {probs.length ? <ul className="small text-warn">{probs.map(([m, v], i) => <li key={i}>{t(m, v)}</li>)}</ul> : <p className="small">{t('Everything meets the standard. You can send it to 2ACE.')}</p>}
+          <div className="row">
+            <button className="btn ghost small" disabled={busy} onClick={() => save(false)}>{t('Save draft')}</button>
+            <button className="btn small" disabled={busy || probs.length > 0} onClick={() => save(true)}>{t('Send to 2ACE for approval')}</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+

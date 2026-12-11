@@ -270,6 +270,35 @@ describe('approvals', () => {
   });
 });
 
+describe('listings', () => {
+  it('shows the products, tells the seller what is missing, and sends a complete listing for approval', async () => {
+    const { calls, user } = app('/dashboard/listings', {
+      'GET /rest/v1/v_listings': () => [],
+      'POST /rest/v1/rpc/save_listing': () => 'l1',
+      'POST /rest/v1/rpc/submit_listing': () => null,
+    });
+    await until(() => expect(text()).toContain('No listing yet'));
+    await user.click(screen.getAllByRole('button', { name: 'Write listing' })[0]);
+    expect(text()).toContain('The title has 0 characters');
+    expect(screen.getByRole('button', { name: 'Send to 2ACE for approval' })).toBeDisabled();
+    const type = async (label: RegExp, v: string) => user.type(screen.getByLabelText(label), v);
+    await type(/^Title/, 'Lampa biurkowa LED z regulacją jasności i ładowarką USB');
+    await type(/^Short points/, 'Regulowana jasność{enter}Trzy barwy światła{enter}Ładowarka USB w podstawie{enter}Składane ramię');
+    await type(/^Introduction/, 'Lampa biurkowa o nowoczesnym kształcie. Pasuje do biurka w domu i w biurze.');
+    await type(/^Features/, 'Regulacja{enter}Barwy{enter}Port USB');
+    await type(/^Specification/, 'Moc: 8 W{enter}Kolor: Biały{enter}Zasilanie: Sieciowe');
+    await type(/^Tags/, 'lampa, biurko, led');
+    await type(/^Category/, 'Dom i ogród > Oświetlenie');
+    await type(/^Price/, '59,99');
+    expect(screen.getByRole('button', { name: /Selected/ })).toHaveAttribute('aria-pressed', 'true');   // the product's photo is chosen for a new listing
+    await until(() => expect(text()).toContain('Everything meets the standard'));
+    await user.click(screen.getByRole('button', { name: 'Send to 2ACE for approval' }));
+    await until(() => expect(callsTo(calls, 'POST /rest/v1/rpc/submit_listing')).toHaveLength(1));
+    const body = callsTo(calls, 'POST /rest/v1/rpc/save_listing')[0].body as Record<string, unknown>;
+    expect(body.p_price).toBe(59.99); expect(body.p_category).toEqual(['Dom i ogród', 'Oświetlenie']); expect(body.p_bullets).toHaveLength(4);
+  });
+});
+
 describe('domain', () => {
   it('checks a name, needs the agreement ticked, then pays through Stripe', async () => {
     const { calls, user, left } = app('/dashboard/domain', {
@@ -322,7 +351,7 @@ describe('contact and navigation', () => {
     await user.click(screen.getByRole('button', { name: 'Ask for team access' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Dashboard' });
-    expect(within(nav).getAllByRole('link').map((l) => l.textContent?.replace('New', ''))).toEqual(['Overview', 'Imports', 'Shipment tracking', 'Inbound', 'Products', 'Inventory', 'Orders', 'Returns', 'Approvals', 'Storefront', 'Domain', 'Team', 'Help and user guide']);
+    expect(within(nav).getAllByRole('link').map((l) => l.textContent?.replace('New', ''))).toEqual(['Overview', 'Imports', 'Shipment tracking', 'Inbound', 'Products', 'Listings', 'Inventory', 'Orders', 'Returns', 'Approvals', 'Storefront', 'Domain', 'Team', 'Help and user guide']);
   });
 
   it('signed out, the dashboard sends to login and comes back to the same tab', async () => {
