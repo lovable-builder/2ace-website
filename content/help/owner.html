@@ -4,11 +4,24 @@
   <h3>Publishing changes</h3>
   <ul>
     <li><b>Website and admin pages</b>: pushing to GitHub <code>main</code> deploys to 2ace.pl by itself within about a minute. Hard-refresh (Cmd+Shift+R) to see changes.</li>
-    <li><b>Database</b>: <code>supabase db push --yes</code> applies new migrations. Do this before testing a new feature.</li>
+    <li><b>Database</b>: <code>supabase db push --yes</code> applies new migrations. Do this before testing a new feature. If automatic deployment is switched off, paste the migration into the Supabase SQL Editor instead.</li>
     <li><b>Server functions</b>: <code>supabase functions deploy &lt;names&gt; --use-api --project-ref &lt;project&gt;</code> publishes changed functions.</li>
   </ul>
   <p>Before you deploy, run the test suites: <code>cd tests &amp;&amp; bash run.sh</code> (once, <code>npm install</code> inside <code>tests/</code>). Every suite must say ok. Server functions have their own tests: <code>deno test supabase/functions/_shared/</code>.</p>
   <p>The server functions are <code>admin-api</code>, <code>change-plan</code>, <code>create-checkout</code>, <code>change-request</code>, <code>customer-shipping</code> (customers' own labels), <code>booking</code> and <code>booking-reminders</code> (booked calls), <code>stripe-webhook</code>, <code>request-help</code>, <code>lead</code> and the domain and invoice functions. When a feature stops working after an update, deploy the ones named in the instructions.</p>
+
+
+  <h3>Connecting a seller's shop (Seller Hub plugin)</h3>
+  <p>The plugin <code>2ace-seller-hub</code> (WordPress, folder in the <code>2acetech</code> repository) links a WooCommerce shop to a 2ACE customer. All of its calls go to the <code>bridge-api</code> function. The contract is <code>docs/bridge/contract.md</code> and the decisions are in <code>decisions.md</code>.</p>
+  <ol class="steps">
+    <li><b>Database</b>: migrations are <b>not</b> applied automatically. Open the Supabase SQL Editor, paste the migration file, click Run. Do it before the function and the plugin that need it.</li>
+    <li><b>Function</b>: <code>supabase functions deploy bridge-api --project-ref &lt;project&gt; --no-verify-jwt</code> (it has its own key check). The AI listing helper is <code>listing-ai</code> and needs the secret <code>GOOGLE_SERVICE_ACCOUNT_JSON</code>, set with <code>supabase secrets set</code> from the downloaded key file. Never paste the key into chat or code.</li>
+    <li><b>Plugin</b>: zip the folder and upload it in WordPress under <i>Plugins → Add New → Upload</i> (replace the old one). Take a backup first on a shop with real orders.</li>
+    <li><b>Pair</b>: in <span class="ui">Shop link</span> create a code for the customer and enter it in WooCommerce under <span class="ui">2ACE Fulfilment</span>. The page then shows <b>Połączono</b>.</li>
+    <li><b>Check</b>: click <span class="ui">Synchronizuj teraz</span> and compare one product's stock with the warehouse. Publish one approved listing. Place and pay one test order for a product that was created through the plugin, and see it in <span class="ui">Orders</span> as a marketplace order.</li>
+  </ol>
+  <p>Every 5 minutes (WP-Cron) the plugin sends waiting messages, retries orders that 2ACE could not take, pulls order status and tracking, updates stock, and publishes approved listings if automatic publishing is on. A <b>Wymaga uwagi</b> list on the plugin page and an email to the shop admin report orders that were refused, held or cancelled by 2ACE. Refunds are never automatic.</p>
+  <div class="rule"><b>Before the first real consumer order</b><p>The data-processing agreement (template in <code>2acetech/legal</code>) and the privacy-policy update must be done. Names, addresses and phone numbers pass from the shop to the warehouse.</p></div>
 
   <h3>Booked calls: first-time setup</h3>
   <ol class="steps">

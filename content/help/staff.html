@@ -474,3 +474,45 @@
   <div class="note"><b>Good to know</b><p>The top of the page says whether reminders are running. If it says they are not, ask the owner to check the reminder job (owner guide). Nobody can book a time that is outside the opening hours, inside the minimum notice, or already taken.</p></div>
 </section>
 
+<section id="s-listings">
+  <h2>20. Listings review</h2>
+  <p class="lead">Sellers write the shop page of each product. Nothing goes on sale until you approve it.</p>
+  <ol class="steps">
+    <li>Open <span class="ui">Listings</span>. A red dot counts the listings waiting for approval, and the ones someone edited directly in the shop.</li>
+    <li>Click a row. You see the full Polish text, the price, the photos and whether the stock is approved (in the warehouse with no open discrepancy).</li>
+    <li>Read it as a buyer would. Check: correct Polish; title 45 to 65 characters; 4 to 6 short points; an introduction of 2 or 3 sentences; a specification of at least 3 rows; photos that show this product; a believable price. The text must make <b>no promises we cannot keep</b>: no guarantees, certificates or delivery times, no superlatives, no mention of AliExpress or China.</li>
+    <li>Click <span class="ui">Approve</span> (you may correct the price in the box first) or <span class="ui">Reject</span> and write the reason. The reason is required and the seller reads it.</li>
+  </ol>
+  <p>Admins and support can approve or reject. Warehouse staff can read.</p>
+  <h3>After approval</h3>
+  <p>An approved listing goes live in the shop once the product's stock is approved. The shop plugin publishes it when the shop owner clicks <span class="ui">Opublikuj teraz</span>, or by itself every 5 minutes if automatic publishing is on.</p>
+  <h3>Changes to a live listing</h3>
+  <p>When the text says <i>This is a change to a listing that is already live</i>, the seller edited a live listing. The live version stays in the shop until you approve this one. When the shop confirms, the new version replaces the old one on the same product.</p>
+  <h3>When the shop changes things</h3>
+  <ul>
+    <li><b>Removed in the shop</b>: the product was deleted, trashed or switched off in WordPress. The listing shows <i>removed</i>, and the seller is told on their dashboard. Nothing is needed from you.</li>
+    <li><b>Edited in shop</b>: someone changed the title, price, description, photos, category or tags in WordPress. The row says what changed. Buyers see the shop version, not the one you approved. Click <span class="ui">Mark as seen</span> when you have looked at it. To bring the shop back in line, ask the seller to edit and resend the listing.</li>
+  </ul>
+</section>
+
+<section id="s-shoplink">
+  <h2>21. Shop link and orders from a shop</h2>
+  <p class="lead">A customer's online shop can be connected to 2ACE with the Seller Hub plugin. Stock goes to the shop, and paid orders come back to the warehouse.</p>
+  <h3>Connect a customer's shop (admin)</h3>
+  <ol class="steps">
+    <li>The customer must be <b>active</b>. Open <span class="ui">Shop link</span> and click <span class="ui">Create pairing code</span>, then choose the customer.</li>
+    <li>Give the code to the shop owner. It is shown only once, is valid for 72 hours and works once. They enter it in WooCommerce under <span class="ui">2ACE Fulfilment</span>.</li>
+    <li>The connection then shows here. <span class="ui">Revoke</span> cuts it off at once.</li>
+  </ol>
+  <h3>Orders from a shop</h3>
+  <ul>
+    <li>A paid shop order that contains the customer's products arrives in <span class="ui">Orders</span> with the channel <b>marketplace</b> and is reserved like any other order. Orders without those products never arrive.</li>
+    <li>Work it as usual: pick, pack, label. When you ship it, the carrier and tracking number go back to the shop by themselves.</li>
+    <li>If the address fails the label rules, the order is refused when it arrives. The shop owner is told and fixes it.</li>
+    <li><b>Held</b> (red dot on Orders): the goods were gone when the order arrived. The shop owner is told. They cancel and refund, or wait for stock. Never promise a delivery date.</li>
+    <li>You may cancel a marketplace order only like any other: before picking. The shop is told, and <b>nothing is refunded automatically</b>. The shop owner decides.</li>
+  </ul>
+  <div class="note"><b>Good to know</b><p>The shop follows our stock every 5 minutes. A damaged unit you adjust out of stock leaves the shop within minutes.</p></div>
+</section>
+
+

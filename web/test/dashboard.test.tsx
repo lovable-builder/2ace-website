@@ -299,6 +299,16 @@ describe('listings', () => {
   });
 });
 
+describe('menu', () => {
+  it('the old imports and tracking links open the Inbound tab (one place for deliveries and their tracking)', async () => {
+    for (const old of ['/dashboard/imports', '/dashboard/tracking']) {
+      document.body.innerHTML = '';
+      app(old, { 'GET /rest/v1/inbound_bookings': () => [] });
+      await until(() => expect(screen.getByRole('link', { name: 'Inbound' })).toHaveAttribute('aria-current', 'page'));
+    }
+  });
+});
+
 describe('listing preview', () => {
   it('shows how the listing will look in the shop (price exactly as entered) and goes back to editing', async () => {
     const { user } = app('/dashboard/listings', { 'GET /rest/v1/v_listings': () => [] });
@@ -437,7 +447,7 @@ describe('contact and navigation', () => {
     await user.click(screen.getByRole('button', { name: 'Ask for team access' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Dashboard' });
-    expect(within(nav).getAllByRole('link').map((l) => l.textContent?.replace('New', ''))).toEqual(['Overview', 'Imports', 'Shipment tracking', 'Inbound', 'Products', 'Listings', 'Inventory', 'Orders', 'Returns', 'Approvals', 'Storefront', 'Domain', 'Team', 'Help and user guide']);
+    expect(within(nav).getAllByRole('link').map((l) => l.textContent?.replace('New', ''))).toEqual(['Overview', 'Inbound', 'Products', 'Listings', 'Inventory', 'Orders', 'Returns', 'Approvals', 'Storefront', 'Domain', 'Team', 'Help and user guide']);
   });
 
   it('signed out, the dashboard sends to login and comes back to the same tab', async () => {

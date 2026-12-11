@@ -20,7 +20,7 @@ import { selfServe } from '../lib/flags';
 
 // i18n
 export const TABS = [
-  ['', 'Overview'], ['imports', 'Imports'], ['tracking', 'Shipment tracking'], ['inbound', 'Inbound'], ['products', 'Products'], ['listings', 'Listings'], ['inventory', 'Inventory'],
+  ['', 'Overview'], ['inbound', 'Inbound'], ['products', 'Products'], ['listings', 'Listings'], ['inventory', 'Inventory'],
   ['orders', 'Orders'], ['returns', 'Returns'], ['approvals', 'Approvals'], ['storefront', 'Storefront'], ['domain', 'Domain'], ['team', 'Team'],
 ] as const;
 export type Tab = (typeof TABS)[number][0];
@@ -40,7 +40,8 @@ function DashboardInner() {
   const [sp, setSp] = useSearchParams();
   const { tab: tabParam } = useParams();
   const tabs = selfServe() ? TABS : TABS.filter(([k]) => k !== 'domain');   // buying a domain is self-service: hidden with the plans
-  const tab = (tabs.some(([k]) => k === (tabParam ?? '')) ? tabParam ?? '' : '') as Tab;
+  const wanted = tabParam === 'imports' || tabParam === 'tracking' ? 'inbound' : tabParam;   // old links: imports and tracking are the Inbound tab now
+  const tab = (tabs.some(([k]) => k === (wanted ?? '')) ? wanted ?? '' : '') as Tab;
   const [menu, setMenu] = useState(false);
   const [contact, setContact] = useState<Topic | null>(null);
   const [chDone] = useState<string>(() => (loc.state as { chDone?: string } | null)?.chDone ?? '');
@@ -85,8 +86,6 @@ function DashboardInner() {
   const pc = a.curPlan?.config;
 
   const EMPTY: Partial<Record<Tab, { title: string; text: string; cta: string; go: () => void }>> = {
-    imports: { title: t('No imports yet'), text: t('Your shipments appear here after you book an inbound delivery: milestones, customs documents and landed cost, live.'), cta: t('Book your first inbound'), go: () => go('inbound') },
-    tracking: { title: t('No shipments to track'), text: t('Live tracking starts as soon as a shipment is booked with us.'), cta: t('Book inbound'), go: () => go('inbound') },
     storefront: pc?.storeOn
       ? { title: a.domainName ? t('Your store at {domain}', { domain: a.domainName }) : t('Your .pl storefront'), text: t('We are preparing your store. We email you when the first draft is ready to review.'), cta: t('Back to overview'), go: () => go('') }
       : selfServe()
