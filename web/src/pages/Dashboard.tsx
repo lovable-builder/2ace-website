@@ -49,11 +49,11 @@ function DashboardInner() {
 
   // Red dot on Approvals: how many proposals wait for the customer's decision.
   const [waiting, setWaiting] = useState(0);
-  const [attn, setAttn] = useState(0);        // listings that need the seller: sent back by 2ACE, or removed in the shop
+  const [attn, setAttn] = useState(0);        // listings that need the seller: sent back by 2ACE, removed in the shop, or edited in the shop
   useEffect(() => {
     if (!a.session) return;
     const count = () => rest<{ id: string }[]>('customer_approvals?select=id&status=eq.pending&limit=100').then((r) => setWaiting(Array.isArray(r) ? r.length : 0)).catch(() => undefined);
-    const listings = () => rest<{ id: string }[]>('v_listings?select=id&status=in.(rejected,removed)&limit=100').then((r) => setAttn(Array.isArray(r) ? r.length : 0)).catch(() => undefined);
+    const listings = () => rest<{ id: string }[]>('v_listings?select=id&or=(status.in.(rejected,removed),shop_edited_at.not.is.null)&limit=100').then((r) => setAttn(Array.isArray(r) ? r.length : 0)).catch(() => undefined);
     void count(); void listings();
     window.addEventListener('approvals-changed', count); window.addEventListener('listings-changed', listings);
     return () => { window.removeEventListener('approvals-changed', count); window.removeEventListener('listings-changed', listings); };

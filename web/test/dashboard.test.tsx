@@ -344,6 +344,13 @@ describe('editing live listings and shop messages', () => {
     app('/dashboard/orders', { 'GET /rest/v1/v_listings': () => [{ id: 'x1' }, { id: 'x2' }], 'GET /rest/v1/customer_approvals': () => [] });
     await until(() => expect(within(screen.getByRole('navigation', { name: 'Dashboard' })).getByLabelText('2 waiting')).toBeInTheDocument());
   });
+  it('a live listing edited in the shop shows what changed and the seller can keep the shop version', async () => {
+    const { calls, user } = app('/dashboard/listings', { 'GET /rest/v1/v_listings': () => [{ ...LIVE, shop_edit_note: 'zmieniono: tytuł, cena' }], 'POST /rest/v1/rpc/ack_shop_edit': () => null });
+    await until(() => expect(text()).toContain('zmieniono: tytuł, cena'));
+    expect(text()).toContain('Buyers now see the shop version');
+    await user.click(screen.getByRole('button', { name: 'Keep the shop version' }));
+    await until(() => expect(callsTo(calls, 'POST /rest/v1/rpc/ack_shop_edit')).toHaveLength(1));
+  });
   it('removed listings explain what happened and offer to send them again', async () => {
     app('/dashboard/listings', { 'GET /rest/v1/v_listings': () => [{ ...LIVE, status: 'removed', removed_reason: 'trashed' }] });
     await until(() => expect(text()).toContain('Removed from the shop'));

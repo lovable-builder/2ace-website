@@ -83,6 +83,7 @@ export function Listings() {
                   <div className="head"><strong>{p.sku}</strong><span className="status">{shown ? t(STATUS[shown.status] ?? shown.status) : t('No listing yet')}</span></div>
                   <span>{p.name}</span>
                   {r && live ? <span className="small">{t('Your live listing stays as it is until 2ACE approves your changes.')}</span> : null}
+                  {live?.shop_edit_note ? <span className="small text-warn">{t('This listing was changed in the shop ({what}). Buyers now see the shop version, not the one 2ACE approved.', { what: live.shop_edit_note })} <button className="btn ghost small" onClick={async () => { await rpc('ack_shop_edit', { p_listing: live.id }).catch((e) => setErr(errText(e))); await load(); }}>{t('Keep the shop version')}</button> {t('Or edit it and send it again to make the shop match.')}</span> : null}
                   {r?.status === 'removed' ? <span className="small text-warn">{t('This product was removed from the shop: {why}. Edit it and send it again to put it back.', { why: t(REMOVED[r.removed_reason ?? ''] ?? 'it was removed') })}</span> : null}
                   {r?.review_note && r.status === 'rejected' ? <span className="small text-warn">{t('2ACE says:')} {r.review_note}</span> : null}
                   {r && ['submitted', 'approved'].includes(r.status) ? <button className="btn ghost small" onClick={async () => { await rpc('withdraw_listing', { p_listing: r.id }).catch((e) => setErr(errText(e))); await load(); }}>{t('Take back to edit')}</button>

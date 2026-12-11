@@ -665,4 +665,7 @@ export const pl: Record<string, string> = {
   "it was deleted": "zostało usunięte",
   "it was moved to the trash": "zostało przeniesione do kosza",
   "it was switched off": "zostało wyłączone",
+  "This listing was changed in the shop ({what}). Buyers now see the shop version, not the one 2ACE approved.": "Ta oferta została zmieniona w sklepie ({what}). Kupujący widzą teraz wersję ze sklepu, a nie tę zatwierdzoną przez 2ACE.",
+  "Keep the shop version": "Zostaw wersję ze sklepu",
+  "Or edit it and send it again to make the shop match.": "Albo edytuj ją i wyślij ponownie, aby sklep się zgadzał.",
 };

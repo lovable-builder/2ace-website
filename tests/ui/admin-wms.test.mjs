@@ -640,6 +640,10 @@ await mount('home', 'warehouse'); ok('warehouse overview shows 4 warehouse cards
   DB.v_listings = [{ ...L, status: 'removed', removed_reason: 'trashed', revision_of: 'l0' }];
   await mount('listings', 'admin'); await tick(40); root().querySelector('tbody tr').click(); await tick(30);
   ok('a removed listing says so, and that it is a change to a live one', /removed in the shop \(trashed\)/.test(document.body.textContent) && /change to a listing that is already live/.test(document.body.textContent) && !/null/.test(document.querySelector('.modal').textContent));
+  DB.v_listings = [{ ...L, status: 'published', shop_edit_note: 'zmieniono: cena' }];
+  await mount('listings', 'admin'); await tick(40); ok('the table shows a listing edited in the shop', /edited in shop/.test(root().textContent));
+  root().querySelector('tbody tr').click(); await tick(30);
+  ok('the admin sees what changed in the shop and can mark it as seen', /Edited in the shop \(zmieniono: cena\)/.test(document.body.textContent) && [...document.querySelectorAll('.modal button')].some((b) => b.textContent === 'Mark as seen'));
   DB.v_listings = [L];
   await mount('listings', 'warehouse'); await tick(40); root().querySelector('tbody tr').click(); await tick(30);
   ok('warehouse staff can read a listing but not review it', !document.querySelector('.modal textarea') && /Close/.test(document.body.textContent));

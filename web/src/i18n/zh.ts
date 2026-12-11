@@ -665,4 +665,7 @@ export const zh: Record<string, string> = {
   "it was deleted": "已被删除",
   "it was moved to the trash": "已被移入回收站",
   "it was switched off": "已被下线",
+  "This listing was changed in the shop ({what}). Buyers now see the shop version, not the one 2ACE approved.": "该商品信息在商店中被修改({what})。买家现在看到的是商店版本,而不是 2ACE 批准的版本。",
+  "Keep the shop version": "保留商店版本",
+  "Or edit it and send it again to make the shop match.": "或者编辑后重新提交,使商店与之一致。",
 };
