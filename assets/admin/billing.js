@@ -4,6 +4,15 @@ import { guarded, rpc } from './wms.js';
 // Billing on the customer page, matched to the storage calculator:
 //  * Storage reservation: the cartons agreed from the start, priced by the calculator model on the server, set by an admin after a written quote.
 //  * Charges: what is waiting for the next invoice (storage, pick and pack, services, returns, labels), services staff add from the price list, and the monthly draft invoice.
+// Deleting a draft invoice (only drafts can be deleted): its charges go back to waiting, so the next run can invoice them again.
+export function deleteDraft(ctx, orgId, invoiceId, btn) {
+  return modal('Delete this draft invoice?', (b, done) => {
+    const err = el('p', { class: 'err' });
+    const go = el('button', { class: 'btn', text: 'Delete the draft', onclick: () => guarded(go, err, async () => { await ctx.api('invoice.deleteDraft', { org_id: orgId, invoice_id: invoiceId }); done(true); }) });
+    b.append(el('p', { text: 'The draft is deleted in Stripe and nothing is sent to the customer. The charges on it go back to waiting and will be on the next draft you prepare.' }), err,
+      el('div', { class: 'row end' }, el('button', { class: 'btn ghost', text: 'Keep it', onclick: () => done(null) }), go));
+  }).then((ok) => { if (ok) toast('Draft deleted'); return !!ok; });
+}
 export const money = (n) => Number(n || 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' zł';
 const KIND = { storage: 'Storage', handling: 'Pick and pack', service: 'Services', return_handling: 'Returns with inspection', label: 'Shipping labels', return_label: 'Return labels', adjustment: 'Shipping adjustments', credit: 'Credits' };
 const prevMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
@@ -86,13 +95,18 @@ export function chargesCard(ctx, orgId) {
     live.forEach((c) => { const k = KIND[c.kind] || c.kind; (by[k] ||= { n: 0, net: 0 }); by[k].n += c.kind === 'service' ? Number(c.qty) : 1; by[k].net += Number(c.net); });
     clear(body);
     body.append(live.length ? el('div', {}, el('p', {}, el('b', { text: money(sum(live)) }), ' net waiting for the next invoice'), kv(Object.entries(by).map(([k, v]) => [k, v.n + ' · ' + money(v.net)])))
-      : el('p', { class: 'muted', text: 'Nothing is waiting. Charges appear here as the warehouse works, once this customer is marked "Live" under Billing and labels.' }));
+      : el('p', { class: 'muted', text: 'Nothing is waiting. Charges appear here as the warehouse works, once "Invoice this customer" is ticked above.' }));
     if (test.length) body.append(el('p', { class: 'muted small', text: test.length + ' test charge(s) recorded as waived (' + money(sum(test)) + '). They are never invoiced.' }));
     const svc = (data || []).filter((c) => c.kind === 'service');
     if (svc.length) body.append(el('details', {}, el('summary', { text: 'Services added by staff (' + svc.length + ')' }), table([
       { label: 'When', render: (c) => fmtDay(c.created_at) }, { label: 'Service', render: (c) => (c.service_key || '') + (c.note ? ' · ' + c.note : '') }, { label: 'Qty', render: (c) => String(Number(c.qty)) },
       { label: 'Net', render: (c) => money(c.net) }, { label: 'State', render: (c) => (c.status === 'waived' ? 'test' : 'waiting') },
       { label: '', render: (c) => el('button', { class: 'btn ghost tiny', text: 'Take back', onclick: async (e) => { e.target.disabled = true; try { await rpc(ctx, 'void_service_charge', { p_charge: c.id }); toast('Taken back'); draw(); } catch (x) { toast(x.message, true); e.target.disabled = false; } } }) }], svc)));
+    if (isAdmin) {
+      const { data: ss } = await ctx.sb.from('org_shipping_settings').select('usage_billing_live').eq('org_id', orgId).maybeSingle();
+      const live = el('input', { type: 'checkbox', ...(ss && ss.usage_billing_live ? { checked: true } : {}), onchange: async (e) => { e.target.disabled = true; try { await ctx.api('org.setShipping', { org_id: orgId, patch: { usage_billing_live: e.target.checked } }); toast(e.target.checked ? 'This customer will be invoiced' : 'Test only: nothing will be invoiced'); draw(); } catch (x) { toast(x.message, true); e.target.checked = !e.target.checked; e.target.disabled = false; } } });
+      body.append(el('label', { class: 'field' }, el('span', { text: 'Invoice this customer (off = every charge is recorded as a test and never invoiced)' }), live));
+    }
     body.append(el('div', { class: 'row' }, el('button', { class: 'btn ghost tiny', text: 'Add a service', onclick: addService }),
       isAdmin && el('button', { class: 'btn tiny', text: 'Prepare the invoice draft', onclick: runInvoice })));
   };
@@ -130,12 +144,12 @@ export async function renderBillingPage(ctx, root) {
       { label: 'Result', render: (x) => ({ invoice: 'Draft ready', nothing: 'Nothing to invoice', needs_person: 'Needs a person', error: 'Error' })[x.status] || x.status },
       { label: 'Net total', render: (x) => (x.total_cents == null ? '-' : money(x.total_cents / 100)) },
       { label: 'Lines', render: (x) => (x.lines == null ? '-' : String(x.lines)) },
-      { label: '', render: (x) => (x.invoice_id ? el('a', { href: 'https://dashboard.stripe.com/invoices/' + x.invoice_id, target: '_blank', rel: 'noopener', text: 'Open in Stripe' }) : x.message || '') }], r.results));
+      { label: '', render: (x) => (x.invoice_id ? el('div', { class: 'row' }, el('a', { href: 'https://dashboard.stripe.com/invoices/' + x.invoice_id, target: '_blank', rel: 'noopener', text: 'Edit and send in Stripe' }), el('button', { class: 'btn ghost tiny', text: 'Delete draft', onclick: (e) => { const b = e.target; deleteDraft(ctx, x.org_id, x.invoice_id).then((ok) => { if (ok) { b.disabled = true; b.textContent = 'Deleted'; } }); } })) : x.message || '') }], r.results));
   }) });
   clear(root).append(el('h1', { text: 'Billing' }),
     el('p', { class: 'muted', text: 'Once a month, prepare the invoices. This creates one DRAFT invoice in Stripe per active customer: their storage reservation (by day) plus every service, pick and pack, return and label waiting. Nothing is sent to anyone. Open each draft in Stripe, check it, and send it. Running it twice for the same month never adds anything twice.' }),
     el('section', { class: 'card' }, el('h2', { text: 'Prepare the month' }), el('div', { class: 'row' }, field('Month to invoice', period), go), err, out),
-    el('p', { class: 'muted small', text: 'Only customers marked "Live" (Customers, Billing and labels, Edit) have charges that can be invoiced. Others are recorded as test and skipped.' }));
+    el('p', { class: 'muted small', text: 'Only customers marked "Live" (open the customer, tick "Invoice this customer") have charges that can be invoiced. Others are recorded as test and skipped.' }));
 }
 
 export const render = renderBillingPage;
