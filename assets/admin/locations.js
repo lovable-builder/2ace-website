@@ -3,7 +3,14 @@ import { rpc, canAct, loadOrgs, orgName, orgSelect, guarded, KINDS } from './wms
 
 const KIND_HELP = { receiving: 'Where goods land before they are put away', bin: 'Shelf bin, dedicated to one customer', pallet: 'Pallet slot, dedicated to one customer', pack: 'Packing station', returns: 'Returns area', quarantine: 'Damaged or on hold', shipping: 'Ready to ship' };
 
-export async function render(ctx, root) {
+function printLabels(sel) {
+  const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to print labels', true);
+  const data = JSON.stringify(sel.map((l) => ({ c: l.code, k: l.kind }))).replace(/</g, '\\u003c');
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>Location labels</title><style>body{margin:12px;font-family:Arial,sans-serif}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.l{border:1px dashed #999;padding:8px;text-align:center;break-inside:avoid}.l b{display:block;font-size:20px;margin-top:2px}.l small{color:#555;text-transform:uppercase;letter-spacing:.08em}svg{max-width:100%;height:60px}@media print{.no{display:none}}</style><button class="no" onclick="print()">Print</button><div class="g" id="g"></div><script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"><\/script><script>const d=${data},g=document.getElementById('g');for(const x of d){const e=document.createElement('div');e.className='l';e.innerHTML='<small></small><svg></svg><b></b>';e.querySelector('small').textContent=x.k;e.querySelector('b').textContent=x.c;g.appendChild(e);JsBarcode(e.querySelector('svg'),x.c,{format:'CODE128',displayValue:false,height:60,margin:0});}<\/script>`);
+  w.document.close();
+}
+
+async function advanced(ctx, root) {
   clear(root).append(el('h1', { text: 'Locations' }), el('p', { class: 'muted', text: 'Loading…' }));
   const orgs = await loadOrgs(ctx);
   const [locs, asg, lv] = await Promise.all([
@@ -18,7 +25,7 @@ export async function render(ctx, root) {
   const kind = el('select', {}, el('option', { value: '', text: 'All types' }), KINDS.map((k) => el('option', { value: k, text: k })));
   const q = el('input', { type: 'search', placeholder: 'Search code', class: 'grow' });
   const holder = el('div');
-  const reload = () => render(ctx, root);
+  const reload = () => advanced(ctx, root);
 
   const doAssign = async (l) => modal('Assign ' + l.code + ' to a customer', (body, done) => {
     const sel = orgSelect(orgs, owner[l.id]); const err = el('p', { class: 'err' });
@@ -67,12 +74,52 @@ export async function render(ctx, root) {
 
   const print = () => {
     const sel = locs.data.filter((l) => picked.has(l.id)); if (!sel.length) return toast('Tick the locations to print first', true);
-    const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to print labels', true);
-    const data = JSON.stringify(sel.map((l) => ({ c: l.code, k: l.kind }))).replace(/</g, '\\u003c');
-    w.document.write(`<!doctype html><meta charset="utf-8"><title>Location labels</title><style>body{margin:12px;font-family:Arial,sans-serif}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.l{border:1px dashed #999;padding:8px;text-align:center;break-inside:avoid}.l b{display:block;font-size:20px;margin-top:2px}.l small{color:#555;text-transform:uppercase;letter-spacing:.08em}svg{max-width:100%;height:60px}@media print{.no{display:none}}</style><button class="no" onclick="print()">Print</button><div class="g" id="g"></div><script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"><\/script><script>const d=${data},g=document.getElementById('g');for(const x of d){const e=document.createElement('div');e.className='l';e.innerHTML='<small></small><svg></svg><b></b>';e.querySelector('small').textContent=x.k;e.querySelector('b').textContent=x.c;g.appendChild(e);JsBarcode(e.querySelector('svg'),x.c,{format:'CODE128',displayValue:false,height:60,margin:0});}<\/script>`);
-    w.document.close();
+    printLabels(sel);
   };
-  clear(root).append(el('div', { class: 'row between' }, el('h1', { text: 'Locations' }),
+  clear(root).append(el('div', { class: 'row between' }, el('div', {}, el('h1', { text: 'Locations (advanced)' }), el('a', { href: '#/locations', text: '\u2190 Back to the simple view' })),
     act && el('div', { class: 'row' }, el('button', { class: 'btn ghost', onclick: print, text: 'Print labels' }), el('button', { class: 'btn ghost', onclick: bulk, text: 'Create many' }), el('button', { class: 'btn', onclick: create, text: 'New location' }))),
     el('p', { class: 'muted', text: 'Every bin and pallet slot is dedicated to one customer: use Assign on a bin or pallet row. That assignment is what storage is billed from. Receiving, quarantine and the other areas are shared and cannot be assigned.' }), el('div', { class: 'row' }, q, kind), holder);
+}
+
+const AREA = { receiving: 'Receiving: unexpected goods wait here for a decision', quarantine: 'Quarantine: damaged goods or goods on hold, not for sale', pack: 'Packing station: picked goods wait here until shipped', returns: 'Returns area', shipping: 'Shipping area' };
+
+// The everyday view: nothing to set up. Each customer's bin and the shared areas are created by the system the first time they are needed.
+async function simple(ctx, root) {
+  clear(root).append(el('h1', { text: 'Locations' }), el('p', { class: 'muted', text: 'Loading…' }));
+  const orgs = await loadOrgs(ctx);
+  const [locs, asg, lv] = await Promise.all([
+    ctx.sb.from('locations').select('*').eq('active', true).order('code'),
+    ctx.sb.from('location_assignments').select('location_id, org_id').is('released_at', null),
+    ctx.sb.from('stock_levels').select('location_id, on_hand'),
+  ]);
+  if (locs.error) return clear(root).append(el('h1', { text: 'Locations' }), el('p', { class: 'err', text: locs.error.message }));
+  const owner = Object.fromEntries((asg.data || []).map((a) => [a.location_id, a.org_id]));
+  const units = {}; for (const r of lv.data || []) units[r.location_id] = (units[r.location_id] || 0) + r.on_hand;
+  const act = canAct(ctx);
+  const bins = locs.data.filter((l) => l.kind === 'bin' || l.kind === 'pallet').sort((x, y) => (owner[x.id] ? orgName(orgs, owner[x.id]) : '~').localeCompare(owner[y.id] ? orgName(orgs, owner[y.id]) : '~') || x.code.localeCompare(y.code));
+  const areas = locs.data.filter((l) => l.kind !== 'bin' && l.kind !== 'pallet');
+  const printBtn = (l) => act && el('button', { class: 'btn ghost tiny', text: 'Print label', onclick: () => printLabels([l]) });
+  clear(root).append(
+    el('div', { class: 'row between' }, el('h1', { text: 'Locations' }), act && locs.data.length > 0 && el('button', { class: 'btn ghost', text: 'Print all labels', onclick: () => printLabels(locs.data) })),
+    el('p', { class: 'muted', text: 'There is nothing to set up. When a customer’s first goods arrive, the system creates their bin and puts the goods in it. Damaged goods go to Quarantine and unexpected goods to Receiving. Those areas appear by themselves the first time they are needed.' }),
+    el('h2', { text: 'Customer bins' }),
+    table([
+      { label: 'Customer', render: (l) => (owner[l.id] ? el('strong', { text: orgName(orgs, owner[l.id]) }) : el('span', { class: 'muted', text: 'free' })) },
+      { label: 'Bin code', render: (l) => el('span', { class: 'mono', text: l.code }) },
+      { label: 'Units', render: (l) => String(units[l.id] || 0) },
+      act && { label: '', render: printBtn },
+    ].filter(Boolean), bins),
+    el('h2', { text: 'Shared areas' }),
+    areas.length ? table([
+      { label: 'Area', render: (l) => el('span', { text: AREA[l.kind] || l.kind }) },
+      { label: 'Code', render: (l) => el('span', { class: 'mono', text: l.code }) },
+      { label: 'Units', render: (l) => String(units[l.id] || 0) },
+      act && { label: '', render: printBtn },
+    ].filter(Boolean), areas) : el('p', { class: 'muted', text: 'None yet. They are created automatically with the first delivery or order.' }),
+    act && el('p', { class: 'small' }, 'Need pallet places or extra bins for a customer? ', el('a', { href: '#/locations/advanced', text: 'Advanced setup' }), '.'),
+  );
+}
+
+export async function render(ctx, root, args) {
+  return (args && args[0] === 'advanced' && canAct(ctx)) ? advanced(ctx, root) : simple(ctx, root);
 }
