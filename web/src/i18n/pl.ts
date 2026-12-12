@@ -395,4 +395,5 @@ export const pl: Record<string, string> = {
   "How many labels?": "Ile etykiet?",
   "2ACE labels {sku}": "Etykiety 2ACE {sku}",
   "Print labels": "Drukuj etykiety",
+  "2ACE product code": "Kod produktu 2ACE",
 };
