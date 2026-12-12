@@ -79,7 +79,7 @@
     <li><b>Once a month</b>: <span class="ui">Billing → Prepare all drafts</span> for the month just ended. It writes the storage charge (by day) and creates one <b>draft</b> invoice in Stripe per customer with storage, pick and pack, returns, services and labels. Nothing is sent: open each draft in Stripe, check it, send it. Running it again never adds a line twice. Only customers marked <b>Live</b> are invoiced.</li>
     <li><b>Prices</b>: <span class="ui">Shipping → Service price list</span>. A new price applies to work done afterwards; charges already recorded keep their price.</li>
   </ol>
-  <p>Self-service plans from the old plan builder still price shelf space at a flat 35 zł per m³; customers are created by an admin, so use the reservation instead.</p>
+  <p>The old self-service plan builder (and its checkout) has been removed. Customers are always created by an admin, and storage is always priced through the reservation.</p>
   <h3>Settings that must exist</h3>
   <div class="tw"><table>
     <tr><th>Setting</th><th>What it does</th></tr>

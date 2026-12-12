@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useT } from '../i18n';
 import { customerName, useAccount } from '../state/account';
-import { usePlan } from '../state/plan';
 import { WarehouseProvider, useWarehouse } from '../state/warehouse';
 import { scrollTop } from '../ui';
 import { rest } from '../lib/api';
@@ -14,14 +13,12 @@ import { Orders } from './dash/Orders';
 import { Returns } from './dash/Returns';
 import { Approvals } from './dash/Approvals';
 import { Listings } from './dash/Listings';
-import { Domain } from './dash/Domain';
 import { Contact, type Topic } from './dash/Contact';
-import { selfServe } from '../lib/flags';
 
 // i18n
 export const TABS = [
   ['', 'Overview'], ['inbound', 'Inbound'], ['products', 'Products'], ['listings', 'Listings'], ['inventory', 'Inventory'],
-  ['orders', 'Orders'], ['returns', 'Returns'], ['approvals', 'Approvals'], ['storefront', 'Storefront'], ['domain', 'Domain'], ['team', 'Team'],
+  ['orders', 'Orders'], ['returns', 'Returns'], ['approvals', 'Approvals'], ['storefront', 'Storefront'], ['team', 'Team'],
 ] as const;
 export type Tab = (typeof TABS)[number][0];
 const WAREHOUSE_TABS = ['inbound', 'products', 'inventory', 'listings'];
@@ -34,19 +31,18 @@ function DashboardInner() {
   const t = useT();
   const a = useAccount();
   const wh = useWarehouse();
-  const { draft } = usePlan();
   const nav = useNavigate();
   const loc = useLocation();
   const [sp, setSp] = useSearchParams();
   const { tab: tabParam } = useParams();
-  const tabs = selfServe() ? TABS : TABS.filter(([k]) => k !== 'domain');   // buying a domain is self-service: hidden with the plans
+  const tabs = TABS;
   const wanted = tabParam === 'imports' || tabParam === 'tracking' ? 'inbound' : tabParam;   // old links: imports and tracking are the Inbound tab now
   const tab = (tabs.some(([k]) => k === (wanted ?? '')) ? wanted ?? '' : '') as Tab;
   const [menu, setMenu] = useState(false);
   const [contact, setContact] = useState<Topic | null>(null);
   const [chDone] = useState<string>(() => (loc.state as { chDone?: string } | null)?.chDone ?? '');
   const [pay, setPay] = useState<'' | 'confirming' | 'slow'>(sp.get('paid') === '1' ? 'confirming' : '');
-  const customer = customerName(draft.company, a);
+  const customer = customerName('', a);
 
   // Red dot on Approvals: how many proposals wait for the customer's decision.
   const [waiting, setWaiting] = useState(0);
@@ -88,9 +84,7 @@ function DashboardInner() {
   const EMPTY: Partial<Record<Tab, { title: string; text: string; cta: string; go: () => void }>> = {
     storefront: pc?.storeOn
       ? { title: a.domainName ? t('Your store at {domain}', { domain: a.domainName }) : t('Your .pl storefront'), text: t('We are preparing your store. We email you when the first draft is ready to review.'), cta: t('Back to overview'), go: () => go('') }
-      : selfServe()
-        ? { title: t('No storefront in your plan'), text: t('Add a designed and hosted .pl store to your plan: 199 zł a month plus 2 950 zł setup.'), cta: t('Change plan'), go: () => nav('/plan?change=1') }
-        : { title: t('A .pl storefront'), text: t('We can design, host and connect a Polish web store to your stock. Tell us what you need and we quote it for your case.'), cta: t('Contact us'), go: () => setContact('other') },
+      : { title: t('A .pl storefront'), text: t('We can design, host and connect a Polish web store to your stock. Tell us what you need and we quote it for your case.'), cta: t('Contact us'), go: () => setContact('other') },
     team: { title: t('Your team'), text: t('You are the account owner ({email}). Inviting colleagues with their own roles for operations, finance and marketing is opening soon.', { email: a.email || t('your email') }), cta: t('Ask for team access'), go: () => setContact('team') },
   };
   const em = EMPTY[tab];
@@ -102,7 +96,7 @@ function DashboardInner() {
         <span className="who-co">{customer}</span>
         {tabs.map(([k, label]) => (
           <Link key={k} to={'/dashboard' + (k ? '/' + k : '')} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => { setMenu(false); scrollTop(); }}>
-            <span>{t(label)}</span>{k === 'listings' && attn > 0 ? <span className="dot" aria-label={t('{n} waiting', { n: attn })}>{attn > 99 ? '99+' : attn}</span> : null}{k === 'approvals' && waiting > 0 ? <span className="dot" aria-label={t('{n} waiting', { n: waiting })}>{waiting > 99 ? '99+' : waiting}</span> : null}{k === 'domain' && a.domainOffer ? <span className="badge">{t('New')}</span> : null}
+            <span>{t(label)}</span>{k === 'listings' && attn > 0 ? <span className="dot" aria-label={t('{n} waiting', { n: attn })}>{attn > 99 ? '99+' : attn}</span> : null}{k === 'approvals' && waiting > 0 ? <span className="dot" aria-label={t('{n} waiting', { n: waiting })}>{waiting > 99 ? '99+' : waiting}</span> : null}
           </Link>
         ))}
         <button className="navbtn outline first" onClick={() => { setMenu(false); setContact('other'); }}>{t('Contact us')}</button>
@@ -123,7 +117,6 @@ function DashboardInner() {
         {tab === 'returns' ? <Returns /> : null}
         {tab === 'approvals' ? <Approvals /> : null}
         {tab === 'listings' ? <Listings /> : null}
-        {tab === 'domain' ? <Domain /> : null}
         {em ? (
           <div className="stack narrow">
             <h1 className="h1">{t(tabs.find(([k]) => k === tab)![1])}</h1>

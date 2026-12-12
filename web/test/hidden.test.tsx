@@ -1,11 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { screen } from '@testing-library/react';
 import { baseRoutes, callsTo, mockFetch, ORG, renderApp, signIn, text, until, where } from './harness';
 
-// Self-service plans are off in production: no plan builder, no checkout, no prices. (Every other test file runs with them on, as config.js can switch them back on.)
-const ON = window.ACE_CONFIG!;
-beforeEach(() => { window.ACE_CONFIG = Object.freeze({ ...ON, selfServe: false }); });
-afterEach(() => { window.ACE_CONFIG = ON; });
+// There are no self-service plans: no plan builder, no checkout, no prices. Customers are created by an admin.
 
 const MANAGED = { config: { service: 'managed', note: 'Pick and pack with a 24 h cut-off' }, monthly_pln: 0, once_pln: 0 };
 
@@ -20,19 +17,13 @@ describe('self-service plans switched off', () => {
     expect(text()).not.toMatch(/\d\s?zł/);
   });
 
-  it('the plan builder and checkout send a signed-in person to their dashboard', async () => {
+  it('old plan builder and checkout links send a signed-in person to their dashboard', async () => {
     signIn();
     mockFetch(baseRoutes({ plan: MANAGED }));
     renderApp('/plan');
     await until(() => expect(where).toBe('/dashboard'));
     renderApp('/checkout/payment');
     await until(() => expect(where).toBe('/dashboard'));
-  });
-
-  it('a visitor without a login is sent to the pricing request on the home page, not to a builder', async () => {
-    mockFetch(baseRoutes());
-    const { left } = renderApp('/plan');
-    await until(() => expect(left.to).toHaveBeenCalledWith('/#talk'));
   });
 
   it('opening the app with no parameters goes to the dashboard', async () => {

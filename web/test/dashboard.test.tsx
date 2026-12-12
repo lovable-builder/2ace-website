@@ -24,7 +24,7 @@ describe('overview', () => {
     });
     await until(() => expect(text()).toContain('Acme'));
     expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/^Good (morning|afternoon|evening), Acme$/);
-    expect(text()).toContain('Your plan is live.');
+    expect(text()).toContain('Your service is live.');
     await until(() => expect(screen.getByRole('button', { name: /^Booked: 1\./ })).toBeInTheDocument());
     expect(screen.getByRole('button', { name: /^On your shelf: 8\./ })).toHaveClass('on');
     expect(screen.getByRole('button', { name: /^Picking: 0\./ })).not.toHaveClass('on');
@@ -32,9 +32,8 @@ describe('overview', () => {
     expect(text()).toContain('1 on hold');
     expect(text()).toContain('1 order is on hold because some stock is missing.');
     const steps = document.querySelectorAll('.checklist .step.done');
-    expect(steps).toHaveLength(3);   // plan active, products added, delivery booked
-    expect(text()).toContain('420 zł');
-    expect(text()).toContain('10 pallet places · 2 m³ of shelf space');
+    expect(steps).toHaveLength(2);   // products added, delivery booked
+    expect(text()).toContain('Charged per use, as agreed');
   });
 
   it('before anything loads the journey shows dashes, not made-up zeros; tapping a step opens its tab', async () => {
@@ -46,14 +45,6 @@ describe('overview', () => {
     await until(() => expect(screen.getByRole('button', { name: /^Booked: 0\./ })).toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: /^On your shelf/ }));
     expect(where).toBe('/dashboard/inventory');
-  });
-
-  it('a company without a domain is offered one', async () => {
-    const { user } = app('/dashboard');
-    await until(() => expect(text()).toContain('Get your own .pl domain.'));
-    expect(screen.getByRole('link', { name: /Domain\s*New/ })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Choose a domain' }));
-    expect(where).toBe('/dashboard/domain');
   });
 });
 
@@ -395,34 +386,6 @@ describe('listing AI', () => {
   });
 });
 
-describe('domain', () => {
-  it('checks a name, needs the agreement ticked, then pays through Stripe', async () => {
-    const { calls, user, left } = app('/dashboard/domain', {
-      'POST /functions/v1/domain-checkout': (c) => (c.body.action === 'info' ? { eligible: true, free: false, fee: 99 } : { url: 'https://checkout.stripe.com/d' }),
-      'POST /functions/v1/domain-check': () => ({ status: 'free' }),
-    });
-    await until(() => expect(text()).toContain('Get a .pl domain for 99 zł one-time'));
-    await user.click(screen.getByRole('button', { name: 'Pay 99 zł and request' }));
-    expect(text()).toContain('Enter a name first.');
-    await user.type(screen.getByRole('textbox', { name: 'Domain' }), 'Acme Shop!');
-    expect(screen.getByRole('textbox', { name: 'Domain' })).toHaveValue('acmeshop');
-    await user.click(screen.getByRole('button', { name: 'Check' }));
-    await until(() => expect(text()).toContain('acmeshop.pl looks available.'));
-    await user.click(screen.getByRole('button', { name: 'Pay 99 zł and request' }));
-    expect(text()).toContain('Please tick the box to accept Hostinger\'s agreement.');
-    await user.click(screen.getByRole('checkbox'));
-    await user.click(screen.getByRole('button', { name: 'Pay 99 zł and request' }));
-    await until(() => expect(left.to).toHaveBeenCalledWith('https://checkout.stripe.com/d'));
-    expect(callsTo(calls, 'POST /functions/v1/domain-checkout').at(-1)!.body).toEqual({ name: 'acmeshop', accept: true });
-  });
-
-  it('an existing domain is shown with its status', async () => {
-    app('/dashboard/domain', { 'POST /functions/v1/domain-checkout': () => ({ eligible: false, reason: 'has_domain', domains: [{ domain: 'acme.pl', status: 'pending' }] }) });
-    await until(() => expect(text()).toContain('acme.pl'));
-    expect(text()).toContain('We are registering it.');
-  });
-});
-
 describe('contact and navigation', () => {
   it('sends a request with the topic and the customer\'s own words, not the bare template', async () => {
     const { calls, user } = app('/dashboard', { 'POST /functions/v1/request-help': () => ({ ok: true }) });
@@ -447,7 +410,7 @@ describe('contact and navigation', () => {
     await user.click(screen.getByRole('button', { name: 'Ask for team access' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Dashboard' });
-    expect(within(nav).getAllByRole('link').map((l) => l.textContent?.replace('New', ''))).toEqual(['Overview', 'Inbound', 'Products', 'Listings', 'Inventory', 'Orders', 'Returns', 'Approvals', 'Storefront', 'Domain', 'Team', 'Help and user guide']);
+    expect(within(nav).getAllByRole('link').map((l) => l.textContent?.replace('New', ''))).toEqual(['Overview', 'Inbound', 'Products', 'Listings', 'Inventory', 'Orders', 'Returns', 'Approvals', 'Storefront', 'Team', 'Help and user guide']);
   });
 
   it('signed out, the dashboard sends to login and comes back to the same tab', async () => {

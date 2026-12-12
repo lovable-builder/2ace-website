@@ -1,15 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { dateShort, fmt, m2fmt, money, num } from '../src/lib/format';
-import { estimateStorage, mkRange, planStorage, startingStorage, pricing, vatFor, STORAGE } from '../src/lib/pricing';
 import { csvToOrders, CsvError, parseCsv, CSV_TEMPLATE } from '../src/lib/csv';
 import { carrierBrand } from '../src/lib/carriers';
-import { clearPlan, restorePlan, savePlan } from '../src/lib/planStore';
 import { currentSession, freshSession, loginUrl, signOut } from '../src/lib/session';
 import { fill, translate } from '../src/i18n';
 import { tariffText } from '../src/lib/tariff';
 
 const KEY = 'sb-proj-auth-token';
-const plan = (o = {}) => ({ pallets: 5, shelf: 2, pkgs: {}, storeOn: false, domain: '', marketOn: false, ...o });
 
 describe('money and numbers', () => {
   it('writes złoty the Polish way in every language', () => {
@@ -25,53 +22,6 @@ describe('money and numbers', () => {
   it('dates follow the chosen language', () => {
     expect(dateShort('2026-10-07T10:00:00Z', 'en')).toMatch(/7 Oct 2026/);
     expect(dateShort('2026-10-07T10:00:00Z', 'pl')).toMatch(/2026/);
-  });
-});
-
-describe('pricing (must match supabase/functions/_shared/pricing.ts)', () => {
-  it('the default is 5 pallet places and 2 m³ of shelves, 245 zł a month', () => {
-    const p = pricing(plan());
-    expect(p.monthly).toBe(245); expect(p.once).toBe(0); expect(p.lines.map((l) => [l.key, l.monthly])).toEqual([['pallets', 175], ['shelf', 70]]);
-  });
-  it('storage is 35 zł per pallet place and 35 zł per m³ of shelf space, at or below the market', () => {
-    for (const [pallets, shelf, price] of [[1, 0, 35], [0, 1, 35], [10, 4, 490], [0, 2.5, 88], [500, 500, 35000]]) expect(pricing(plan({ pallets, shelf })).monthly).toBe(price);
-    expect(STORAGE).toEqual({ pallet: 35, shelf: 35, maxPallets: 500, maxShelf: 500 });
-    expect(pricing(plan({ pallets: 3, shelf: 0 })).lines).toHaveLength(1);
-  });
-  it('import & customs is quoted per shipment: it adds nothing monthly', () => {
-    const p = pricing(plan({ pallets: 4, shelf: 0, pkgs: { imp: true } }));
-    expect(p.monthly).toBe(140); expect(p.lines[1]).toMatchObject({ key: 'imp', quote: true, monthly: 0 });
-  });
-  it('a storefront is 199 zł a month and 2 950 zł once, named after the domain', () => {
-    const p = pricing(plan({ pallets: 4, shelf: 0, storeOn: true, domain: 'acme' }));
-    expect([p.monthly, p.once]).toEqual([339, 2950]);
-    expect(p.lines[1].vars).toEqual({ domain: 'acme' });
-  });
-  it('Market (old plans only) is a commission, never a monthly price', () => {
-    const p = pricing(plan({ marketOn: true }));
-    expect(p.monthly).toBe(245); expect(p.lines[2]).toMatchObject({ commission: true });
-    expect(mkRange()).toBe('3.6–9.2%');
-  });
-  it('a saved plan is read as pallets and shelf m³', () => {
-    expect(planStorage({ pallets: 3, shelfM3: 1.5 })).toEqual({ pallets: 3, shelf: 1.5 });
-    expect(planStorage(null)).toEqual({ pallets: 0, shelf: 0 });
-    expect(startingStorage({ pallets: 2, shelfM3: 3 })).toEqual({ pallets: 2, shelf: 3 });
-  });
-  it('the estimator puts small items on shelves and the rest on pallets, never below the minimum', () => {
-    expect(estimateStorage(6000, 'medium')).toEqual({ pallets: 15, shelf: 0 });
-    expect(estimateStorage(2000, 'small')).toEqual({ pallets: 0, shelf: 2.5 });
-    expect(estimateStorage(0, 'small')).toEqual({ pallets: 0, shelf: 0.5 });
-    expect(estimateStorage(0, 'large')).toEqual({ pallets: 1, shelf: 0 });
-    expect(estimateStorage(10_000_000, 'large')).toEqual({ pallets: 500, shelf: 0 });
-    expect(carrierBrand('InPost Paczkomaty').label).toBe('InPost');
-    expect(carrierBrand('DHL Parcel')).toEqual({ label: 'DHL', bg: '#FFCC00', fg: '#D40511' });
-    expect(carrierBrand('acme freight').label).toBe('ACM');
-    expect(carrierBrand(null).label).toBe('?');
-  });
-  it('VAT: 23% for Polish companies, reverse charge in the EU, none outside', () => {
-    expect(vatFor('PL', 1000)).toEqual({ kind: 'pl', vat: 230 });
-    expect(vatFor('DE', 1000)).toEqual({ kind: 'eu', vat: 0 });
-    expect(vatFor('CN', 1000)).toEqual({ kind: 'outside', vat: 0 });
   });
 });
 
@@ -110,22 +60,6 @@ describe('carriers', () => {
     expect(carrierBrand('DHL Parcel')).toEqual({ label: 'DHL', bg: '#FFCC00', fg: '#D40511' });
     expect(carrierBrand('acme freight').label).toBe('ACM');
     expect(carrierBrand(null).label).toBe('?');
-  });
-});
-
-describe('the saved plan', () => {
-  it('saves and restores the choices, never the step or the old marketing channels', () => {
-    savePlan({ pallets: 6, shelf: 1.5, pkgs: { imp: true }, storeOn: true, domain: 'acme', tt: 'managed', meta: 'setup', company: 'Acme', country: 'PL', vat: '1234567890', step: 3 });
-    const raw = JSON.parse(localStorage.getItem('ace_plan')!);
-    expect(raw.v).toBe(2); expect(raw.plan.pallets).toBe(6);
-    expect(restorePlan()).toEqual({ pallets: 6, shelf: 1.5, pkgs: { imp: true }, storeOn: true, domain: 'acme', company: 'Acme', country: 'PL', vat: '1234567890' });
-  });
-  it('drops absurd amounts, and forgets a plan older than a day', () => {
-    savePlan({ pallets: 5000, shelf: -1 }); expect(restorePlan().pallets).toBeUndefined(); expect(restorePlan().shelf).toBeUndefined();
-    savePlan({ pallets: 2.5 }); expect(restorePlan().pallets).toBeUndefined();
-    localStorage.setItem('ace_plan', JSON.stringify({ v: 2, t: Date.now() - 25 * 3600e3, plan: { pallets: 9 } }));
-    expect(restorePlan()).toEqual({}); expect(localStorage.getItem('ace_plan')).toBeNull();
-    savePlan({ pallets: 3 }); clearPlan(); expect(restorePlan()).toEqual({});
   });
 });
 

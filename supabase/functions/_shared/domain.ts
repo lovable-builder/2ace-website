@@ -1,4 +1,4 @@
-// .pl domain helpers shared by domain-check, create-checkout and stripe-webhook.
+// .pl domain helpers shared by domain-check, domain-checkout and stripe-webhook.
 const RDAP = 'https://rdap.dns.pl/domain/';
 export type DomainStatus = 'free' | 'taken' | 'unknown';
 
