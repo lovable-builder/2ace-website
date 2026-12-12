@@ -39,9 +39,9 @@ async function camera(onCode, opts = {}) {
   const v = el('video', { playsinline: 'true', autoplay: 'true', muted: 'true' }), say2 = el('div', { class: 'camsay', role: 'status' });
   const torch = el('button', { class: 'btn ghost', text: 'Light', hidden: true });
   const wrap = el('div', { class: 'cam' }, v, el('div', { class: 'camframe', 'aria-hidden': 'true' }), say2, el('div', { class: 'camrow' }, torch, el('button', { class: 'btn', text: opts.keep ? 'Done' : 'Close' })));
-  document.body.append(wrap); let stream, stop = false, reader = null, last = '', lastAt = 0;
+  document.body.append(wrap); let stream, stop = false, last = '', lastAt = 0;
   const obs = new MutationObserver(() => { say2.textContent = msg.textContent; say2.className = 'camsay ' + (msg.className.includes('bad') ? 'bad' : 'good'); }); obs.observe(msg, { childList: true, characterData: true, subtree: true, attributes: true });
-  const end = () => { stop = true; obs.disconnect(); try { reader && reader.reset(); } catch { /* already stopped */ } stream && stream.getTracks().forEach((t) => t.stop()); wrap.remove(); };
+  const end = () => { stop = true; obs.disconnect(); stream && stream.getTracks().forEach((t) => t.stop()); wrap.remove(); };
   wrap.querySelector('.camrow .btn:last-child').onclick = end;
   // One code per scan: the same code is ignored for two seconds so a held-up label does not count twice.
   const got = (code) => {
@@ -51,16 +51,25 @@ async function camera(onCode, opts = {}) {
   };
   try {
     const native = await nativeReader();
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } }); v.srcObject = stream; await v.play();
     if (native) {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); v.srcObject = stream; await v.play();
       const loop = async () => { if (stop) return; try { const r = await native.detect(v); if (r[0]) got(r[0].rawValue); } catch { /* try again */ } setTimeout(loop, 120); };
       loop();
     } else {
-      const Z = await loadZXing();
+      // No built-in reader (iPhone, Firefox): grab a frame every ~150 ms and decode it with ZXing. Done by hand because the library's own video mode gave no result on some phones.
+      const Z = await loadZXing(), canvas = document.createElement('canvas'), g = canvas.getContext('2d', { willReadFrequently: true });
       const hints = new Map([[Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.ITF, Z.BarcodeFormat.QR_CODE, Z.BarcodeFormat.DATA_MATRIX]], [Z.DecodeHintType.TRY_HARDER, true]]);
-      reader = new Z.BrowserMultiFormatReader(hints, 150);
-      await reader.decodeFromConstraints({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } }, v, (res) => { if (res && !stop) got(res.getText()); });
-      stream = v.srcObject;
+      const mf = new Z.MultiFormatReader(); mf.setHints(hints);
+      const tick = () => {
+        if (stop) return;
+        if (v.videoWidth) {
+          // Work at up to 1024 px wide: enough detail for a small barcode, quick enough for a phone.
+          const k = Math.min(1, 1024 / v.videoWidth); canvas.width = Math.round(v.videoWidth * k); canvas.height = Math.round(v.videoHeight * k); g.drawImage(v, 0, 0, canvas.width, canvas.height);
+          try { got(mf.decodeWithState(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(canvas)))).getText()); } catch { /* nothing readable in this frame */ }
+        }
+        setTimeout(tick, 150);
+      };
+      tick();
     }
     // A light button where the phone allows it (most Android phones).
     const track = stream && stream.getVideoTracks && stream.getVideoTracks()[0], caps = track && track.getCapabilities ? track.getCapabilities() : {};
