@@ -124,4 +124,18 @@ const visB = (await call(ub, 'aal1', `select code from public.locations order by
 ok('customer B sees B-01 once its goods are there', visB.includes('B-01'), JSON.stringify(visB));
 ok('customer A still does not see B-01', !((await call(ua, 'aal1', `select code from public.locations`)).rows || []).some((x) => x.code === 'B-01'));
 
+
+// ---- adding many shelves at once ----
+const cs = await W(`select public.create_shelves('C-01-', 1, 12) r`);
+ok('create_shelves makes a numbered range in one call', !cs.err && cs.rows[0].r.length === 12 && cs.rows[0].r[0] === 'C-01-01' && cs.rows[0].r[11] === 'C-01-12', JSON.stringify(cs));
+ok('they are shelves, switched on, and assigned to nobody', (await one(`select count(*)::int n from public.locations where code like 'C-01-%' and kind='bin' and active`))[0].n === 12 && (await one(`select count(*)::int n from public.location_assignments`))[0].n === 0);
+ok('an existing code stops the whole batch', /already exists/.test((await W(`select public.create_shelves('C-01-', 10, 15)`)).err || '') && (await one(`select count(*)::int n from public.locations where code like 'C-01-%'`))[0].n === 12);
+ok('lower case is fixed and pallet places are allowed', (await W(`select public.create_shelves('pal-', 1, 3, 'pallet') r`)).rows?.[0]?.r?.[2] === 'PAL-03');
+ok('more than 200 at once is refused', /at most 200/.test((await W(`select public.create_shelves('Z-', 1, 300)`)).err || ''));
+ok('a bad range is refused', /Choose a range/.test((await W(`select public.create_shelves('Z-', 5, 2)`)).err || ''));
+ok('the receiving area cannot be created as a shelf', /shelf or pallet/.test((await W(`select public.create_shelves('Z-', 1, 2, 'receiving')`)).err || ''));
+ok('a customer cannot add shelves', !!(await call(ua, 'aal1', `select public.create_shelves('Q-', 1, 2)`)).err);
+ok('support cannot add shelves', !!(await call(support, 'aal2', `select public.create_shelves('Q-', 1, 2)`)).err);
+ok('adding shelves is audited once', (await one(`select count(*)::int n from public.audit_log where action='location.create_many'`))[0].n >= 2);
+
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
