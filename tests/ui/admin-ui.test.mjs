@@ -58,7 +58,7 @@ document.body.innerHTML = '<div id="root"></div>'; calls.length = 0; c = mkCtx('
 const noReason = await modalClick('Continue'); ok('opening a customer asks for a reason first', noReason && /Please give a reason/.test(document.querySelector('.modal')?.textContent || ''));
 await modalClick('Continue', (m) => { m.querySelector('select').value = 'Support request'; }); await p; await tick(50);
 ok('reason is sent to the audit endpoint', calls.some((x) => x[0] === 'viewas.start' && x[1].org_id === 'o1' && /Support request/.test(x[1].reason)), JSON.stringify(calls[0]));
-ok('detail shows company, owner, plan, agreement', /Prosta 1/.test(text()) && /Anna Kowalska/.test(text()) && /10 pallets \+ 2 m³ shelves \+ storefront/.test(text()) && /2026-10-v1/.test(text()), text().slice(0, 140));
+ok('detail shows company, owner, agreement (no plan box)', /Prosta 1/.test(text()) && /Anna Kowalska/.test(text()) && !/10 pallets/.test(text()) && /2026-10-v1/.test(text()), text().slice(0, 140));
 ok('support cannot change customer status', !/Change status/.test(text()));
 calls.length = 0; await mods.customers.render(c, root(), ['o1']); await tick(50); ok('reason asked only once per customer per session', !document.querySelector('.modal') && !calls.some((x) => x[0] === 'viewas.start'));
 c = mkCtx('admin'); c.session['opened:o1'] = true; await mods.customers.render(c, root(), ['o1']); await tick(50); ok('admin sees Change status', /Change status/.test(text()));
@@ -95,19 +95,22 @@ const aq = root().querySelector('input[type=search]'); aq.value = 'typo'; aq.dis
 // XSS safety
 DB.requests[0].subject = '<img src=x onerror=alert(1)>'; DB.request_messages[0].body = '<script>alert(2)</script>'; await mount('requests', 'support', ['r1']);
 ok('customer-supplied text is never interpreted as HTML', !root().querySelector('img') && !root().querySelector('script') && /<script>alert\(2\)<\/script>/.test(text()));
-// ---- shipping and fulfilment settings on a customer ----
-DB.__rpc.my_fulfil_mode = 'payg'; DB.org_shipping_settings = []; DB.shipping_charges = [{ org_id: 'o1', net: 13, status: 'pending', env: 'production' }, { org_id: 'o1', net: 2.5, status: 'queued', env: 'production' }];
+// ---- the customer page: no Shipping and fulfilment / Billing and labels box; invoices can be deleted while they are drafts ----
+DB.org_shipping_settings = []; DB.shipping_charges = []; DB.__rpc.my_fulfil_mode = 'payg';
+c = mkCtx('admin'); c.session['opened:o1'] = true;
+{ const base = c.api; c.api = async (a, p) => { if (a === 'org.invoices') { calls.push([a, p]); return { customer: 'cus_1', invoices: [{ id: 'in_draft1', number: null, created: 1760000000, status: 'draft', currency: 'pln', total: 32820 }, { id: 'in_sent1', number: 'F-1', created: 1750000000, status: 'open', currency: 'pln', total: 1000, hosted_invoice_url: 'https://x' }] }; } return base(a, p); }; }
+await mods.customers.render(c, root(), ['o1']); await tick(80);
+ok('the customer page has no Shipping and fulfilment or Billing and labels box, and no fulfilment mode', !/Shipping and fulfilment|Billing and labels|fulfilment mode|Pay as you go \(handling/.test(text()));
+{ const cb = [...root().querySelectorAll('label.field')].find((l) => /Invoice this customer/.test(l.textContent)); ok('the Invoice this customer switch is in the charges box (admin)', !!cb);
+  calls.length = 0; cb.querySelector('input').checked = true; cb.querySelector('input').dispatchEvent(new window.Event('change')); await tick(60);
+  const sv = calls.find((x) => x[0] === 'org.setShipping'); ok('ticking it sends only the invoicing switch', sv && sv[1].org_id === 'o1' && JSON.stringify(sv[1].patch) === '{"usage_billing_live":true}', JSON.stringify(sv)); }
+ok('a draft shows as Draft with Edit and send in Stripe and Delete draft; a sent invoice has neither delete nor edit', /Draft/.test(text()) && /Edit and send in Stripe/.test(text()) && [...root().querySelectorAll('button')].filter((b) => b.textContent === 'Delete draft').length === 1 && [...root().querySelectorAll('button')].filter((b) => b.textContent === 'Email to owner').length === 1);
+calls.length = 0; [...root().querySelectorAll('button')].find((b) => b.textContent === 'Delete draft').click(); await tick(40);
+ok('deleting asks first and says nothing is sent', /Delete this draft invoice/.test(document.body.textContent) && /nothing is sent to the customer/.test(document.body.textContent) && !calls.some((x) => x[0] === 'invoice.deleteDraft'));
+await modalClick('Delete the draft'); await tick(60); const dd = calls.find((x) => x[0] === 'invoice.deleteDraft');
+ok('confirming deletes that draft of that customer', dd && dd[1].org_id === 'o1' && dd[1].invoice_id === 'in_draft1', JSON.stringify(dd));
 c = mkCtx('support'); c.session['opened:o1'] = true; await mods.customers.render(c, root(), ['o1']); await tick(50);
-ok('the customer page has one Billing and labels box (no fulfilment mode): the default markup, the invoicing state, what is waiting', /Billing and labels/.test(text()) && !/Shipping and fulfilment|Pay as you go \(handling/.test(text()) && /Default/.test(text()) && /Test: charges are recorded/.test(text()) && /zł net/.test(text()), text().slice(text().indexOf('Billing and labels'), text().indexOf('Billing and labels') + 300));
-ok('support can read the settings but not edit them', ![...root().querySelectorAll('button')].some((b) => b.textContent === 'Edit'));
-DB.org_shipping_settings = [{ org_id: 'o1', markup_percent: 25, exposure_cap_net: 450, daily_label_cap: 6, label_buying_enabled: true, fulfil_mode_override: 'payg' }];
-c = mkCtx('admin'); c.session['opened:o1'] = true; await mods.customers.render(c, root(), ['o1']); await tick(50);
-ok('an admin sees the real settings', /25 %/.test(text()) && /May buy labels themselvesYes/.test(text()) && /450 zł net/.test(text()) && !![...root().querySelectorAll('button')].find((b) => b.textContent === 'Edit'));
-[...root().querySelectorAll('button')].find((b) => b.textContent === 'Edit').click(); await tick(40);
-{ const m = document.querySelector('.modal'); ok('the form starts with the current values (and has no fulfilment mode choice)', !m.querySelector('select') && m.querySelectorAll('input[type=number]')[0].value === '25' && m.querySelectorAll('input[type=number]')[1].value === '450' && m.querySelector('input[type=checkbox]').checked === true); }
-calls.length = 0; await modalClick('Save', (m) => { const n = m.querySelectorAll('input[type=number]'); n[0].value = ''; n[1].value = '300'; n[2].value = '8'; m.querySelector('input[type=checkbox]').checked = false; }); await tick(80);
-const sv = calls.find((x) => x[0] === 'org.setShipping');
-ok('saving sends the patch without any mode: the markup back to default, the caps and the switch', sv && sv[1].org_id === 'o1' && sv[1].patch.fulfil_mode_override === undefined && sv[1].patch.markup_percent === '' && sv[1].patch.exposure_cap_net === 300 && sv[1].patch.daily_label_cap === 8 && sv[1].patch.label_buying_enabled === false, JSON.stringify(sv));
+ok('support cannot switch invoicing on or delete anything', ![...root().querySelectorAll('label.field')].some((l) => /Invoice this customer/.test(l.textContent)) && ![...root().querySelectorAll('button')].some((b) => b.textContent === 'Delete draft'));
 
 // ---- adding a customer (customers are created here, there is no self-service sign-up) ----
 document.body.innerHTML = '<div id="root"></div>'; calls.length = 0;
@@ -130,12 +133,6 @@ document.body.innerHTML = '<div id="root"></div>'; c = mkCtx('admin'); await mod
 // a managed customer: the service card shows the note, no prices, and an admin can edit the note
 DB.plans = [{ id: 'p9', org_id: 'o1', status: 'active', monthly_pln: 0, once_pln: 0, created_at: '2026-10-01T10:00:00Z', config: { service: 'managed', note: 'Pick and pack, 24 h cut-off' } }];
 document.body.innerHTML = '<div id="root"></div>'; c = mkCtx('admin'); c.session['opened:o1'] = true; await mods.customers.render(c, root(), ['o1']); await tick(50);
-ok('a managed customer shows "Service" with the note and no monthly price', /Service/.test(text()) && /Managed service: Pick and pack, 24 h cut-off/.test(text()) && !/Setup \(one-time\)/.test(text()));
-calls.length = 0; c.api = async (a, pl) => { calls.push([a, pl]); return { ok: true }; };
-[...document.querySelectorAll('button')].find((b) => b.textContent === 'Edit service note').click(); await tick();
-{ const m = document.querySelector('.modal'); m.querySelector('textarea').value = 'Pick, pack and returns'; [...m.querySelectorAll('button')].find((b) => b.textContent === 'Save').click(); await tick(60);
-  const sv2 = calls.find((x) => x[0] === 'customer.setService'); ok('saving the note sends it for that customer', sv2 && sv2[1].org_id === 'o1' && sv2[1].note === 'Pick, pack and returns', JSON.stringify(sv2)); }
-c = mkCtx('support'); c.session['opened:o1'] = true; document.body.innerHTML = '<div id="root"></div>'; await mods.customers.render(c, root(), ['o1']); await tick(50);
-ok('support sees the service but cannot edit the note', /Managed service/.test(text()) && ![...document.querySelectorAll('button')].some((b) => b.textContent === 'Edit service note'));
+ok('no Service or Plan box on the customer page', ![...root().querySelectorAll('h2')].some((h) => /^(Service|Plan)$/.test(h.textContent)) && ![...document.querySelectorAll('button')].some((b) => b.textContent === 'Edit service note'));
 
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

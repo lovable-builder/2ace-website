@@ -497,7 +497,14 @@ const actions: Record<string, { roles?: StaffRole[]; run: (s: StaffCtx, b: Recor
         await admin.from('organizations').update({ stripe_customer_id: c.id }).eq('id', org.id);
         return c.id;
       },
-      createInvoice: async (p) => stripe.invoices.create({ customer: p.customer, collection_method: 'send_invoice', days_until_due: 14, auto_advance: false, currency: 'pln', description: p.description, pending_invoice_items_behavior: 'exclude', metadata: { org_id: p.orgId, period: p.period }, ...(AUTO_TAX ? { automatic_tax: { enabled: true } } : {}) }, { idempotencyKey: p.idempotencyKey }).then((i) => ({ id: i.id! })),
+      // Reuse this month's open draft if there is one (so running twice never makes two); otherwise make one. (No Stripe idempotency key: it would hand back a draft that was deleted since.)
+      createInvoice: async (p) => {
+        const drafts = await stripe.invoices.list({ customer: p.customer, status: 'draft', limit: 20 });
+        const have = drafts.data.find((d) => d.metadata?.period === p.period && d.metadata?.org_id === p.orgId);
+        if (have) return { id: have.id! };
+        const i = await stripe.invoices.create({ customer: p.customer, collection_method: 'send_invoice', days_until_due: 14, auto_advance: false, currency: 'pln', description: p.description, pending_invoice_items_behavior: 'exclude', metadata: { org_id: p.orgId, period: p.period }, ...(AUTO_TAX ? { automatic_tax: { enabled: true } } : {}) });
+        return { id: i.id! };
+      },
       prepare: async (org, inv) => { const { data, error } = await admin.rpc('usage_prepare_invoice', { p_org: org, p_invoice: inv }); if (error) throw new Error(error.message); return data as never; },
       createItem: async (p) => { await stripe.invoiceItems.create({ customer: p.customer, invoice: p.invoice, amount: p.amount, currency: p.currency, description: p.description, metadata: p.metadata, tax_behavior: 'exclusive' }, { idempotencyKey: p.idempotencyKey }); },
       deleteDraft: async (inv) => { await stripe.invoices.del(inv); },
@@ -516,9 +523,24 @@ const actions: Record<string, { roles?: StaffRole[]; run: (s: StaffCtx, b: Recor
     try { list = await stripe.invoices.list({ customer: o.stripe_customer_id, limit: 24 }); }
     catch (e) { console.error(e); throw new Bad('Could not reach Stripe', 502); }
     await audit(s, 'org.invoices_view', 'organizations', orgId, orgId, null, null);
-    return { customer: o.stripe_customer_id, invoices: list.data.filter((i) => i.status !== 'draft').map((i) => ({
+    return { customer: o.stripe_customer_id, invoices: list.data.map((i) => ({
       id: i.id, number: i.number, created: i.created, status: i.status, currency: i.currency, total: i.total, amount_due: i.amount_due,
       hosted_invoice_url: i.hosted_invoice_url, invoice_pdf: i.invoice_pdf })) };
+  } },
+  // Delete a DRAFT invoice made by the billing run. Only drafts can go (a sent invoice is voided in Stripe, never deleted). Its charges go back to waiting.
+  'invoice.deleteDraft': { roles: ['admin'], run: async (s, b) => {
+    const orgId = b.org_id, invId = text(b.invoice_id, 100);
+    if (!isUuid(orgId) || !/^in_[A-Za-z0-9]+$/.test(invId)) throw new Bad('Invalid invoice');
+    const { data: o } = await admin.from('organizations').select('stripe_customer_id').eq('id', orgId).maybeSingle();
+    if (!o?.stripe_customer_id) throw new Bad('Customer has no billing account', 404);
+    let inv; try { inv = await stripe.invoices.retrieve(invId); } catch { throw new Bad('Invoice not found', 404); }
+    if (inv.customer !== o.stripe_customer_id) throw new Bad('Invoice does not belong to this customer', 403);
+    if (inv.status !== 'draft') throw new Bad('Only a draft can be deleted. A sent invoice has to be voided in Stripe.');
+    try { await stripe.invoices.del(invId); } catch (e) { throw new Bad('Stripe could not delete it: ' + (e as Error).message, 502); }
+    const { data: back, error } = await admin.rpc('usage_invoice_event', { p_invoice: invId, p_event: 'voided' });
+    if (error) throw new Error(error.message);
+    await audit(s, 'invoice.delete_draft', 'organizations', orgId, orgId, null, { invoice: invId, charges_released: back });
+    return { ok: true, released: back };
   } },
   'invoice.resend': { roles: ['admin', 'support'], run: async (s, b) => {
     const orgId = b.org_id, invId = text(b.invoice_id, 100);
