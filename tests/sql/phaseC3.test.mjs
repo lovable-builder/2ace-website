@@ -81,6 +81,9 @@ const ship = { name: 'Jan Nowak', line1: 'Prosta 1', postal: '00-001', city: 'Wa
 // Orders are created by 2ACE staff (customers are read-only). A customer user passed here is mapped to a warehouse user, so the suites can keep building their fixtures.
 const order = (u, aal, org, ext, ls, sh = ship) => { const st = [admin, support, wh, wh2].includes(u); return call(st ? u : wh, st ? aal : 'aal2', `select public.create_order($1,$2,$3::jsonb,null,$4::jsonb) r`, [org, ext, JSON.stringify(sh), lines(ls)]); };
 
+{ const bad = await order(admin, 'aal2', orgA, 'CC-PO', [[S1, 1]], { ...ship, country: 'PO' });
+  ok('a made-up country code (PO) is refused with the right one named', /PO is not a country code\. Poland is PL/.test(bad.err || ''), bad.err);
+  ok('real codes pass, in any case', (await W("select public.is_country('pl') a, public.is_country('DE') b, public.is_country('XX') c, public.is_country('PO') d")).rows[0].a === true && (await W("select public.is_country('DE') b")).rows[0].b === true && (await W("select public.is_country('PO') d")).rows[0].d === false); }
 
 // ---- shipments ----
 const PK = await mkLoc('PACK-1', 'pack');
