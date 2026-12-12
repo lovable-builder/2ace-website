@@ -3,7 +3,7 @@ import { ROOT } from '../lib/root.mjs';
 import { JSDOM } from 'jsdom';
 const dom = new JSDOM('<!DOCTYPE html><body><div id="app"></div></body>', { url: 'https://2ace.pl/scan' });
 Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true });
-Object.assign(globalThis, { window: dom.window, document: dom.window.document, Node: dom.window.Node, confirm: () => true });
+Object.assign(globalThis, { window: dom.window, document: dom.window.document, Node: dom.window.Node, sessionStorage: dom.window.sessionStorage, confirm: () => true });
 globalThis.crypto ??= (await import('node:crypto')).webcrypto; window.confirm = () => true;
 let pass = 0, fail = 0; const ok = (n, c, x = '') => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') + n + (c || !x ? '' : '  -> ' + x)); };
 const tick = (ms = 40) => new Promise((r) => setTimeout(r, ms)); const text = () => document.body.textContent.replace(/\s+/g, ' ');
@@ -75,6 +75,36 @@ ok('XSS-safe: nothing from data became markup', !document.querySelector('img'));
   globalThis.__left = 0; globalThis.__closeDisc = true; await scan('IN-000001-01'); rpcs.length = 0; await click('Good'); await scan('A-02-03');
   ok('the last box closes the delivery and reports the differences by itself', rpcs.some(([n, a]) => n === 'receive_close' && a.p_booking === 'b1') && /2 difference\(s\) recorded/.test(text()) && fetches.some(([, b]) => b.action === 'discrepancy.notify'), text().slice(0, 260));
   delete DB.__rpc; delete globalThis.__left; delete globalThis.__closeDisc;
+}
+
+// ---------- receive piece by piece: one GTIN check, then the 2ACE label on every piece ----------
+{
+  const home2 = async () => { for (let i = 0; i < 8 && !document.querySelector('.tiles'); i++) { const b = document.querySelector('.back'); if (!b) break; b.click(); await tick(); } };
+  await home2(); sessionStorage.clear();
+  const BOX = { type: 'box', id: 'bx5', code: 'IN-000002-01', org_id: 'o1', product_id: 'p1', booking_id: 'b2', sku: 'SKU-1', name: 'Blue mug', units: 3, received: false, internal_code: '2A-000014', gtin: '5901234123457', barcodes: [] };
+  DB.__rpc = { wms_lookup: (a) => ({ 'IN-000002-01': BOX, 'A-02-03': { type: 'location', id: 'l9', code: 'A-02-03', kind: 'bin' } }[a.p_code] || { type: 'none' }),
+    receive_box: (a) => ({ condition: a.p_condition, location: a.p_shelf, shelved: !!a.p_shelf, receipt_id: 'rb5', declared: 3, matches: a.p_units === 3, boxes_left: 1 }) };
+  await click('Receive'); await scan('IN-000002-01');
+  ok('a box of a product with a 2ACE code asks first for one GTIN', /Step 1: scan the GTIN/.test(text()) && /3 pieces on the label/.test(text()) && /Count by hand instead/.test(text()));
+  await scan('2A-000014'); ok('the 2ACE label is not accepted as the GTIN check', /First scan the GTIN/.test(text()));
+  await scan('4006381333931'); ok('a wrong GTIN warns that the box may hold the wrong product, and offers to continue', /This GTIN is not SKU-1/.test(text()) && /Continue anyway/.test(text()));
+  await scan('05901234123457'); ok('the right GTIN (also with a leading zero) moves on to counting', /Step 2: scan the 2ACE label on each piece/.test(text()) && /0 \/ 3/.test(text()));
+  await scan('2A-000014'); await scan('2a-000014'); ok('each 2ACE scan counts one piece', /2 \/ 3/.test(text()));
+  await scan('2A-000099'); ok('a 2ACE label of another product is refused and not counted', /Not a 2ACE label of SKU-1/.test(text()) && /2 \/ 3/.test(text()));
+  await scan('5901234123457'); ok('scanning the GTIN while counting says to scan the 2ACE label', /That is the GTIN/.test(text()) && /2 \/ 3/.test(text()));
+  await click('Undo last'); ok('undo takes one piece off', /1 \/ 3/.test(text()));
+  ok('the count survives in the tab (a reload does not lose it)', sessionStorage.getItem('count:IN-000002-01') === '1');
+  await scan('2A-000014'); await scan('2A-000014');
+  ok('reaching the label count goes to Good / Damaged with the counted number', /All 3 pieces counted/.test(text()) && document.querySelector('input.qty').value === '3' && sessionStorage.getItem('count:IN-000002-01') === null);
+  await click('Good'); rpcs.length = 0; await scan('A-02-03'); const rb = rpcs.find(([n]) => n === 'receive_box');
+  ok('the box is booked with the scanned count and no note', rb && rb[1].p_units === 3 && rb[1].p_note === null && rb[1].p_shelf === 'A-02-03', JSON.stringify(rb));
+  // a wrong GTIN, continued anyway, then stopped early: the note goes on the receipt and the short count is booked
+  await scan('IN-000002-01'); await scan('111'); await click('Continue anyway (noted on the receipt)'); await scan('2A-000014'); await click('Done counting');
+  ok('Done counting stops early with the number scanned', document.querySelector('input.qty').value === '1');
+  await click('Good'); rpcs.length = 0; await scan('A-02-03'); const rb2 = rpcs.find(([n]) => n === 'receive_box');
+  ok('a failed GTIN check is written on the receipt', rb2 && rb2[1].p_units === 1 && /GTIN check failed: scanned 111/.test(rb2[1].p_note || ''), JSON.stringify(rb2));
+  await scan('IN-000002-01'); await click('Count by hand instead'); ok('Count by hand goes straight to the count form', document.querySelector('input.qty').value === '3' && /Units counted \(label says 3\)/.test(text()));
+  delete DB.__rpc; sessionStorage.clear();
 }
 
 // ---------- pick and pack ----------

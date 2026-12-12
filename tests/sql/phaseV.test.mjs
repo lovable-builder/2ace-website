@@ -79,6 +79,8 @@ const lk = async (c) => (await W('select public.wms_lookup($1) j', [c])).rows?.[
 ok('a box label is recognised with customer, product and units', (await lk(bA[0].code))?.type === 'box' && (await lk(bA[0].code)).org_id === orgA && (await lk(bA[0].code)).units === 10 && (await lk(bA[0].code)).sku === 'MUG-BLUE');
 const codeA = (await one('select internal_code from public.products where id=$1', [SA]))[0].internal_code;
 const uk = await lk(codeA);
+{ const bx = await lk(bA[0].code), g = (await one('select gtin from public.products where id=$1', [SA]))[0].gtin;
+  ok('a box label also returns the product 2ACE code, its GTIN and its other barcodes, for counting piece by piece', bx.internal_code === codeA && bx.gtin === g && Array.isArray(bx.barcodes), JSON.stringify(bx)); }
 ok('the 2ACE unit code finds the product and its customer', uk?.type === 'product' && uk.via === 'unit' && uk.org_id === orgA && uk.id === SA, JSON.stringify(uk));
 ok('a shelf code is still a location', (await lk('A-01'))?.type === 'location');
 ok('an unknown code is none', (await lk('NOPE-1'))?.type === 'none');

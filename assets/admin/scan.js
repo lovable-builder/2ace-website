@@ -138,13 +138,59 @@ async function receiveBox() {
   shell('Receive', home, el('p', { class: 'hint', text: 'Scan the label on the box' }), scanInput(onCode, 'Scan the box label'),
     el('button', { class: 'btn ghost', text: 'No box label? Receive by delivery', onclick: receiveList }));
 }
+// Piece by piece: 1. check ONE piece's GTIN against the product (catches a 2ACE label stuck on the wrong product), 2. scan the
+// 2ACE label on every piece (one scan = one piece, a label of another product is refused), 3. Good or Damaged and the shelf.
+// The count is kept in this browser tab, so a reload does not lose it. "Count by hand" goes straight to step 3.
+const digits = (c) => String(c || '').replace(/\s/g, '').replace(/^0+/, '');   // 12-digit UPC and 13-digit EAN of the same product match
+const countKey = (box) => 'count:' + box.code;
 async function boxCard(box) {
+  if (!box.internal_code) return boxFinish(box, box.units, null);
+  const known = [box.gtin, ...(box.barcodes || [])].filter(Boolean).map(digits);
+  if (!known.length || sessionStorage.getItem(countKey(box)) !== null) return pieceCount(box, null);
   const pic = await productPhoto(box.product_id);
-  const qty = el('input', { class: 'qty', type: 'number', inputmode: 'numeric', min: '1', value: String(box.units), 'aria-label': 'Units counted' });
+  const onCode = (code) => {
+    if (known.includes(digits(code))) { say('GTIN matches ' + box.sku + '. Now scan the 2ACE label on each piece.'); return pieceCount(box, null); }
+    if (String(code).trim().toUpperCase() === box.internal_code) return say('That is the 2ACE label. First scan the GTIN (the product\'s own barcode) of one piece.', true);
+    say('This GTIN is not ' + box.sku + '. The box may hold the wrong product.', true);
+    clear(warn).append(el('button', { class: 'btn ghost', text: 'Continue anyway (noted on the receipt)', onclick: () => pieceCount(box, 'GTIN check failed: scanned ' + String(code).slice(0, 40)) }));
+  };
+  const warn = el('div');
+  shell(box.code, receiveBox, el('div', { class: 'card' }, pic, el('small', { class: 'muted', text: orgName(box.org_id) + ' · ' + box.code }), el('b', { text: box.sku }), el('div', { text: box.name }), el('div', { text: box.units + ' pieces on the label' })),
+    el('p', { class: 'hint', text: 'Step 1: scan the GTIN (the product\'s own barcode) of one piece' }), scanInput(onCode, 'Scan the GTIN'), warn,
+    el('button', { class: 'btn ghost', text: 'Count by hand instead', onclick: () => boxFinish(box, box.units, null) }));
+}
+async function pieceCount(box, note) {
+  const k = countKey(box);
+  let n = Number(sessionStorage.getItem(k) || 0);
+  const pic = await productPhoto(box.product_id);
+  const big = el('div', { class: 'qty', style: 'font-size:44px;font-weight:700;text-align:center' });
+  const draw = () => { big.textContent = n + ' / ' + box.units; sessionStorage.setItem(k, String(n)); };
+  const done = () => { sessionStorage.removeItem(k); const cam = document.querySelector('.cam .camrow .btn:last-child'); if (cam) cam.click(); boxFinish(box, n, note); };   // close a camera left open for counting
+  const onCode = (code) => {
+    const c = String(code).trim().toUpperCase();
+    if (c === box.internal_code) {
+      n += 1; draw();
+      if (n === box.units) { say('All ' + n + ' pieces counted'); return done(); }
+      return say('+1 ' + box.sku + (n > box.units ? ' (more than the label says)' : ''), n > box.units);
+    }
+    if (c === box.code) return say('That is the box label. Scan the 2ACE label on a piece.', true);
+    if ([box.gtin, ...(box.barcodes || [])].filter(Boolean).map(digits).includes(digits(c))) return say('That is the GTIN. Scan the 2ACE label next to it.', true);
+    say('Not a 2ACE label of ' + box.sku + '. Put this piece aside: it belongs to another product or seller.', true);
+  };
+  draw();
+  shell('Count pieces', receiveBox, el('div', { class: 'card' }, pic, el('small', { class: 'muted', text: orgName(box.org_id) + ' · ' + box.code }), el('b', { text: box.sku + ' · ' + box.internal_code }), el('div', { text: box.name }), big),
+    el('p', { class: 'hint', text: 'Step 2: scan the 2ACE label on each piece. One scan = one piece.' }), scanInput(onCode, 'Scan a 2ACE label', { keep: true }),
+    el('div', { class: 'row2' },
+      el('button', { class: 'btn ghost', text: 'Undo last', onclick: () => { if (n > 0) { n -= 1; draw(); say('-1, now ' + n); } } }),
+      el('button', { class: 'btn big', text: 'Done counting', onclick: () => { if (!n) return say('Scan at least one piece, or go back and count by hand.', true); done(); } })));
+}
+async function boxFinish(box, counted, note) {
+  const pic = await productPhoto(box.product_id);
+  const qty = el('input', { class: 'qty', type: 'number', inputmode: 'numeric', min: '1', value: String(counted), 'aria-label': 'Units counted' });
   const photos = el('input', { type: 'file', accept: 'image/*', capture: 'environment', multiple: true, 'aria-label': 'Photos of the damage' });
   const finish = async (cond, shelf) => {
     try {
-      const r = await rpc('receive_box', { p_code: box.code, p_units: Number(qty.value), p_condition: cond, p_note: null, p_shelf: shelf });
+      const r = await rpc('receive_box', { p_code: box.code, p_units: Number(qty.value), p_condition: cond, p_note: note, p_shelf: shelf });
       let extra = '';
       if (cond === 'damaged' && photos.files.length) { try { const paths = await uploadPhotos({ sb }, box.org_id, box.booking_id, photos.files); if (r.receipt_id) await rpc('add_receipt_photos', { p_line: r.receipt_id, p_paths: paths }); extra = ' with photos'; } catch { extra = ' (photos not saved)'; } }
       let told = '';
@@ -163,7 +209,7 @@ async function boxCard(box) {
         finish('good', r.code);
       } catch (e) { say(e.message, true); }
     };
-    shell('Shelf', () => boxCard(box), el('div', { class: 'card' }, pic, el('b', { text: Number(qty.value) + ' × ' + box.sku }), el('div', { text: box.name })), el('p', { class: 'hint', text: 'Now scan the shelf label' }), scanInput(onShelf, 'Scan the shelf'),
+    shell('Shelf', () => boxFinish(box, Number(qty.value), note), el('div', { class: 'card' }, pic, el('b', { text: Number(qty.value) + ' × ' + box.sku }), el('div', { text: box.name })), el('p', { class: 'hint', text: 'Now scan the shelf label' }), scanInput(onShelf, 'Scan the shelf'),
       el('button', { class: 'btn ghost', text: 'Leave in the receiving area for now', onclick: () => finish('good', null) }));
   };
   shell(box.code, receiveBox, el('div', { class: 'card' }, pic, el('small', { class: 'muted', text: orgName(box.org_id) + ' · ' + box.code }), el('b', { text: box.sku }), el('div', { text: box.name }),

@@ -168,7 +168,7 @@
   <h3>Before the truck arrives</h3>
   <p>The <span class="ui">Inbound</span> list shows deliveries that are expected, with customer, date, carrier and units. You can also book one for a customer with <span class="ui">Book a delivery</span>: choose the customer, then add products and units. If the customer has no products, the dialog says so and offers <span class="ui">Go to Products</span>.</p>
   <h3>Receive the goods</h3>
-  <p>The fastest way is the scan app (section 15): scan the <b>box label</b>, count, then scan the <b>shelf label</b>. The steps below are the same job on the desktop.</p>
+  <p>The fastest way is the scan app (section 15): scan the <b>box label</b>, check one GTIN, scan the 2ACE label on each piece, then scan the <b>shelf label</b>. The steps below are the same job on the desktop.</p>
   <ol class="steps">
     <li>Open the delivery. Under <span class="ui">Receive goods</span> choose the product, the quantity and the condition: <span class="ui">Good</span> or <span class="ui">Damaged</span>.</li>
     <li><b>Good goods wait in the Receiving area until you put them on a shelf</b> (see section 9). They cannot be sold before that. Damaged goods go to quarantine: attach photos (a camera button appears on a phone) and add a note.</li>
@@ -366,7 +366,10 @@
   <h3>Receive: scan the box</h3>
   <ol class="steps">
     <li>Tap <span class="ui">Receive</span> and scan the <b>label on the outside of the box</b>.</li>
-    <li>A card shows the customer, the product, its photo and how many units the label says. Count what is inside and type the number if it differs.</li>
+    <li>A card shows the customer, the product, its photo and how many pieces the label says.</li>
+    <li><b>Step 1, one GTIN check:</b> take one piece out and scan its <b>GTIN</b> (the product's own barcode, from the manufacturer). If it is not this product, the screen warns that the box may hold the wrong product. Put the box aside and ask the customer, or tap <span class="ui">Continue anyway</span>: the failed check is written on the receipt.</li>
+    <li><b>Step 2, count the pieces:</b> scan the <b>2ACE label</b> (<code>2A-…</code>) on every piece. One scan is one piece, and the screen shows "37 / 100". A 2ACE label of another product or seller is refused and not counted: put that piece aside. <span class="ui">Undo last</span> takes one off. When the label count is reached the app moves on by itself; tap <span class="ui">Done counting</span> to stop earlier. The count is kept if the page reloads.</li>
+    <li>No time to scan every piece? Tap <span class="ui">Count by hand instead</span> on step 1 and type the number.</li>
     <li>Tap <span class="ui">Good</span>, then scan the <b>shelf label</b>. The goods are booked in and on that shelf in one step, and the green message says where ("10 × MUG-BLUE on shelf A-02-03"). To decide later, tap <span class="ui">Leave in the receiving area for now</span>.</li>
     <li>Tap <span class="ui">Damaged</span> instead for broken goods (photos are optional). They go to quarantine and no shelf is asked for.</li>
     <li>When the <b>last box</b> of the delivery is in, the delivery closes by itself. If anything differs from the notice, the customer is emailed.</li>
