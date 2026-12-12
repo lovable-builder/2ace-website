@@ -16,7 +16,7 @@ from (values
   ('pick_s',   'Pick and pack, parcel S',                    'per order',  11),
   ('pick_m',   'Pick and pack, parcel M',                    'per order',  12),
   ('pick_l',   'Pick and pack, parcel L',                    'per order',  13),
-  ('pick_extra_item', 'Pick and pack, each extra item in the order', 'per item', 14),
+  ('pick_extra_item', 'Each extra item (in an order or a return)', 'per item', 14),
   ('pick_asis', 'Ship in original box (no repacking)',       'per unit',   20),
   ('asis_heavy_surcharge', 'Ship in original box, heavy item surcharge', 'per unit', 21),
   ('return_basic',   'Return: check and restock',            'per return', 30),
@@ -283,9 +283,10 @@ revoke all on function public.wms_write_return_handling(uuid) from public, anon,
 
 -- ---------- 7. returns booked by unit label can carry the return price ----------
 drop function if exists public.receive_unit(text, text, integer, text, text);
-create or replace function public.receive_unit(p_code text, p_area text default 'returns', p_qty integer default 1, p_note text default null, p_key text default null, p_fee text default null) returns jsonb
+drop function if exists public.receive_unit(text, text, integer, text, text, text);
+create or replace function public.receive_unit(p_code text, p_area text default 'returns', p_qty integer default 1, p_note text default null, p_key text default null, p_fee text default null, p_return text default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare r text := public.wms_staff('admin','warehouse'); pr record; loc uuid; lc text; mid bigint; here integer; fee jsonb;
+declare r text := public.wms_staff('admin','warehouse'); pr record; loc uuid; lc text; mid bigint; here integer; fee jsonb; rkey text; extra numeric; first_in boolean; extra_ch jsonb;
 begin
   if p_area not in ('returns','damaged') then raise exception 'Choose returned or damaged'; end if;
   if p_qty is null or p_qty < 1 or p_qty > 1000 then raise exception 'Enter a quantity between 1 and 1000'; end if;
@@ -296,16 +297,31 @@ begin
   select code into lc from public.locations where id = loc;
   -- A repeated key (the same scan sent twice) books nothing new, so it must not charge twice either: the charge is only written when the booking is new.
   select count(*) into mid from public.stock_movements where idempotency_key = p_key and p_key is not null;
+  -- One return = one price for the return (basic or with inspection) + the extra-item price for every further item in it, exactly like packing an order.
+  -- Items scanned under the same return reference (p_return) belong to one return; without a reference every scan is its own return.
   if mid = 0 and p_fee is not null and p_area = 'returns' then
-    fee := public.wms_service_charge(pr.org_id, p_fee, p_qty, null, null, 'Unit label scan: ' || pr.sku);
+    rkey := nullif(left(btrim(coalesce(p_return, '')), 60), '');
+    if rkey is null then
+      fee := public.wms_service_charge(pr.org_id, p_fee, 1, null, null, 'Return: ' || pr.sku);
+      if p_qty > 1 then extra_ch := public.wms_service_charge(pr.org_id, 'pick_extra_item', p_qty - 1, null, null, 'Return: ' || pr.sku || ', extra items'); end if;
+    else
+      perform pg_advisory_xact_lock(hashtext('return:' || pr.org_id::text || rkey));
+      select not exists (select 1 from public.shipping_charges c where c.org_id = pr.org_id and c.service_key in ('return_basic', 'return_inspect') and left(c.note, length('Return ' || rkey)) = 'Return ' || rkey and c.status <> 'void') into first_in;
+      if first_in then
+        fee := public.wms_service_charge(pr.org_id, p_fee, 1, null, null, 'Return ' || rkey);
+        if p_qty > 1 then extra_ch := public.wms_service_charge(pr.org_id, 'pick_extra_item', p_qty - 1, null, null, 'Return ' || rkey || ', extra items'); end if;
+      else
+        fee := public.wms_service_charge(pr.org_id, 'pick_extra_item', p_qty, null, null, 'Return ' || rkey || ', extra item');
+      end if;
+    end if;
   end if;
   mid := public.wms_post(pr.org_id, pr.id, loc, p_qty, 'receive', 'return_unit', pr.id::text, '', null, p_key, nullif(left(btrim(coalesce(p_note, '')), 300), ''));
   perform public.wms_audit(r, 'return.unit', 'products', pr.id::text, pr.org_id, jsonb_build_object('qty', p_qty, 'area', p_area, 'location', lc, 'fee', p_fee));
   select coalesce(sum(on_hand), 0)::int into here from public.stock_levels where org_id = pr.org_id and product_id = pr.id and location_id = loc;
   return jsonb_build_object('product_id', pr.id, 'org_id', pr.org_id, 'sku', pr.sku, 'name', pr.name, 'location', lc, 'area', p_area, 'qty', p_qty, 'here', here, 'fee', fee);
 end $$;
-revoke all on function public.receive_unit(text, text, integer, text, text, text) from public, anon;
-grant execute on function public.receive_unit(text, text, integer, text, text, text) to authenticated;
+revoke all on function public.receive_unit(text, text, integer, text, text, text, text) from public, anon;
+grant execute on function public.receive_unit(text, text, integer, text, text, text, text) to authenticated;
 
 -- ---------- 8. how much of the reservation is used ----------
 -- An estimate from the product sizes and stock on hand (+15% handling gap, like the calculator). Products without sizes are counted, not guessed.

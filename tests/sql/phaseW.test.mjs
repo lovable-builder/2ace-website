@@ -199,6 +199,17 @@ ok('the same scan sent twice books nothing new and charges nothing new', (await 
 ok('with inspection it is 8.00', (await ru(code1, 'return_inspect', 'k-2')).rows?.[0]?.j?.fee?.net === 8);
 const n1 = (await one(`select count(*)::int n from public.shipping_charges where org_id=$1 and kind='service'`, [orgA]))[0].n;
 ok('with no price chosen nothing is charged, and a price that is not a return price is refused', (await ru(code1, null, 'k-3')).rows?.[0]?.j?.fee == null && (await one(`select count(*)::int n from public.shipping_charges where org_id=$1 and kind='service'`, [orgA]))[0].n === n1 && /return price/.test((await ru(code1, 'relabel_unit', 'k-4')).err ?? ''));
+{ // one return = the return price once + the extra-item price for each further item (like packing)
+  const rr = (fee, ret, k) => W(`select public.receive_unit($1,'returns',1,null,$2,$3,$4) j`, [code1, k, fee, ret]);
+  const sumNote = async (ret) => (await one(`select round(sum(net),2)::float s, count(*)::int n from public.shipping_charges where org_id=$1 and kind='service' and note like $2`, [orgA, 'Return ' + ret + '%']))[0];
+  const a1 = await rr('return_basic', 'R-1', 'r1'), a2 = await rr('return_basic', 'R-1', 'r2'), a3 = await rr('return_basic', 'R-1', 'r3');
+  ok('first item of a return carries the return price (4.50), every further item 0.60', a1.rows?.[0]?.j?.fee?.net === 4.5 && a2.rows?.[0]?.j?.fee?.net === 0.6 && a3.rows?.[0]?.j?.fee?.net === 0.6 && (await sumNote('R-1')).s === 5.7, JSON.stringify(await sumNote('R-1')));
+  ok('a scan sent twice adds nothing', (await rr('return_basic', 'R-1', 'r3')).rows?.[0]?.j?.fee == null && (await sumNote('R-1')).s === 5.7);
+  const b1 = await rr('return_inspect', 'R-2', 'q1'), b2 = await rr('return_inspect', 'R-2', 'q2');
+  ok('another return starts again at its own return price (inspection 8.00 + 0.60)', b1.rows?.[0]?.j?.fee?.net === 8 && b2.rows?.[0]?.j?.fee?.net === 0.6);
+  const c1 = await W(`select public.receive_unit($1,'returns',3,null,'s1','return_basic','R-3') j`, [code1]);
+  ok('three units of one scan in a new return: 4.50 + 2 x 0.60', (await sumNote('R-3')).s === 5.7 || (await one(`select round(sum(net),2)::float s from public.shipping_charges where org_id=$1 and note like 'Return R-3%'`, [orgA]))[0].s === 5.7, JSON.stringify(c1.rows?.[0]?.j));
+}
 ok('damaged items are never charged a return price', (await W(`select public.receive_unit($1,'damaged',1,null,'k-5','return_basic') j`, [code1])).rows?.[0]?.j?.fee == null);
 
 // ---- how much of the reservation is used ----

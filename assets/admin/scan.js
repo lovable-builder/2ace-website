@@ -183,17 +183,21 @@ function returnsHome() {
 async function returnsScan(area) {
   const seen = [], list = el('div', { class: 'list' });
   let prices = {}; if (area === 'returns') { try { prices = Object.fromEntries(((await rpc('service_catalogue')) || []).map((c) => [c.key, Number(c.net)])); } catch { /* the fee choice just shows no price */ } }
-  let fee = ''; const feeBar = area === 'returns' ? el('div', { class: 'card' }, el('small', { class: 'muted', text: 'Price for each item scanned' }), el('div', { class: 'row2' }, [['', 'No fee'], ['return_basic', 'Basic ' + zl2(prices.return_basic)], ['return_inspect', 'With inspection ' + zl2(prices.return_inspect)]].map(([v, l]) => { const b = el('button', { class: 'btn ' + (v === fee ? '' : 'ghost'), text: l, onclick: () => { fee = v; [...b.parentNode.children].forEach((x) => x.classList.add('ghost')); b.classList.remove('ghost'); } }); return b; }))) : null;
+  let fee = '', ret = key(), inReturn = 0;   // everything scanned under one reference is ONE return: the return price once, then the extra-item price per further item
+  const extraP = prices.pick_extra_item;
+  const feeBar = area === 'returns' ? el('div', { class: 'card' }, el('small', { class: 'muted', text: 'Price for each item scanned' }), el('div', { class: 'row2' }, [['', 'No fee'], ['return_basic', 'Basic ' + zl2(prices.return_basic)], ['return_inspect', 'With inspection ' + zl2(prices.return_inspect)]].map(([v, l]) => { const b = el('button', { class: 'btn ' + (v === fee ? '' : 'ghost'), text: l, onclick: () => { fee = v; [...b.parentNode.children].forEach((x) => x.classList.add('ghost')); b.classList.remove('ghost'); } }); return b; }))) : null;
+  const nextBtn = area === 'returns' ? el('button', { class: 'btn ghost', text: 'Start the next return', onclick: () => { ret = key(); inReturn = 0; nextBtn.textContent = 'Start the next return'; say('New return started. The next item carries the return price again.'); } }) : null;
   const draw = () => { clear(list).append(...seen.map((x) => el('div', { class: 'row static done' }, el('b', { text: x.sku }), el('span', { text: x.name + ' · ' + orgName(x.org_id) }), el('small', { text: '+' + x.n + ' this session' })))); };
   const onCode = async (code) => {
     try {
-      const r = await rpc('receive_unit', { p_code: code, p_area: area, p_qty: 1, p_note: null, p_key: key(), p_fee: area === 'returns' && fee ? fee : null });
+      const r = await rpc('receive_unit', { p_code: code, p_area: area, p_qty: 1, p_note: null, p_key: key(), p_fee: area === 'returns' && fee ? fee : null, p_return: area === 'returns' && fee ? ret : null });
+      if (fee) inReturn += 1;
       let x = seen.find((y) => y.product_id === r.product_id); if (!x) { x = { product_id: r.product_id, org_id: r.org_id, sku: r.sku, name: r.name, n: 0 }; seen.unshift(x); }
-      x.n += 1; draw();
+      x.n += 1; draw(); if (nextBtn) nextBtn.textContent = 'Finish this return (' + inReturn + ' item' + (inReturn === 1 ? '' : 's') + ') and start the next';
       say('+1 ' + r.sku + ' for ' + orgName(r.org_id) + ' (' + r.here + ' in ' + r.location + ')' + (r.fee ? ', charged ' + zl2(r.fee.net) : ''));
     } catch (e) { say(e.message, true); }
   };
-  shell(area === 'returns' ? 'Returned items' : 'Damaged items', returnsHome, el('p', { class: 'hint', text: 'Scan the 2ACE label on each item. One scan counts one item.' }), feeBar, scanInput(onCode, 'Scan the item label', { keep: true }), list);
+  shell(area === 'returns' ? 'Returned items' : 'Damaged items', returnsHome, el('p', { class: 'hint', text: 'Scan the 2ACE label on each item. One scan counts one item.' }), feeBar, area === 'returns' ? el('small', { class: 'muted', text: 'One return = the price above once, then ' + zl2(extraP) + ' for each further item in the same return. Press the button below when the next parcel arrives.' }) : null, scanInput(onCode, 'Scan the item label', { keep: true }), nextBtn, list);
 }
 
 // ---------- services ----------
