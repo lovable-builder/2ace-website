@@ -106,8 +106,13 @@ export async function start(root, opts = {}) {
   }
 
   // ---- pieces ----
-  const header = () => el('header', { class: 'top' }, el('a', { class: 'mark', href: '/' }, '2ACE'),
-    el('nav', { 'aria-label': t().language }, LANGS.map((l) => el('button', { type: 'button', class: 'lang' + (S.ui === l ? ' on' : ''), lang: l, 'aria-pressed': S.ui === l ? 'true' : 'false', onclick: () => setUi(l), text: NATIVE[l] }))));
+  // The same header as the rest of the site: the logo, the same links, and the language buttons for this page.
+  const header = () => el('header', { class: 'top' },
+    el('a', { class: 'mark', href: '/', 'aria-label': '2ACE' }, el('img', { src: '/assets/logo-black.png', alt: '2ACE', width: '107', height: '26', style: 'display:block;height:26px;width:auto' })),
+    el('nav', { class: 'site', 'aria-label': 'Site' },
+      el('a', { href: '/about', text: t().navAbout }), el('a', { href: '/calculator', text: t().navCalc }), el('a', { href: '/book', class: 'on', 'aria-current': 'page', text: t().navBook }),
+      el('a', { href: '/news', text: t().navNews }), el('a', { href: '/quote', text: t().navPricing })),
+    el('nav', { class: 'langs', 'aria-label': t().language }, LANGS.map((l) => el('button', { type: 'button', class: 'lang' + (S.ui === l ? ' on' : ''), lang: l, 'aria-pressed': S.ui === l ? 'true' : 'false', onclick: () => setUi(l), text: NATIVE[l] }))));
   const tzPicker = () => {
     let zones = [S.tz]; try { if (Intl.supportedValuesOf) zones = Intl.supportedValuesOf('timeZone'); } catch { /* old browser */ }
     if (!zones.includes(S.tz)) zones = [S.tz, ...zones];

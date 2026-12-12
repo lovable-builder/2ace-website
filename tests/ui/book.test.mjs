@@ -87,6 +87,6 @@ ok('a meeting that has started cannot be changed', /already taken place or start
 H.get = () => ({ status: 404, body: { error: 'Booking not found' } }); await start(root(), { search: '?t=wrong&lang=en' }); await tick(80);
 ok('a wrong link says the booking was not found', /could not find this booking/.test(text()));
 H.get = () => ({ body: { booking: bkg({ ref: '<img src=x onerror=alert(1)>', meeting_link: null }), minutes: 30, can_change: true } }); await start(root(), { search: '?t=tok&lang=en' }); await tick(80);
-ok('nothing from the server is ever inserted as markup', !document.querySelector('img') && /<img/.test(text()));
+ok('nothing from the server is ever inserted as markup', ![...document.querySelectorAll('img')].some((i) => i.getAttribute('src') !== '/assets/logo-black.png') && /<img/.test(text()));
 
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
