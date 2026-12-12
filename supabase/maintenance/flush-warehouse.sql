@@ -4,8 +4,8 @@
 -- DELETED   products, barcodes, listings (and AI usage), shop connections, delivery notices and boxes, receipts, discrepancies,
 --           stock and the whole stock history, locations and their assignments, orders (lines, pick/pack, parcels, shipments,
 --           labels, shipping charges), returns, customer approvals and change requests.
--- KEPT      customer accounts (organizations, members, profiles), staff, plans, subscriptions, agreements, prices and settings,
---           carrier connections, domains, leads, appointments, requests, and the audit log.
+-- KEPT      customer accounts (organizations, members, profiles), staff, prices and settings,
+--           carrier connections, leads, appointments, requests, and the audit log.
 -- Photos and label files in storage are NOT touched by SQL; they are removed afterwards through the Storage API.
 -- It all runs in one transaction: if anything fails, nothing is deleted.
 

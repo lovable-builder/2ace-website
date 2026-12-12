@@ -157,24 +157,15 @@ ok('after acceptance the flag is gone and the order can ship with its label', (a
 ok('accepting an order that has no difference is refused, and customers cannot accept', /no parcel difference/.test((await W(`select public.accept_label_mismatch($1)`, [OD.id])).err ?? '') && !!(await call(ua, 'aal1', `select public.accept_label_mismatch($1)`, [OE2.id])).err);
 ok('a bought label by the customer shows in staff screens as bought by the customer', (await one(`select buyer_role from public.shipments where order_id=$1 and status='purchased'`, [OB.id]))[0].buyer_role === 'customer');
 
-// ---- adding customers in the admin panel: activate a company with one managed service ----
+// ---- adding customers in the admin panel: activating makes the company active (no plan, no note) ----
 const dd = async (q, p = []) => (await db.query(q, p)).rows;
 const uD = await mk('d@t.pl', { company: 'Org D' }); const orgD = await orgOf(uD);
-ok('a person invited with company details starts as a pending company (nothing ships yet)', (await dd(`select status from public.organizations where id=$1`, [orgD]))[0].status === 'pending' && (await dd(`select public.org_fulfil_mode($1) m`, [orgD]))[0].m === 'storage');
-await dd(`select public.admin_activate_customer($1, '  Pick and pack, 24 h cut-off  ')`, [orgD]);
-{ const pl = await dd(`select config, monthly_pln, once_pln, status from public.plans where org_id=$1 and status='active'`, [orgD]); ok('activating makes the company active with one managed service and the trimmed note', (await dd(`select status from public.organizations where id=$1`, [orgD]))[0].status === 'active' && pl.length === 1 && pl[0].config.service === 'managed' && pl[0].config.note === 'Pick and pack, 24 h cut-off' && pl[0].monthly_pln === 0 && pl[0].once_pln === 0); }
-ok('the company is then pay as you go, so it can ship', (await dd(`select public.org_fulfil_mode($1) m`, [orgD]))[0].m === 'payg');
-await dd(`select public.admin_activate_customer($1, null)`, [orgD]);
-ok('activating again replaces the service: one live record, the old one cancelled, no note', (await dd(`select count(*)::int c from public.plans where org_id=$1 and status='active'`, [orgD]))[0].c === 1 && (await dd(`select count(*)::int c from public.plans where org_id=$1 and status='canceled'`, [orgD]))[0].c === 1 && (await dd(`select config from public.plans where org_id=$1 and status='active'`, [orgD]))[0].config.note === undefined);
-await dd(`select public.admin_set_service_note($1, 'Returns included')`, [orgD]);
-ok('the note can be changed', (await dd(`select config->>'note' n from public.plans where org_id=$1 and status='active'`, [orgD]))[0].n === 'Returns included');
-await dd(`select public.admin_set_service_note($1, '   ')`, [orgD]);
-ok('an empty note removes it', (await dd(`select config ? 'note' h from public.plans where org_id=$1 and status='active'`, [orgD]))[0].h === false);
-ok('a note is cut to 500 characters', await (async () => { await dd(`select public.admin_set_service_note($1, repeat('x', 900))`, [orgD]); return (await dd(`select length(config->>'note') l from public.plans where org_id=$1 and status='active'`, [orgD]))[0].l === 500; })());
-await dd(`insert into public.plans (org_id, config, monthly_pln, once_pln, status) values ($1,'{"pallets":2}'::jsonb,70,0,'active')`, [orgB]);
-ok('a note is refused for a customer that has no managed service', /no managed service/.test((await direct(`select public.admin_set_service_note($1, 'x')`, [orgB])).err || ''));
+ok('a person invited with company details starts as a pending company', (await dd(`select status from public.organizations where id=$1`, [orgD]))[0].status === 'pending');
+await dd(`select public.admin_activate_customer($1, 'an old note is ignored')`, [orgD]);
+ok('activating makes the company active, and it is pay as you go so it can ship', (await dd(`select status from public.organizations where id=$1`, [orgD]))[0].status === 'active' && (await dd(`select public.org_fulfil_mode($1) m`, [orgD]))[0].m === 'payg');
+ok('the old plan tables and the service note function are gone', (await dd(`select count(*)::int c from information_schema.tables where table_schema='public' and table_name in ('plans','subscriptions','agreements','domain_orders')`))[0].c === 0 && (await dd(`select count(*)::int c from pg_proc where proname='admin_set_service_note'`))[0].c === 0);
 ok('an unknown company is refused', /Customer not found/.test((await direct(`select public.admin_activate_customer('00000000-0000-0000-0000-000000000000', null)`)).err || ''));
-ok('customers cannot call either function', !!(await call(ua, 'aal1', `select public.admin_activate_customer('${orgA}', null)`)).err && !!(await call(ua, 'aal1', `select public.admin_set_service_note('${orgA}', 'x')`)).err);
+ok('customers cannot call it', !!(await call(ua, 'aal1', `select public.admin_activate_customer('${orgA}', null)`)).err);
 ok('staff cannot call them directly either (only the server can)', !!(await call(admin, 'aal2', `select public.admin_activate_customer('${orgA}', null)`)).err);
 ok('anonymous visitors cannot', !!(await asAnon(`select public.admin_activate_customer('${orgA}', null)`)).err);
 

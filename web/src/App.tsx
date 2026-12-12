@@ -61,11 +61,7 @@ function Entry() {
     const q = new URLSearchParams(search);
     const signed = !!currentSession();
     const need = (to: string) => { if (signed) nav(to, { replace: true }); else leave.to(loginUrl('/app' + to.replace(/\?.*$/, ''))); };
-    const co = q.get('checkout'), dom = q.get('domain'), view = q.get('view');
-    if (co === 'success' || co === 'cancelled') need('/dashboard');
-    else if (dom === 'success' || dom === 'cancelled') need('/dashboard/domain?domain=' + dom);
-    else if (q.get('tab') === 'domain') need('/dashboard/domain');
-    else if (view === 'dash') need('/dashboard');
+    if (q.get('checkout') || q.get('domain') || q.get('tab') || q.get('view') === 'dash') need('/dashboard');
     else nav('/dashboard', { replace: true });
   }, [nav, search]);
   return null;

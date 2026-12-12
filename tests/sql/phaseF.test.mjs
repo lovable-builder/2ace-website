@@ -96,7 +96,6 @@ const begin = (u, aal, oid, over = {}) => call(u, aal, 'select public.begin_ship
 
 
 let planTick = 0;   // each plan gets its own moment, as in real life
-const plan = (org, config) => db.query(`insert into public.plans (org_id, config, monthly_pln, once_pln, status, created_at) values ($1,$2::jsonb,1000,0,'active', now() + ($3 || ' seconds')::interval)`, [org, JSON.stringify(config), String(++planTick)]);
 const packQty = async () => Number((await one(`select coalesce(sum(on_hand),0)::int n from public.stock_levels where location_id=$1`, [PK]))[0].n);
 const uuid = () => crypto.randomUUID();
 const pdf = (org, ord) => `${org}/${ord}/${uuid()}.pdf`;
@@ -104,7 +103,6 @@ const upload = (u, aal, path) => call(u, aal, `insert into storage.objects (buck
 const putFile = (path) => db.query(`insert into storage.objects (bucket_id, name) values ('labels', $1)`, [path]);   // as the service would, bypassing the policy
 const svc = async (q, p = []) => { await db.exec('savepoint sv'); try { await db.exec('set local role service_role'); const r = await db.query(q, p); await db.exec('reset role'); await db.exec('release savepoint sv'); return { rows: r.rows }; } catch (e) { await db.exec('rollback to savepoint sv'); await db.exec('reset role'); return { err: e.message }; } };
 const attach = (org, ord, path, name, size, tr, carrier, actor = ua) => svc('select public.attach_own_label($1,$2,$3,$4,$5,$6::text[],$7,$8) r', [org, ord, path, name, size, tr, carrier, actor]);
-await plan(orgA, { m2: 10, pkgs: { payg: true } });
 await stock(orgA, S1, 40, B1); await stock(orgA, S2, 20, B2);
 const oA = (await order(ua, 'aal1', orgA, 'L-1', [{ product_id: S1, qty: 2 }])).rows[0].r.id;
 const oB = (await order(ub, 'aal1', orgB, 'LB-1', [])).rows?.[0]?.r?.id;
@@ -137,11 +135,11 @@ ok('a second label replaces the first, which is voided and its file path handed 
 ok('tracking numbers alone are enough', !(await attach(orgA, oA, null, null, null, ['ONLY1234'], 'DPD')).err);
 ok('the customer sees their own label, another customer does not', (await as(ua, 'aal1', 'select id from public.own_labels')).rows.length === 3 && (await as(ub, 'aal1', 'select id from public.own_labels')).rows.length === 0 && (await as(support, 'aal2', 'select id from public.own_labels')).rows.length === 3);
 ok('nobody writes labels directly', !!(await call(ua, 'aal1', `delete from public.own_labels`)).err && !!(await call(admin, 'aal2', `update public.own_labels set voided_at = null`)).err);
-// ---- the plan decides ----
-await db.query(`update public.plans set status='canceled' where org_id=$1`, [orgA]);
-ok('a customer with no active plan cannot attach labels', /does not include fulfilment/.test((await attach(orgA, oA, null, null, null, ['TRACK123'], null)).err || ''));
-await plan(orgA, { m2: 10, pkgs: { ful: true } });
-ok('on full fulfilment they can too (per order choice)', !(await attach(orgA, oA, null, null, null, ['TRACK124'], null)).err);
+// ---- the mode decides (storage only is now just an admin test switch) ----
+await db.query(`insert into public.org_shipping_settings (org_id, fulfil_mode_override) values ($1,'storage') on conflict (org_id) do update set fulfil_mode_override = 'storage'`, [orgA]);
+ok('a customer switched to storage only cannot attach labels', /does not include fulfilment/.test((await attach(orgA, oA, null, null, null, ['TRACK123'], null)).err || ''));
+await db.query(`update public.org_shipping_settings set fulfil_mode_override = null where org_id=$1`, [orgA]);
+ok('back on pay as you go they can again', !(await attach(orgA, oA, null, null, null, ['TRACK124'], null)).err);
 // ---- removing ----
 ok('only the service can remove a label', !!(await call(ua, 'aal1', 'select public.remove_own_label($1,$2,$3)', [orgA, oA, ua])).err);
 ok('removing voids it and clears the order\'s label source', !(await svc('select public.remove_own_label($1,$2,$3) r', [orgA, oA, ua])).err && (await one('select label_source from public.orders where id=$1', [oA]))[0].label_source === null && (await one('select count(*)::int n from public.own_labels where order_id=$1 and voided_at is null', [oA]))[0].n === 0);

@@ -14,19 +14,16 @@ Deno.serve(withMonitoring('my-invoices', async (req) => {
   if (!me.customer) return json(req, { invoices: [], subscription: null });
 
   try {
-    const [inv, subs] = await Promise.all([
-      stripe.invoices.list({ customer: me.customer, limit: 24 }),
-      stripe.subscriptions.list({ customer: me.customer, status: 'all', limit: 1 }),
-    ]);
-    const s = subs.data[0] as unknown as (Stripe.Subscription & { current_period_end?: number }) | undefined;
-    const periodEnd = s?.current_period_end ?? (s?.items?.data?.[0] as unknown as { current_period_end?: number })?.current_period_end;
+    const inv = await stripe.invoices.list({ customer: me.customer, limit: 24 });
+    // Invoices of the old monthly plans (Stripe subscriptions) are not shown; they stay in Stripe as accounting records.
+    const isPlanInvoice = (i: Stripe.Invoice) => !!((i as unknown as { subscription?: unknown }).subscription ?? (i as unknown as { parent?: { subscription_details?: unknown } }).parent?.subscription_details);
     return json(req, {
-      invoices: inv.data.filter((i) => i.status !== 'draft').map((i) => ({
+      invoices: inv.data.filter((i) => i.status !== 'draft' && !isPlanInvoice(i)).map((i) => ({
         id: i.id, number: i.number, created: i.created, currency: i.currency, status: i.status,
         total: i.total, amount_paid: i.amount_paid, amount_due: i.amount_due,
         hosted_invoice_url: i.hosted_invoice_url, invoice_pdf: i.invoice_pdf,
       })),
-      subscription: s ? { status: s.status, cancel_at_period_end: s.cancel_at_period_end, current_period_end: periodEnd ?? null } : null,
+      subscription: null,
     });
   } catch (e) {
     console.error(e);

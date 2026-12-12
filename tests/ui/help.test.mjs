@@ -17,7 +17,7 @@ ok('every contents link points at a real section', [...d.querySelectorAll('#tocl
 const src = fs.readFileSync(ROOT + '/supabase/functions/_shared/helpContent.ts', 'utf8');
 const STAFF = JSON.parse(/STAFF_GUIDE = (".*?");\n/s.exec(src)[1]), OWNER = JSON.parse(/OWNER_GUIDE = (".*?");\n/s.exec(src)[1]);
 const sd = new JSDOM(STAFF, { runScripts: 'dangerously' }); await wait(100);
-ok('staff guide has 21 sections with a working contents list', sd.window.document.querySelectorAll('article section').length === 21 && sd.window.document.querySelectorAll('#toclinks a').length === 21);
+ok('staff guide has 20 sections with a working contents list', sd.window.document.querySelectorAll('article section').length === 20 && sd.window.document.querySelectorAll('#toclinks a').length === 20);
 ok('the guides cover listings, the shop link and the dashboard without separate Imports or Tracking tabs', /Put your products on sale/.test(d.body.textContent) && /Your shop connection/.test(d.body.textContent) && !/Imports, Shipment tracking/.test(d.body.textContent) && /Listings review/.test(sd.window.document.body.textContent) && /Shop link and orders from a shop/.test(sd.window.document.body.textContent));
 ok('staff guide covers roles, receiving and approvals', /Roles and signing in/.test(STAFF) && /Receive a delivery/.test(STAFF) && /Approvals/.test(STAFF));
 ok('staff guide does not carry the owner setup section', !/HOSTINGER_API_TOKEN|supabase db push/.test(STAFF));

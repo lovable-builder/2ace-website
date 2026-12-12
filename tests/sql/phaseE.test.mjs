@@ -95,17 +95,12 @@ const mkPacked = async (ref, lines) => {
 const begin = (u, aal, oid, over = {}) => call(u, aal, 'select public.begin_shipment($1,$2,$3,$4,$5,$6,$7,$8,$9) r', [oid, over.env ?? 'sandbox', over.svc ?? 12056165, 'inpost', 'InPost Paczkomat', over.net ?? 10, over.gross ?? 12.3, 23, over.markup ?? 30]);
 
 let planTick = 0;   // every plan gets its own moment, as it would in real life (a transaction otherwise gives them all the same time)
-const plan = (org, config, status = 'active') => db.query(`insert into public.plans (org_id, config, monthly_pln, once_pln, status, created_at) values ($1,$2::jsonb,1000,0,$3, now() + ($4 || ' seconds')::interval)`, [org, JSON.stringify(config), status, String(++planTick)]);
 const mode = async (org) => (await one('select public.org_fulfil_mode($1) m', [org]))[0].m;
 const setOrg = (u, aal, org, patch) => call(u, aal, 'select public.set_org_shipping($1,$2::jsonb)', [org, JSON.stringify(patch)]);
 const cfg = async (org) => (await one('select * from public.org_shipping_settings where org_id=$1', [org]))[0];
 
 // ---- the mode of a customer ----
-ok('a customer with no plan is on storage only', await mode(orgA) === 'storage');
-await plan(orgA, { m2: 10, pkgs: { ful: true } }, 'checkout'); ok('a plan still in checkout does not count', await mode(orgA) === 'storage');
-await plan(orgA, { m2: 10, pkgs: {} }); ok('any active plan makes the customer pay as you go: there is nothing else to choose', await mode(orgA) === 'payg');
-await plan(orgB, { storageType: 'pallet', qty: 12, pkgs: {} }); ok('an old-format plan is pay as you go too', await mode(orgB) === 'payg');
-await plan(orgA, { m2: 10, pkgs: { payg: true } });
+ok('every customer is pay as you go: there are no plans any more', await mode(orgA) === 'payg' && await mode(orgB) === 'payg');
 // ---- who can read the mode ----
 ok('a member reads their own mode', (await call(ua, 'aal1', 'select public.my_fulfil_mode($1) m', [orgA])).rows?.[0]?.m === 'payg');
 ok('another customer cannot read it', !!(await call(ub, 'aal1', 'select public.my_fulfil_mode($1)', [orgA])).err);
@@ -134,7 +129,7 @@ await setOrg(admin, 'aal2', orgA, { fulfil_mode_override: '' }); ok('clearing it
 await stock(orgA, S1, 30, B1);
 const oP = await order(ua, 'aal1', orgA, 'M-1', [{ product_id: S1, qty: 1 }]);
 ok('an order is stamped with the customer\'s mode when it is placed', (await one('select fulfil_mode from public.orders where id=$1', [oP.rows[0].r.id]))[0].fulfil_mode === 'payg');
-await plan(orgA, { m2: 10, pkgs: {} }); await setOrg(admin, 'aal2', orgA, { fulfil_mode_override: 'storage' });
+await setOrg(admin, 'aal2', orgA, { fulfil_mode_override: 'storage' });
 ok('a later change of mode does not change an order already placed', (await one('select fulfil_mode from public.orders where id=$1', [oP.rows[0].r.id]))[0].fulfil_mode === 'payg');
 const oF = await order(ua, 'aal1', orgA, 'M-2', [{ product_id: S1, qty: 1 }]);
 ok('but the next order follows the new mode', (await one('select fulfil_mode from public.orders where id=$1', [oF.rows[0].r.id]))[0].fulfil_mode === 'storage'); await setOrg(admin, 'aal2', orgA, { fulfil_mode_override: '' });

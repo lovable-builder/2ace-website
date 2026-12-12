@@ -1,6 +1,6 @@
 import { el, clear, table, statusPill, pill, field, fmtDate, toast, confirmBox } from './ui.js';
 
-const ROLE_HELP = { admin: 'Everything, including staff and billing changes', support: 'Customers, requests, domains', warehouse: 'Stock, inbound, orders, returns (tools arrive in phase B)' };
+const ROLE_HELP = { admin: 'Everything, including staff and billing changes', support: 'Customers and requests', warehouse: 'Stock, inbound, orders, returns (tools arrive in phase B)' };
 export async function render(ctx, root) {
   clear(root).append(el('h1', { text: 'Staff' }), el('p', { class: 'muted', text: 'Loading…' }));
   let staff;

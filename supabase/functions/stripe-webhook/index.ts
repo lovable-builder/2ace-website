@@ -2,8 +2,6 @@ import Stripe from 'npm:stripe';
 import { withMonitoring } from '../_shared/monitor.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { sendEmail, layout, esc } from '../_shared/email.ts';
-import { createDomainOrder } from '../_shared/domainOrder.ts';
-import { recurringMonthlyPLN } from '../_shared/stripeTotals.ts';
 import { onInvoiceCreated, onInvoiceEvent, type UsageDeps } from '../_shared/usageBilling.ts';
 
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY')!);
@@ -19,32 +17,6 @@ const usage: UsageDeps = {
   event: async (inv, ev) => { const { data, error } = await db.rpc('usage_invoice_event', { p_invoice: inv, p_event: ev }); if (error) throw new Error(error.message); return Number(data ?? 0); },
   alert: async (subject, html) => { try { await sendEmail({ to: Deno.env.get('LEAD_NOTIFY_TO') ?? 'hello@2ace.pl', subject, html: layout(subject, html) }); } catch (_e) { /* the log has it */ } },
 };
-
-async function setOrg(orgId: string | undefined | null, status: string) {
-  if (orgId) await db.from('organizations').update({ status }).eq('id', orgId);
-}
-
-async function syncSub(sub: Stripe.Subscription) {
-  const orgId = sub.metadata?.org_id;
-  if (!orgId) return;
-  const end = (sub as unknown as { current_period_end?: number }).current_period_end
-    ?? (sub.items?.data?.[0] as unknown as { current_period_end?: number })?.current_period_end;
-  await db.from('subscriptions').upsert({
-    stripe_subscription_id: sub.id, org_id: orgId, status: sub.status,
-    current_period_end: end ? new Date(end * 1000).toISOString() : null, updated_at: new Date().toISOString(),
-  });
-  // Keep the plan's monthly price equal to what Stripe really bills, so the dashboard can never show a different amount than the invoices.
-  if (sub.status === 'active' || sub.status === 'trialing') {
-    const billed = recurringMonthlyPLN(sub);
-    const { data: pl } = await db.from('plans').select('id, monthly_pln').eq('org_id', orgId).eq('status', 'active').order('created_at', { ascending: false }).limit(1).maybeSingle();
-    if (pl && billed > 0 && pl.monthly_pln !== billed) {
-      console.warn('plan monthly differs from Stripe, aligning', orgId, pl.monthly_pln, '->', billed);
-      await db.from('plans').update({ monthly_pln: billed }).eq('id', pl.id);
-    }
-  }
-  const map: Record<string, string> = { active: 'active', trialing: 'active', past_due: 'past_due', unpaid: 'past_due', canceled: 'canceled', incomplete_expired: 'canceled' };
-  if (map[sub.status]) await setOrg(orgId, map[sub.status]);
-}
 
 Deno.serve(withMonitoring('stripe-webhook', async (req) => {
   const sig = req.headers.get('stripe-signature');
@@ -64,40 +36,13 @@ Deno.serve(withMonitoring('stripe-webhook', async (req) => {
 
   try {
     switch (event.type) {
-      case 'checkout.session.completed':
-      case 'checkout.session.async_payment_succeeded': {
-        const s = event.data.object as Stripe.Checkout.Session;
-        if (s.payment_status === 'paid' || s.payment_status === 'no_payment_required') {
-          if (s.metadata?.kind === 'domain') {
-            await createDomainOrder({ orgId: s.metadata.org_id, planId: null, name: s.metadata.domain, email: s.customer_details?.email ?? '', sessionId: s.id });
-            break;
-          }
-          const orgId = s.metadata?.org_id ?? s.client_reference_id;
-          await setOrg(orgId, 'active');
-          if (s.metadata?.plan_id) await db.from('plans').update({ status: 'active' }).eq('id', s.metadata.plan_id);
-          if (typeof s.subscription === 'string') await syncSub(await stripe.subscriptions.retrieve(s.subscription));
-          if (s.metadata?.domain) await createDomainOrder({ orgId: (s.metadata?.org_id ?? s.client_reference_id) as string, planId: s.metadata?.plan_id ?? null, name: s.metadata.domain, email: s.customer_details?.email ?? '', sessionId: s.id });
-        }
-        break;
-      }
-      case 'checkout.session.async_payment_failed': {
-        const s = event.data.object as Stripe.Checkout.Session;
-        if (s.metadata?.plan_id) await db.from('plans').update({ status: 'draft' }).eq('id', s.metadata.plan_id);
-        break;
-      }
-      case 'customer.subscription.updated':
-      case 'customer.subscription.deleted':
-        await syncSub(event.data.object as Stripe.Subscription);
-        break;
       case 'invoice.created': { const inv = event.data.object as Stripe.Invoice; await onInvoiceCreated(usage, { id: inv.id as string, customer: typeof inv.customer === 'string' ? inv.customer : inv.customer?.id ?? null, status: inv.status, billing_reason: inv.billing_reason }); break; }
       case 'invoice.finalized':
       case 'invoice.voided': await onInvoiceEvent(usage, event.type, (event.data.object as Stripe.Invoice).id as string); break;
       case 'invoice.paid':
       case 'invoice.payment_failed': {
-        const inv = event.data.object as Stripe.Invoice & { subscription?: string | null };
+        const inv = event.data.object as Stripe.Invoice;
         if (event.type === 'invoice.paid') await onInvoiceEvent(usage, 'invoice.paid', inv.id as string);
-        const subId = inv.subscription ?? (inv as unknown as { parent?: { subscription_details?: { subscription?: string } } }).parent?.subscription_details?.subscription;
-        if (subId) await syncSub(await stripe.subscriptions.retrieve(subId));
         if (inv.customer_email) {
           const paid = event.type === 'invoice.paid';
           const money = ((paid ? inv.amount_paid : inv.amount_due) / 100).toFixed(2) + ' ' + inv.currency.toUpperCase();
@@ -107,7 +52,7 @@ Deno.serve(withMonitoring('stripe-webhook', async (req) => {
             subject: paid ? `Payment received: ${money}` : 'Payment failed: action needed',
             html: layout(paid ? 'Payment received' : 'We could not take your payment',
               paid ? `<p>Thank you. We received <b>${esc(money)}</b>${inv.number ? ` for invoice ${esc(inv.number)}` : ''}.</p>${link}`
-                   : `<p>Your payment of <b>${esc(money)}</b> did not go through. Please update your payment method in your account to keep your plan active.</p>${link}`),
+                   : `<p>Your payment of <b>${esc(money)}</b> did not go through. Please pay it from the invoice link or contact us.</p>${link}`),
           });
         }
         break;

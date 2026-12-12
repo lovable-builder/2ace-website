@@ -18,9 +18,6 @@
   .mark { display: block; margin: 0 0 32px; font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 118; font-weight: 800; font-size: 26px; letter-spacing: 0.02em; color: var(--ink); text-decoration: none; }
   h1 { font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 112; font-weight: 800; font-size: 34px; line-height: 1; letter-spacing: -0.02em; margin: 0 0 8px; }
   .sub { margin: 0 0 24px; font-size: 15px; line-height: 1.5; color: rgba(11,12,14,0.66); }
-  .tabs { display: flex; gap: 2px; padding: 3px; margin: 0 0 24px; border: 1px solid rgba(11,12,14,0.18); border-radius: 3px; }
-  .tabs button { flex: 1; border: 0; cursor: pointer; padding: 10px 12px; border-radius: 2px; background: transparent; color: rgba(11,12,14,0.7); font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; }
-  .tabs button[aria-selected="true"] { background: var(--ink); color: var(--paper); }
   form { display: grid; gap: 14px; }
   label { display: grid; gap: 6px; font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(11,12,14,0.6); }
   select { font: 15px 'IBM Plex Sans', sans-serif; letter-spacing: 0; text-transform: none; padding: 14px 15px; border: 1px solid rgba(11,12,14,0.25); border-radius: 2px; background: #fff; color: var(--ink); }
@@ -52,40 +49,13 @@
   <section id="v-auth">
     <h1 id="title">Welcome back</h1>
     <p class="sub" id="sub">Log in to see your stock and orders.</p>
-    <!-- Self-service sign-up is off: customers are created by 2ACE and get an invitation email. The tabs and the sign-up form stay, hidden. -->
-    <div class="tabs" role="tablist" hidden data-self-serve style="display:none">
-      <button type="button" role="tab" id="t-in" aria-selected="true">Log in</button>
-      <button type="button" role="tab" id="t-up" aria-selected="false">Create account</button>
-    </div>
-
+    <!-- Customers are created by 2ACE and get an invitation email: there is no sign-up here. -->
     <form id="f-in" novalidate>
       <label>Email<input id="in-email" type="email" autocomplete="email" required></label>
       <label>Password<input id="in-pw" type="password" autocomplete="current-password" required></label>
       <button class="go" type="submit">Log in</button>
       <div class="row"><button class="link" type="button" id="forgot">Forgot password?</button></div>
       <p class="fine">New customer? <a href="/quote">Request pricing</a> and we will set up your account.</p>
-    </form>
-
-    <form id="f-up" class="hidden" novalidate>
-      <fieldset><legend>You</legend>
-        <label>Full name<input id="up-name" type="text" autocomplete="name" required></label>
-        <label>Work email<input id="up-email" type="email" autocomplete="email" required></label>
-        <label>Phone (optional)<input id="up-phone" type="tel" autocomplete="tel"></label>
-        <label>Password (min 8 characters)<input id="up-pw" type="password" autocomplete="new-password" minlength="8" required></label>
-      </fieldset>
-      <fieldset><legend>Your company</legend>
-        <label>Company name<input id="up-company" type="text" autocomplete="organization" required></label>
-        <label>Country<select id="up-country" autocomplete="country" required></select></label>
-        <label id="up-regl" hidden>Voivodeship (województwo)<select id="up-region"></select></label>
-        <label id="up-taxl">Tax / VAT number <input id="up-tax" type="text" autocomplete="off"></label>
-        <label>Street and number<input id="up-addr" type="text" autocomplete="street-address"></label>
-        <div class="two">
-          <label>Postal code<input id="up-zip" type="text" autocomplete="postal-code"></label>
-          <label>City<input id="up-city" type="text" autocomplete="address-level2"></label>
-        </div>
-      </fieldset>
-      <p class="fine">By creating an account you agree to our <a href="/terms" target="_blank" rel="noopener">terms</a> and acknowledge our <a href="/privacy" target="_blank" rel="noopener">privacy policy</a>.</p>
-      <button class="go" type="submit">Create account</button>
     </form>
 
     <p class="msg" id="msg" role="status" aria-live="polite"></p>
@@ -106,7 +76,6 @@
 
 <script src="/config.js"></script>
 <script src="/assets/monitor.js"></script>
-<script src="countries.js?v=3"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
   // Read the address before the Supabase client sees it: the client removes the #type=... part once it has used it.
@@ -124,18 +93,6 @@
   const say = (el, text, kind) => { el.textContent = text; el.className = 'msg ' + (kind || ''); };
   const busy = (form, on) => form.querySelectorAll('button').forEach((b) => { b.disabled = on; });
 
-  function mode(up) {
-    $('t-in').setAttribute('aria-selected', String(!up));
-    $('t-up').setAttribute('aria-selected', String(up));
-    $('f-in').classList.toggle('hidden', up);
-    $('f-up').classList.toggle('hidden', !up);
-    $('title').textContent = up ? 'Create your account' : 'Welcome back';
-    $('sub').textContent = up ? 'One account for your plan, stock, orders and billing.' : 'Log in to see your stock and orders.';
-    say($('msg'), '');
-  }
-  $('t-in').onclick = () => mode(false);
-  $('t-up').onclick = () => mode(true);
-
   const nice = (e) => /invalid login/i.test(e.message) ? 'Wrong email or password.'
     : /not confirmed/i.test(e.message) ? 'Please confirm your email first. Check your inbox for the link.'
     : /already registered/i.test(e.message) ? 'That email already has an account. Try logging in.'
@@ -151,31 +108,6 @@
     busy($('f-in'), false);
     if (error) return say($('msg'), nice(error), 'err');
     location.href = NEXT;
-  });
-
-  fillCountrySelect($('up-country'), $('up-taxl'), $('up-tax'));
-  bindRegion($('up-country'), $('up-regl'), $('up-region'));
-
-  $('f-up').addEventListener('submit', async (ev) => {
-    ev.preventDefault();
-    const v = (id) => $(id).value.trim();
-    const email = v('up-email'), password = $('up-pw').value;
-    if (!v('up-name')) return say($('msg'), 'Enter your full name.', 'err');
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return say($('msg'), 'Enter a valid email.', 'err');
-    if (password.length < 8) return say($('msg'), 'Use at least 8 characters for the password.', 'err');
-    if (!v('up-company')) return say($('msg'), 'Enter your company name.', 'err');
-    if (!v('up-country')) return say($('msg'), 'Select your country.', 'err');
-    if (v('up-country') === 'PL' && !v('up-region')) return say($('msg'), 'Select your voivodeship.', 'err');
-    busy($('f-up'), true); say($('msg'), 'Creating account...');
-    const data = { full_name: v('up-name'), phone: v('up-phone'), company: v('up-company'), country: v('up-country'),
-                   vat_id: v('up-tax'), region: v('up-region'), address_line: v('up-addr'), postal_code: v('up-zip'), city: v('up-city') };
-    const { data: out, error } = await sb.auth.signUp({ email, password, options: { data, emailRedirectTo: location.origin + '/login?next=' + encodeURIComponent(NEXT) } });
-    busy($('f-up'), false);
-    if (error) return say($('msg'), nice(error), 'err');
-    // Supabase returns an empty identities list (not an error) for an already-registered email.
-    if (out.user && out.user.identities && out.user.identities.length === 0) return say($('msg'), nice({ message: 'already registered' }), 'err');
-    if (out.session) { location.href = NEXT; return; }
-    say($('msg'), 'Check your inbox. We sent a confirmation link to ' + email + '.', 'ok');
   });
 
   $('forgot').onclick = async () => {

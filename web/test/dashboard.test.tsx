@@ -17,7 +17,7 @@ function app(path: string, extra: Record<string, Handler> = {}) {
 }
 
 describe('overview', () => {
-  it('greets the company, shows the live plan, the journey of the goods and the checklist', async () => {
+  it('greets the company, shows the journey of the goods and the checklist (no plan box)', async () => {
     app('/dashboard', {
       'GET /rest/v1/inbound_bookings': () => [{ id: 'b1', ref: 'IN-1', status: 'booked', inbound_lines: [] }],
       'GET /rest/v1/orders': () => [ORDER({}), ORDER({ id: 'or2', status: 'held' }), ORDER({ id: 'or3', status: 'shipped', shipped_at: new Date().toISOString() })],
@@ -33,7 +33,8 @@ describe('overview', () => {
     expect(text()).toContain('1 order is on hold because some stock is missing.');
     const steps = document.querySelectorAll('.checklist .step.done');
     expect(steps).toHaveLength(2);   // products added, delivery booked
-    expect(text()).toContain('Charged per use, as agreed');
+    expect(screen.queryByText('Your service')).toBeNull();
+    expect(text()).not.toContain('Charged per use');
   });
 
   it('before anything loads the journey shows dashes, not made-up zeros; tapping a step opens its tab', async () => {
