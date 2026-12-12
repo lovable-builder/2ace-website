@@ -88,7 +88,7 @@ export function WarehouseProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(async () => {
     const org = orgRef.current;
     if (!org) return;
-    try { const d = await loadWarehouse(org); if (orgRef.current === org) setData(d); }
+    try { const d = await loadWarehouse(org); if (orgRef.current === org) setData(d); window.dispatchEvent(new Event('warehouse-changed')); }   // the menu dots follow
     catch (e) { setData((x) => ({ ...x, loaded: true, err: errText(e) })); }
   }, []);
   useEffect(() => {

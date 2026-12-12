@@ -19,7 +19,7 @@ async function scenario(name, { role, factors, meResponses }) {
       mfa: { listFactors: async () => ({ data: factors }), enroll: async () => { log.push('enroll'); return { data: { id: 'f-new', totp: { qr_code: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg"/>', secret: 'JBSWY3DPEHPK3PXP' } } }; },
         challengeAndVerify: async ({ factorId, code }) => { log.push('verify:' + factorId + ':' + code); return code === '123456' ? { data: {}, error: null } : { error: { message: 'bad' } }; }, unenroll: async ({ factorId }) => { log.push('unenroll:' + factorId); } },
     },
-    from: () => { const q = { select: () => q, eq: () => q, in: () => q, then: (r) => r({ count: 0, data: [] }) }; return q; }, rpc: async () => ({ data: [] }) }) };
+    from: (t) => { const q = { select: () => q, eq: () => q, in: () => q, gt: (c, v) => { log.push('gt:' + t + ':' + c); return q; }, or: () => q, then: (r) => r({ count: (globalThis.__counts || {})[t] || 0, data: [] }) }; return q; }, rpc: async () => ({ data: [] }) }) };
   globalThis.fetch = async (url, init) => { const b = JSON.parse(init.body); log.push('api:' + b.action);
     if (b.action === 'me') { const r = meResponses[Math.min(meCalls++, meResponses.length - 1)]; return { ok: r.status < 400, status: r.status, json: async () => r.body }; }
     if (b.action === 'staff.directory') return { ok: true, status: 200, json: async () => ({ staff: [] }) };
@@ -40,6 +40,13 @@ ok('right code verifies, refreshes the token and loads the panel', s.log.include
 const navTxt = [...document.querySelectorAll('.side a')].map((a) => a.textContent).join('|');
 ok('admin menu has every section', navTxt === 'Overview|Customers|Requests|Appointments|Approvals|Listings|Orders|Returns|Inbound|Stock|Products|Discrepancies|Locations|Billing|Shipping|Shop link|Staff|Audit log|Help|Scan app ↗', navTxt);
 ok('the menu is grouped under headings', [...document.querySelectorAll('.side .grp')].map((x) => x.textContent).join('|') === 'Customers|Warehouse|Settings|More');
+{ globalThis.__counts = { inbound_bookings: 2, organizations: 1 }; window.dispatchEvent(new window.Event("hashchange")); await tick(80);
+  const dot = (label) => [...document.querySelectorAll('.side a')].find((a) => a.firstChild.textContent === label)?.querySelector('.dot')?.textContent;
+  ok('a sent delivery notice puts a red number on Inbound, a new customer on Customers; nothing on Stock', dot('Inbound') === '2' && dot('Customers') === '1' && dot('Stock') === undefined, [dot('Inbound'), dot('Customers')].join());
+  ok('new customers count from the last time Customers was opened', s.log.includes('gt:organizations:created_at'));
+  ok('the browser tab title shows the total', /^\(3\)/.test(document.title), document.title);
+  globalThis.__counts = {}; window.dispatchEvent(new window.Event("hashchange")); await tick(80);
+  ok('the numbers go away when nothing waits', !document.querySelector('.side .dot') && !/^\(/.test(document.title)); }
 ok('the top bar shows the 2ACE logo, not plain text', !!document.querySelector('.top .logo .logomark') && document.querySelector('.top .logo').textContent === '');
 
 // 1b. the menu on a phone: a drawer with a Menu button
