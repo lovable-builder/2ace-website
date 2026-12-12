@@ -262,6 +262,32 @@ describe('approvals', () => {
   });
 });
 
+describe('menu dots', () => {
+  const navDot = (name: string) => within(screen.getByRole('navigation', { name: 'Dashboard' })).getByRole('link', { name: new RegExp('^' + name) }).querySelector('.dot');
+  it('Inbound shows a delivery notice not sent yet; Orders an order on hold or newly shipped; Returns a newly checked return', async () => {
+    localStorage.clear();
+    const { calls } = app('/dashboard/products', {
+      'GET /rest/v1/inbound_bookings': (c) => (c.query.includes('select=id&') ? [{ id: 'b1' }] : []),
+      'GET /rest/v1/orders': (c) => (c.query.includes('select=id&') ? [{ id: 'o1' }, { id: 'o2' }] : []),
+      'GET /rest/v1/returns': (c) => (c.query.includes('select=id&') ? [{ id: 'r1' }] : []),
+    });
+    await until(() => expect(navDot('Inbound')?.textContent).toBe('1'));
+    expect(navDot('Orders')?.textContent).toBe('2');
+    expect(navDot('Returns')?.textContent).toBe('1');
+    const q = (t: string) => calls.find((c) => c.path === '/rest/v1/' + t && c.query.includes('select=id&'))!.query;
+    expect(q('inbound_bookings')).toMatch(/or=\(status\.eq\.draft,received_at\.gt\."\d{4}-\d\d-\d\dT/);
+    expect(q('orders')).toMatch(/or=\(status\.eq\.held,shipped_at\.gt\."/);
+    expect(q('returns')).toMatch(/received_at\.gt\.".*graded_at\.gt\."/);
+  });
+  it('opening a tab marks its news as seen in this browser', async () => {
+    localStorage.clear();
+    app('/dashboard/inbound');
+    await until(() => expect(localStorage.getItem('dash-seen:inbound')).not.toBeNull());
+    expect(Date.now() - Date.parse(localStorage.getItem('dash-seen:inbound')!)).toBeLessThan(60000);
+    expect(Date.now() - Date.parse(localStorage.getItem('dash-seen:orders')!)).toBeGreaterThan(6 * 864e5);   // not opened: the last 7 days count
+  });
+});
+
 describe('listings', () => {
   it('shows the products, tells the seller what is missing, and sends a complete listing for approval', async () => {
     const { calls, user } = app('/dashboard/listings', {

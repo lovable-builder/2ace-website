@@ -22,6 +22,15 @@ export const TABS = [
 ] as const;
 export type Tab = (typeof TABS)[number][0];
 const WAREHOUSE_TABS = ['inbound', 'products', 'inventory', 'listings'];
+// Tabs whose red dot counts what is new since the tab was last opened in this browser (first visit: the last 7 days).
+const NEW_SINCE: string[] = ['inbound', 'orders', 'returns'];
+const SEEN = 'dash-seen:';
+export function seenAt(tab: string): string {
+  let v = localStorage.getItem(SEEN + tab);
+  if (!v) { v = new Date(Date.now() - 7 * 864e5).toISOString(); localStorage.setItem(SEEN + tab, v); }
+  return v;
+}
+const markSeen = (tab: string) => localStorage.setItem(SEEN + tab, new Date().toISOString());
 
 export function Dashboard() {
   return <WarehouseProvider><DashboardInner /></WarehouseProvider>;
@@ -40,16 +49,31 @@ function DashboardInner() {
   const [contact, setContact] = useState<Topic | null>(null);
   const customer = customerName('', a);
 
-  // Red dot on Approvals: how many proposals wait for the customer's decision.
-  const [waiting, setWaiting] = useState(0);
-  const [attn, setAttn] = useState(0);        // listings that need the seller: sent back by 2ACE, removed in the shop, or edited in the shop
+  // Red dots on the menu. WAITING: something the customer has to do (a proposal to decide, a listing sent back, a delivery notice
+  // not sent yet, an order on hold). NEW: what 2ACE did since this browser last opened the tab (a delivery received, an order
+  // shipped, a return checked); opening the tab clears it. Refreshed on every tab change, every 30 seconds and when the window
+  // comes back to the front.
+  const [dots, setDots] = useState<Partial<Record<Tab, number>>>({});
   useEffect(() => {
     if (!a.session) return;
-    const count = () => rest<{ id: string }[]>('customer_approvals?select=id&status=eq.pending&limit=100').then((r) => setWaiting(Array.isArray(r) ? r.length : 0)).catch(() => undefined);
-    const listings = () => rest<{ id: string }[]>('v_listings?select=id&or=(status.in.(rejected,removed),shop_edited_at.not.is.null)&limit=100').then((r) => setAttn(Array.isArray(r) ? r.length : 0)).catch(() => undefined);
-    void count(); void listings();
-    window.addEventListener('approvals-changed', count); window.addEventListener('listings-changed', listings);
-    return () => { window.removeEventListener('approvals-changed', count); window.removeEventListener('listings-changed', listings); };
+    if (NEW_SINCE.includes(tab)) markSeen(tab);
+    const n = (path: string) => rest<{ id: string }[]>(path + '&limit=100').then((r) => (Array.isArray(r) ? r.length : 0)).catch(() => 0);
+    const load = async () => {
+      const [approvals, listings, inbound, orders, returns] = await Promise.all([
+        n('customer_approvals?select=id&status=eq.pending'),
+        n('v_listings?select=id&or=(status.in.(rejected,removed),shop_edited_at.not.is.null)'),
+        n('inbound_bookings?select=id&or=(status.eq.draft,received_at.gt."' + seenAt('inbound') + '")'),
+        n('orders?select=id&or=(status.eq.held,shipped_at.gt."' + seenAt('orders') + '")'),
+        n('returns?select=id&or=(received_at.gt."' + seenAt('returns') + '",graded_at.gt."' + seenAt('returns') + '")'),
+      ]);
+      setDots({ approvals, listings, inbound, orders, returns });
+    };
+    void load();
+    const timer = window.setInterval(load, 30000);
+    const vis = () => { if (!document.hidden) void load(); };
+    document.addEventListener('visibilitychange', vis);
+    window.addEventListener('approvals-changed', load); window.addEventListener('listings-changed', load); window.addEventListener('warehouse-changed', load);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', vis); window.removeEventListener('approvals-changed', load); window.removeEventListener('listings-changed', load); window.removeEventListener('warehouse-changed', load); };
   }, [tab, a.session]);
 
   // Opening Inbound, Products or Inventory always shows fresh numbers.
@@ -74,7 +98,7 @@ function DashboardInner() {
         <span className="who-co">{customer}</span>
         {tabs.map(([k, label]) => (
           <Link key={k} to={'/dashboard' + (k ? '/' + k : '')} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => { setMenu(false); scrollTop(); }}>
-            <span>{t(label)}</span>{k === 'listings' && attn > 0 ? <span className="dot" aria-label={t('{n} waiting', { n: attn })}>{attn > 99 ? '99+' : attn}</span> : null}{k === 'approvals' && waiting > 0 ? <span className="dot" aria-label={t('{n} waiting', { n: waiting })}>{waiting > 99 ? '99+' : waiting}</span> : null}
+            <span>{t(label)}</span>{dots[k] ? <span className="dot" aria-label={t('{n} waiting', { n: dots[k] ?? 0 })}>{(dots[k] ?? 0) > 99 ? '99+' : dots[k]}</span> : null}
           </Link>
         ))}
         <button className="navbtn outline first" onClick={() => { setMenu(false); setContact('other'); }}>{t('Contact us')}</button>

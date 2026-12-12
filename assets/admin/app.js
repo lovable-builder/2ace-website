@@ -121,21 +121,43 @@ async function start() {
       el('span', { class: 'who', text: me.email }), el('span', { class: 'pill', text: me.role }), signOutLink()),
     el('div', { class: 'body' }, nav, main), scrim));
 
-  // Red dots: how many things in each section wait for a person. Refreshed on every page change and every minute.
-  const DOTS = { approvals: ['change_requests', (q) => q.eq('status', 'pending')], listings: ['product_listings', (q) => q.or('status.eq.submitted,shop_edited_at.not.is.null')], requests: ['requests', (q) => q.eq('status', 'new')], discrepancies: ['discrepancies', (q) => q.eq('status', 'open')],
-    returns: ['returns', (q) => q.eq('status', 'received')], orders: ['orders', (q) => q.eq('status', 'held')] };
-  const dots = async () => {
-    for (const a of nav.querySelectorAll('a')) {
-      const d = DOTS[a.dataset.route]; if (!d) continue;
-      try {
-        const { count } = await d[1](sb.from(d[0]).select('id', { count: 'exact', head: true }));
-        let b = a.querySelector('.dot'); if (!count) { if (b) b.remove(); continue; }
-        if (!b) { b = el('span', { class: 'dot' }); a.append(b); }
-        b.textContent = count > 99 ? '99+' : String(count); b.setAttribute('aria-label', count + ' waiting');
-      } catch { /* the dot is a convenience */ }
-    }
+  // Red dots on the menu. Two kinds:
+  //  * WAITING: things that wait for a person (a delivery notice sent, an order on hold, a request not answered). They stay until the work is done.
+  //  * NEW: things that arrived since this browser last opened that page (a new customer, product or appointment). Opening the page clears them.
+  // Refreshed on every page change, every 30 seconds and whenever the tab comes back to the front.
+  const DOTS = {
+    approvals: ['change_requests', (q) => q.eq('status', 'pending')],
+    listings: ['product_listings', (q) => q.or('status.eq.submitted,shop_edited_at.not.is.null')],
+    requests: ['requests', (q) => q.eq('status', 'new')],
+    discrepancies: ['discrepancies', (q) => q.eq('status', 'open')],
+    returns: ['returns', (q) => q.in('status', ['announced', 'received'])],
+    orders: ['orders', (q) => q.in('status', ['new', 'held'])],
+    inbound: ['inbound_bookings', (q) => q.in('status', ['booked', 'receiving'])],
+    customers: ['organizations', (q, since) => q.gt('created_at', since), 'new'],
+    products: ['products', (q, since) => q.gt('created_at', since), 'new'],
+    appointments: ['appointments', (q, since) => q.eq('status', 'confirmed').gt('created_at', since), 'new'],
   };
-  setInterval(dots, 60000);
+  const SEEN = 'admin-seen:';
+  const store = globalThis.localStorage || { getItem: () => null, setItem: () => {} };
+  const seenAt = (r) => { let v = null; try { v = store.getItem(SEEN + r); } catch { /* private mode */ } if (!v) { v = new Date(Date.now() - 7 * 864e5).toISOString(); try { store.setItem(SEEN + r, v); } catch { /* private mode */ } } return v; };   // first visit: the last 7 days
+  const markSeen = (r) => { if (DOTS[r] && DOTS[r][2] === 'new') try { store.setItem(SEEN + r, new Date().toISOString()); } catch { /* private mode */ } };
+  const dots = async () => {
+    const here = location.hash.replace(/^#\/?/, '').split('/')[0] || '';
+    markSeen(here);
+    await Promise.all([...nav.querySelectorAll('a')].map(async (a) => {
+      const d = DOTS[a.dataset.route]; if (!d) return;
+      try {
+        const { count, error } = await d[1](sb.from(d[0]).select('id', { count: 'exact', head: true }), seenAt(a.dataset.route)); if (error) return;
+        let b = a.querySelector('.dot'); if (!count) { if (b) b.remove(); return; }
+        if (!b) { b = el('span', { class: 'dot' }); a.append(b); }
+        b.textContent = count > 99 ? '99+' : String(count); b.setAttribute('aria-label', count + (d[2] === 'new' ? ' new' : ' waiting'));
+      } catch { /* the dot is a convenience */ }
+    }));
+    const total = [...nav.querySelectorAll('.dot')].reduce((t, b) => t + (parseInt(b.textContent, 10) || 0), 0);
+    document.title = (total ? '(' + (total > 99 ? '99+' : total) + ') ' : '') + document.title.replace(/^\(\d+\+?\)\s*/, '');
+  };
+  setInterval(dots, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) void dots(); });
   const route = async () => {
     void dots();
     const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
