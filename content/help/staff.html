@@ -79,7 +79,7 @@
     <li><b>Company</b>: country, tax ID, address, voivodeship, phone, Stripe customer id, join date.</li>
     <li><b>People</b>: members and their roles.</li>
     <li><b>Plan</b>: the current plan, monthly and one-time amounts, and history of earlier plans.</li>
-    <li><b>Shipping and fulfilment</b> (the box right under Plan): the customer's fulfilment mode (pay as you go for every customer with an active plan), their shipping markup, whether they may buy labels themselves, the most unpaid shipping they may have at once, and the labels waiting to be invoiced. An <b>admin</b> clicks <span class="ui">Edit</span> to change these. The mode override is for testing only; normally it follows the plan. The markup is added to the carrier's net price (empty = the default of 20%).</li>
+    <li><b>Billing and labels</b> (the box right under Plan): their shipping markup, whether they may buy labels themselves, the most unpaid shipping they may have at once, and the labels waiting to be invoiced. An <b>admin</b> clicks <span class="ui">Edit</span> to change these. The markup is added to the carrier's net price (empty = the default of 20%).</li>
     <li><b>Subscription</b>: Stripe subscription id, status and renewal date.</li>
     <li><b>Invoices</b>: loaded live from Stripe.</li>
     <li><b>Signed agreements</b>: who signed, which version, from which IP and when. Domain customers also have a "hostinger-domain-registration" row. Keep this evidence at least 3 years, as Hostinger requires.</li>
@@ -432,7 +432,7 @@
   <p>For returns it works the same way: choose <b>Basic</b> or <b>With inspection</b> first, then scan every item of that return. The first item carries the return price and each further item in the <i>same return</i> adds the extra-item price (0,60 zł). When the next parcel arrives press <b>Start the next return</b>. <b>No fee</b> books the items without a charge. Other work (relabelling, pallet dispatch, packaging materials, consultation) goes under <b>Services</b> in the scan app, or <span class="ui">Customers → company → Charges and invoice → Add a service</span>. A wrong charge can be taken back there until it is on an invoice.</p>
   <ul>
     <li><b>The price list</b>: <span class="ui">Shipping → Service price list</span> (admin only). Receiving is included in storage and has no price. A new price applies to work done afterwards.</li>
-    <li><b>Per customer</b>: under <span class="ui">Customers → company → Shipping and fulfilment → Edit</span> an admin can set a discount or surcharge and <b>Live</b>. Until a customer is marked live, charges are recorded as <b>test</b> and never invoiced.</li>
+    <li><b>Per customer</b>: under <span class="ui">Customers → company → Billing and labels → Edit</span> an admin can set a discount or surcharge and <b>Live</b>. Until a customer is marked live, charges are recorded as <b>test</b> and never invoiced.</li>
     <li><b>Storage</b> is not charged per item: it is the customer's reservation (admin). When goods go in over the reservation the scan app tells you; tell the office.</li>
   </ul>
   <div class="ex"><b>Example</b><p>Marta packs ORD-000052: two items, 600 g, 33 cm. The screen suggests XS (4,20 zł) and she keeps it; the second item adds 0,60 zł, so the fee is 4,80 zł. RET-000007 arrives with three items and she scans them with <b>Basic</b>: 4,50 + 2 × 0,60 = 5,70 zł. Both are pending and go on the customer's next invoice.</p></div>

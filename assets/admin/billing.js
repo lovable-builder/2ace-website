@@ -86,7 +86,7 @@ export function chargesCard(ctx, orgId) {
     live.forEach((c) => { const k = KIND[c.kind] || c.kind; (by[k] ||= { n: 0, net: 0 }); by[k].n += c.kind === 'service' ? Number(c.qty) : 1; by[k].net += Number(c.net); });
     clear(body);
     body.append(live.length ? el('div', {}, el('p', {}, el('b', { text: money(sum(live)) }), ' net waiting for the next invoice'), kv(Object.entries(by).map(([k, v]) => [k, v.n + ' · ' + money(v.net)])))
-      : el('p', { class: 'muted', text: 'Nothing is waiting. Charges appear here as the warehouse works, once this customer is marked "Live" under Shipping and fulfilment.' }));
+      : el('p', { class: 'muted', text: 'Nothing is waiting. Charges appear here as the warehouse works, once this customer is marked "Live" under Billing and labels.' }));
     if (test.length) body.append(el('p', { class: 'muted small', text: test.length + ' test charge(s) recorded as waived (' + money(sum(test)) + '). They are never invoiced.' }));
     const svc = (data || []).filter((c) => c.kind === 'service');
     if (svc.length) body.append(el('details', {}, el('summary', { text: 'Services added by staff (' + svc.length + ')' }), table([
@@ -135,7 +135,7 @@ export async function renderBillingPage(ctx, root) {
   clear(root).append(el('h1', { text: 'Billing' }),
     el('p', { class: 'muted', text: 'Once a month, prepare the invoices. This creates one DRAFT invoice in Stripe per active customer: their storage reservation (by day) plus every service, pick and pack, return and label waiting. Nothing is sent to anyone. Open each draft in Stripe, check it, and send it. Running it twice for the same month never adds anything twice.' }),
     el('section', { class: 'card' }, el('h2', { text: 'Prepare the month' }), el('div', { class: 'row' }, field('Month to invoice', period), go), err, out),
-    el('p', { class: 'muted small', text: 'Only customers marked "Live" (Customers, Shipping and fulfilment) have charges that can be invoiced. Others are recorded as test and skipped.' }));
+    el('p', { class: 'muted small', text: 'Only customers marked "Live" (Customers, Billing and labels, Edit) have charges that can be invoiced. Others are recorded as test and skipped.' }));
 }
 
 export const render = renderBillingPage;
