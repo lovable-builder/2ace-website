@@ -46,19 +46,24 @@ DB.discrepancies = [{ id: 'd1', booking_id: 'b1', org_id: 'o1', product_id: 'p1'
 
 // ---- locations ----
 await mount('locations', 'warehouse');
-ok('locations list codes, owners and units', /A-01-01/.test(text()) && /Acme/.test(text()) && /free/.test(text()));
-ok('create/print buttons for warehouse', /New location/.test(text()) && /Print labels/.test(text()));
-await mount('locations', 'support'); ok('support sees locations read-only', !/New location/.test(text()) && ![...root().querySelectorAll('button')].some((b) => /Assign|Reassign|Release/.test(b.textContent)));
-await mount('locations', 'warehouse');
+ok('simple locations: customer bins and shared areas, nothing to set up', /Customer bins/.test(text()) && /Shared areas/.test(text()) && /There is nothing to set up/.test(text()) && /A-01-01/.test(text()) && /Acme/.test(text()) && /free/.test(text()) && /Receiving/.test(text()));
+ok('simple locations hide the switched-off area and every setup button', !/Q1/.test(text()) && ![...root().querySelectorAll('button')].some((b) => /New location|Create many|Assign|Reassign|Release|Edit|Switch o/.test(b.textContent)));
+ok('simple locations offer printing and a link to advanced setup', /Print all labels/.test(text()) && /Print label/.test(text()) && root().querySelector('a[href="#/locations/advanced"]'));
+await mount('locations', 'support'); ok('support sees the simple view without print or advanced link', /Customer bins/.test(text()) && !/Print/.test(text()) && !root().querySelector('a[href="#/locations/advanced"]'));
+await mount('locations', 'support', ['advanced']); ok('support cannot open the advanced view', /Customer bins/.test(text()) && !/New location/.test(text()));
+await mount('locations', 'warehouse', ['advanced']);
+ok('advanced view keeps the full controls', /New location/.test(text()) && /Create many/.test(text()) && /Print labels/.test(text()) && /Back to the simple view/.test(text()));
+await mount('locations', 'warehouse', ['advanced']);
+await mount('locations', 'warehouse', ['advanced']);
 root().querySelector('button.btn:not(.ghost)').click(); await modalClick('Create', (m) => { m.querySelector('input').value = 'a-09-01'; });
 ok('create location sends the right call', rpcs.some(([n, a]) => n === 'create_location' && a.p_code === 'a-09-01' && a.p_kind === 'bin'), JSON.stringify(rpcs));
-await mount('locations', 'warehouse'); rpcFail = 'A location with code R1 already exists';
+await mount('locations', 'warehouse', ['advanced']); rpcFail = 'A location with code R1 already exists';
 root().querySelector('button.btn:not(.ghost)').click(); await modalClick('Create', (m) => { m.querySelector('input').value = 'R1'; });
 ok('database error is shown in the dialog, which stays open', /already exists/.test(document.querySelector('.modal')?.textContent || ''));
-document.body.innerHTML = ''; await mount('locations', 'warehouse');
+document.body.innerHTML = ''; await mount('locations', 'warehouse', ['advanced']);
 [...root().querySelectorAll('button')].find((b) => b.textContent === 'Assign').click(); await modalClick('Assign', (m) => { m.querySelector('select').value = 'o2'; });
 ok('assign sends location and customer', rpcs.some(([n, a]) => n === 'assign_location' && a.p_location === 'l3' && a.p_org === 'o2'), JSON.stringify(rpcs));
-await mount('locations', 'warehouse'); [...root().querySelectorAll('button')].find((b) => b.textContent === 'Print labels').click(); await tick();
+await mount('locations', 'warehouse', ['advanced']); [...root().querySelectorAll('button')].find((b) => b.textContent === 'Print labels').click(); await tick();
 ok('print with nothing ticked gives a warning, no window', /Tick the locations/.test(document.querySelector('.toast')?.textContent || ''));
 
 // ---- products ----
@@ -159,9 +164,9 @@ await mount('products', 'warehouse', ['p1']); [...root().querySelectorAll('butto
 ok('product delete asks first and calls delete_product', rpcs.some(([n, a]) => n === 'delete_product' && a.p_id === 'p1'));
 await mount('products', 'warehouse', ['p1']); rpcFail = 'This product has been used on a delivery or in stock. Switch it off instead of deleting it.'; [...root().querySelectorAll('button')].find((b) => b.textContent === 'Delete').click(); await modalClick('Delete');
 ok('refusal is shown to the user', /Switch it off/.test(document.querySelector('.toast')?.textContent || ''));
-await mount('locations', 'warehouse'); [...root().querySelectorAll('button')].find((b) => b.textContent === 'Edit').click(); await modalClick('Save', (mm) => { mm.querySelector('input').value = 'Dock door 1'; });
+await mount('locations', 'warehouse', ['advanced']); [...root().querySelectorAll('button')].find((b) => b.textContent === 'Edit').click(); await modalClick('Save', (mm) => { mm.querySelector('input').value = 'Dock door 1'; });
 ok('location rename posts the note', rpcs.some(([n, a]) => n === 'update_location' && a.p_label === 'Dock door 1'));
-await mount('locations', 'warehouse'); [...root().querySelectorAll('button')].find((b) => b.textContent === 'Edit').click(); await tick(); [...document.querySelectorAll('.modal button')].find((b) => b.textContent === 'Delete location').click(); await modalClick('Delete');
+await mount('locations', 'warehouse', ['advanced']); [...root().querySelectorAll('button')].find((b) => b.textContent === 'Edit').click(); await tick(); [...document.querySelectorAll('.modal button')].find((b) => b.textContent === 'Delete location').click(); await modalClick('Delete');
 ok('location delete asks first and calls delete_location', rpcs.some(([n]) => n === 'delete_location'));
 DB.products = [];
 await mount('inbound', 'warehouse'); [...root().querySelectorAll('button')].find((b) => b.textContent === 'Book a delivery').click(); await tick(); { const sel = document.querySelector('.modal select'); sel.value = 'o2'; sel.dispatchEvent(new window.Event('change')); await tick(80); }

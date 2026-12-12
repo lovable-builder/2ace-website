@@ -159,28 +159,23 @@
 
 <section id="s-setup">
   <h2>8. Locations</h2>
-  <p class="lead">A location is a labelled place in the warehouse. Its code is what the barcode label says. <b>You do not have to set anything up before your first delivery:</b> the places the system needs are created the first time they are used.</p>
+  <p class="lead">A location is a labelled place in the warehouse. Its code is what the barcode label says. <b>There is nothing to set up.</b> The system creates every place the first time it is needed, so you can receive the first delivery straight away.</p>
   <div class="tw"><table>
-    <tr><th>Type</th><th>Use</th><th>Created</th></tr>
-    <tr><td>bin</td><td>A shelf bin for one customer's stock. Good goods are received straight into it.</td><td>Automatically, per customer, named after them (for example <code>ACMEHOME-01</code>) and assigned to them. If you assigned a bin by hand, that one is used first.</td></tr>
-    <tr><td>pallet</td><td>A pallet slot for one customer's stock.</td><td>By hand, for the space you mark out.</td></tr>
-    <tr><td>receiving</td><td>Where unexpected goods wait for a decision.</td><td>Automatically (<code>RECEIVING</code>) when first needed.</td></tr>
-    <tr><td>quarantine</td><td>Damaged goods or goods on hold. Not for sale.</td><td>Automatically (<code>QUARANTINE</code>).</td></tr>
-    <tr><td>pack</td><td>The packing station: picked goods wait here until shipped.</td><td>Automatically (<code>PACK-1</code>) at the first pick.</td></tr>
-    <tr><td>returns, shipping</td><td>Stations for later use.</td><td>By hand.</td></tr>
+    <tr><th>Place</th><th>What it is</th><th>Created</th></tr>
+    <tr><td>Customer bin</td><td>One bin per customer, named after them (for example <code>ACMEHOME-01</code>). Good goods are received straight into it and are available at once.</td><td>With the customer's first good goods, or the first stock you add.</td></tr>
+    <tr><td>Receiving</td><td>Unexpected goods wait here for a decision.</td><td>When first needed.</td></tr>
+    <tr><td>Quarantine</td><td>Damaged goods or goods on hold. Not for sale.</td><td>When first needed.</td></tr>
+    <tr><td>Packing station</td><td>Picked goods wait here until shipped.</td><td>At the first pick.</td></tr>
   </table></div>
-  <p>Use <span class="ui">Locations</span> yourself when you want to lay the space out: extra bins or pallet slots for a customer, or printed labels for the shelves.</p>
+  <p>Open <span class="ui">Locations</span> to see where the goods are: one list of customer bins (customer, bin code, units) and one of the shared areas. It is for looking, not for setting up.</p>
   <ol class="steps">
-    <li>Open <span class="ui">Locations</span>. Click <span class="ui">New location</span>, give a code such as <code>A-01-01</code> and a type.</li>
-    <li>Or click <span class="ui">Create many</span>: starts with <code>A-01-</code>, from 1 to 20, type <code>bin</code>. You get A-01-01 to A-01-20 in one go.</li>
-    <li>Assign a bin or pallet to a customer: click <span class="ui">Assign</span> and choose the customer. The Customer column shows the company.</li>
-    <li>Tick the locations you want and click <span class="ui">Print labels</span> (allow pop-ups). Print the page and stick the barcodes on the shelves.</li>
+    <li>To stick a barcode on a bin, click <span class="ui">Print label</span> on its row, or <span class="ui">Print all labels</span> at the top (allow pop-ups). Print the page and stick the barcodes on the shelves.</li>
+    <li>Scanning a bin label is optional. When you pick, you can also tap <span class="ui">Picked</span> without scanning.</li>
   </ol>
-  <div class="ex"><b>Example</b><p>Acme's plan is 12 pallet places and 2 m³ of shelf space. You create <code>PAL-01</code> to <code>PAL-12</code> as pallet slots and assign each to Acme Home, plus shelf bins for the 2 m³. The plan is sold by pallet place and m³ of shelf space; the bins and pallet slots are how you lay that space out. Without doing this, Acme's goods would still go into an automatic bin called <code>ACMEHOME-01</code>.</p></div>
-  <div class="rule"><b>Rules</b>
-    <p>A bin or pallet belongs to one customer at a time, and the database refuses to put another company's stock in it.</p>
-    <p>A location holding stock cannot be released, reassigned or switched off. Move the stock first.</p>
-    <p><span class="ui">Edit</span> changes the note. The code cannot change, because it is printed on labels. <span class="ui">Delete location</span> works only for a location never used. Otherwise use <span class="ui">Switch off</span>.</p>
+  <div class="rule"><b>Advanced setup (admin and warehouse only)</b>
+    <p>Need pallet places or extra bins for one customer? Click <span class="ui">Advanced setup</span> at the bottom of the Locations page. There you can create a location or many at once, assign it to a customer, edit its note, switch it off or delete it. A bin or pallet belongs to one customer at a time, and the database refuses to put another company's stock in it.</p>
+    <p>A location holding stock cannot be released, reassigned or switched off. Move the stock first. The code cannot change, because it is printed on labels. <span class="ui">Delete location</span> works only for a location never used; otherwise use <span class="ui">Switch off</span>.</p>
+    <p>Storage is billed from the bins and pallet places assigned to a customer, so a customer with one automatic bin is billed for that one bin. Use the advanced setup if a plan sells a number of pallet places.</p>
   </div>
 </section>
 
