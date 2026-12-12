@@ -4,6 +4,7 @@ import { useLang, type T } from '../../i18n';
 import { useAccount } from '../../state/account';
 import { useWarehouse, type WhData } from '../../state/warehouse';
 import { planStorage } from '../../lib/pricing';
+import { Icon } from '../../lib/icons';
 import { dateLong, fmt, m2fmt, num } from '../../lib/format';
 
 // The journey of the customer's goods, from what is already loaded. Nothing is a number until it has loaded.
@@ -19,14 +20,14 @@ export function journeyOf(w: Pick<WhData, 'loaded' | 'err' | 'book' | 'inv' | 'o
   };
 }
 // i18n
-const STEPS: { k: keyof Journey; icon: string; title: string; hint: string; tab: string }[] = [
-  { k: 'booked', icon: '📋', title: 'Booked', hint: 'You announced a delivery', tab: 'inbound' },
-  { k: 'arriving', icon: '🚚', title: 'Arriving', hint: 'We are scanning it in', tab: 'inbound' },
-  { k: 'shelf', icon: '🗄️', title: 'On your shelf', hint: 'Units ready to sell', tab: 'inventory' },
-  { k: 'ordered', icon: '🛒', title: 'Ordered', hint: 'Stock reserved for your orders', tab: 'orders' },
-  { k: 'picking', icon: '🎯', title: 'Picking', hint: 'Being collected from the shelves', tab: 'orders' },
-  { k: 'packed', icon: '📦', title: 'Packed', hint: 'Boxed, waiting for the courier', tab: 'orders' },
-  { k: 'shipped', icon: '🚀', title: 'Shipped', hint: 'On its way (last 7 days)', tab: 'orders' },
+const STEPS: { k: keyof Journey; title: string; hint: string; tab: string }[] = [
+  { k: 'booked', title: 'Booked', hint: 'You announced a delivery', tab: 'inbound' },
+  { k: 'arriving', title: 'Arriving', hint: 'We are scanning it in', tab: 'inbound' },
+  { k: 'shelf', title: 'On your shelf', hint: 'Units ready to sell', tab: 'inventory' },
+  { k: 'ordered', title: 'Ordered', hint: 'Stock reserved for your orders', tab: 'orders' },
+  { k: 'picking', title: 'Picking', hint: 'Being collected from the shelves', tab: 'orders' },
+  { k: 'packed', title: 'Packed', hint: 'Boxed, waiting for the courier', tab: 'orders' },
+  { k: 'shipped', title: 'Shipped', hint: 'On its way (last 7 days)', tab: 'orders' },
 ];
 
 export function journeyNote(j: Journey | null, w: Pick<WhData, 'inv' | 'book'>, t: T) {
@@ -101,19 +102,17 @@ export function Overview({ customer, go }: { customer: string; go: (tab: string)
           <span className="h3">{t('Where your goods are')}</span>
           <span className="small" style={{ display: 'block', marginTop: 4 }}>{t('The journey of your stock and orders, live. Tap a step to open it.')}</span>
           <div className="jy-lane">
-            <span className="jy-parcel" aria-hidden="true">📦</span>
             <div className="jy-track">
-              {STEPS.map((s, i) => {
+              {STEPS.map((s) => {
                 const n = j ? j[s.k] : null;
                 const badge = s.k === 'ordered' && j && j.held > 0 ? t('{n} on hold', { n: j.held }) : '';
                 return (
                   <button key={s.k} className={'jy-st' + (n && n > 0 ? ' on' : '')} onClick={() => go(s.tab)}
                     aria-label={t(s.title) + ': ' + (n === null ? t('loading') : n) + '. ' + t(s.hint)}>
-                    <span className="jy-ico">{s.icon}{badge ? <em className="jy-badge">{badge}</em> : null}</span>
+                    <span className="jy-ico"><Icon k={s.k} />{badge ? <em className="jy-badge">{badge}</em> : null}</span>
                     <b className="jy-n">{n === null ? '–' : num(n)}</b>
                     <span className="jy-t">{t(s.title)}</span>
                     <small>{t(s.hint)}</small>
-                    {i < STEPS.length - 1 ? <i className="jy-hop" /> : null}
                   </button>
                 );
               })}

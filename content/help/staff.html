@@ -17,7 +17,7 @@
     <tr><td>Audit log</td><td class="y">Yes</td><td class="y">Yes</td><td class="no">No</td></tr>
     <tr><td>Orders (create, reserve, cancel)</td><td class="y">Yes</td><td class="ro">Read only</td><td class="y">Yes</td></tr>
     <tr><td>Pick and pack (scan app)</td><td class="y">Yes</td><td class="no">No</td><td class="y">Yes</td></tr>
-    <tr><td>Add stock, Store in bin, Move (Stock screen)</td><td class="y">Yes</td><td class="ro">Read only</td><td class="y">Yes</td></tr>
+    <tr><td>Add stock, Put on a shelf, Move (Stock screen); add shelves (Locations)</td><td class="y">Yes</td><td class="ro">Read only</td><td class="y">Yes</td></tr>
     <tr><td>A customer's shipping settings (markup, caps, mode)</td><td class="y">Yes (edit)</td><td class="ro">Read only</td><td class="no">No</td></tr>
     <tr><td>Edit an order's delivery details, ask the customer to correct them</td><td class="y">Yes</td><td class="ro">See the problems only</td><td class="y">Yes</td></tr>
     <tr><td>Returns: receive and grade</td><td class="y">Yes</td><td class="ro">Read only</td><td class="y">Yes</td></tr>
@@ -54,7 +54,7 @@
     <tr><td>Changes to approve</td><td>Open Approvals.</td></tr>
     <tr><td>Deliveries expected, Being received</td><td>Open Inbound.</td></tr>
     <tr><td>Orders on hold, Orders to pick</td><td>Open Orders.</td></tr>
-    <tr><td>Units to put away</td><td>Open Stock, To put away. Usually only unexpected goods are here, because good goods are stored on arrival.</td></tr>
+    <tr><td>Units to put away</td><td>Open Stock, To put away: goods waiting in the receiving or returns area for a shelf.</td></tr>
     <tr><td>Open discrepancies</td><td>Open Discrepancies.</td></tr>
   </table></div>
   <div class="ex"><b>Example: your morning</b><p>The overview shows 2 new requests, 1 domain to register, 1 change to approve and 1 order on hold. The journey shows 3 orders ready to pick. You work down the cards in that order.</p></div>
@@ -159,23 +159,34 @@
 
 <section id="s-setup">
   <h2>8. Locations</h2>
-  <p class="lead">A location is a labelled place in the warehouse. Its code is what the barcode label says. <b>There is nothing to set up.</b> The system creates every place the first time it is needed, so you can receive the first delivery straight away.</p>
+  <p class="lead">A location is a labelled place in the warehouse. Its code is what the barcode label says. A <b>shelf</b> is just a place: <b>any customer's goods can be on any shelf</b>. What tells you whose goods they are is the 2ACE code on the box and on every item, not the shelf.</p>
+  <h3>How goods are tied to their owner</h3>
   <div class="tw"><table>
-    <tr><th>Place</th><th>What it is</th><th>Created</th></tr>
-    <tr><td>Customer bin</td><td>One bin per customer, named after them (for example <code>ACMEHOME-01</code>). Good goods are received straight into it and are available at once.</td><td>With the customer's first good goods, or the first stock you add.</td></tr>
-    <tr><td>Receiving</td><td>Unexpected goods wait here for a decision.</td><td>When first needed.</td></tr>
-    <tr><td>Quarantine</td><td>Damaged goods or goods on hold. Not for sale.</td><td>When first needed.</td></tr>
-    <tr><td>Packing station</td><td>Picked goods wait here until shipped.</td><td>At the first pick.</td></tr>
+    <tr><th>Label</th><th>Where</th><th>What it tells you</th></tr>
+    <tr><td>Box label (for example <code>IN-000012-01</code>)</td><td>Outside each box. The seller prints it from the delivery notice.</td><td>Whose box it is, which product, and how many units should be inside.</td></tr>
+    <tr><td>2ACE item label (for example <code>2A-000123</code>)</td><td>On every single item. The seller prints it from <span class="ui">Products</span>, or you print it from the product page.</td><td>Whose item it is and which product. It is the same on every unit of one seller's product, like an Amazon FNSKU, and no two sellers share a code.</td></tr>
+    <tr><td>The product's own barcode (GTIN)</td><td>On the item or its pack.</td><td>Only a hint. Two sellers can sell the same GTIN, so the 2ACE label decides.</td></tr>
+    <tr><td>Shelf label (for example <code>A-01-03</code>)</td><td>On the shelf.</td><td>Where the goods are. The stock list keeps one line per customer, product and shelf.</td></tr>
   </table></div>
-  <p>Open <span class="ui">Locations</span> to see where the goods are: one list of customer bins (customer, bin code, units) and one of the shared areas. It is for looking, not for setting up.</p>
+  <h3>Add shelves</h3>
   <ol class="steps">
-    <li>To stick a barcode on a bin, click <span class="ui">Print label</span> on its row, or <span class="ui">Print all labels</span> at the top (allow pop-ups). Print the page and stick the barcodes on the shelves.</li>
-    <li>Scanning a bin label is optional. When you pick, you can also tap <span class="ui">Picked</span> without scanning.</li>
+    <li>Open <span class="ui">Locations</span> and click <span class="ui">Add shelves</span>. Type how the codes start, for example <code>A-01-</code>, and the range, for example 1 to 20. The preview shows the codes: <code>A-01-01</code> to <code>A-01-20</code>.</li>
+    <li>Click <span class="ui">Create</span>, then <span class="ui">Print these labels</span> (allow pop-ups). Stick the labels on the shelves.</li>
+    <li>For a single shelf click <span class="ui">Add one shelf</span>. Any shelf label can be printed again with <span class="ui">Print label</span> on its row, or all of them with <span class="ui">Print all labels</span>.</li>
   </ol>
-  <div class="rule"><b>Advanced setup (admin and warehouse only)</b>
-    <p>Need pallet places or extra bins for one customer? Click <span class="ui">Advanced setup</span> at the bottom of the Locations page. There you can create a location or many at once, assign it to a customer, edit its note, switch it off or delete it. A bin or pallet belongs to one customer at a time, and the database refuses to put another company's stock in it.</p>
-    <p>A location holding stock cannot be released, reassigned or switched off. Move the stock first. The code cannot change, because it is printed on labels. <span class="ui">Delete location</span> works only for a location never used; otherwise use <span class="ui">Switch off</span>.</p>
-    <p>Storage is billed from the bins and pallet places assigned to a customer, so a customer with one automatic bin is billed for that one bin. Use the advanced setup if a plan sells a number of pallet places.</p>
+  <h3>Shared areas</h3>
+  <p>The shared areas are created by the system the first time they are needed. You never set them up.</p>
+  <div class="tw"><table>
+    <tr><th>Area</th><th>Use</th></tr>
+    <tr><td>Receiving (<code>RECEIVING</code>)</td><td>Goods that arrived but are not on a shelf yet.</td></tr>
+    <tr><td>Quarantine (<code>QUARANTINE</code>)</td><td>Damaged goods or goods on hold. Not for sale.</td></tr>
+    <tr><td>Packing station (<code>PACK-1</code>)</td><td>Picked goods wait here until shipped.</td></tr>
+    <tr><td>Returns (<code>RETURNS</code>)</td><td>Returned items wait here until they are checked and put on a shelf.</td></tr>
+  </table></div>
+  <div class="rule"><b>Rules</b>
+    <p>Only goods on a <b>shelf</b> (or pallet place) can be sold. Goods in Receiving, Returns, Quarantine or the packing station cannot be reserved for orders.</p>
+    <p>A shelf with goods on it cannot be switched off or deleted. <span class="ui">Delete</span> only appears on a shelf that has never been used. The code cannot change because it is printed on labels.</p>
+    <p>The database never mixes up owners: the stock of a product is always booked to the customer who owns it, whichever shelf it is on.</p>
   </div>
 </section>
 
@@ -185,9 +196,10 @@
   <h3>Before the truck arrives</h3>
   <p>The <span class="ui">Inbound</span> list shows deliveries that are expected, with customer, date, carrier and units. You can also book one for a customer with <span class="ui">Book a delivery</span>: choose the customer, then add products and units. If the customer has no products, the dialog says so and offers <span class="ui">Go to Products</span>.</p>
   <h3>Receive the goods</h3>
+  <p>The fastest way is the scan app (section 16): scan the <b>box label</b>, count, then scan the <b>shelf label</b>. The steps below are the same job on the desktop.</p>
   <ol class="steps">
     <li>Open the delivery. Under <span class="ui">Receive goods</span> choose the product, the quantity and the condition: <span class="ui">Good</span> or <span class="ui">Damaged</span>.</li>
-    <li><b>Good goods go straight into the customer's own bin and are available at once.</b> The bin is created and assigned automatically the first time, so there is nothing to set up. Damaged goods go to quarantine: attach photos (a camera button appears on a phone) and add a note.</li>
+    <li><b>Good goods wait in the Receiving area until you put them on a shelf</b> (see section 10). They cannot be sold before that. Damaged goods go to quarantine: attach photos (a camera button appears on a phone) and add a note.</li>
     <li>Click <span class="ui">Receive</span>. Repeat for every product and condition. The delivery becomes <span class="pill">Being received</span>.</li>
     <li>If a product arrives that was not booked, it is accepted but flagged "unexpected". It waits in the receiving area until someone decides.</li>
     <li>When everything is counted, click <span class="ui">Close receiving</span>. Differences become discrepancies, and the customer and the team inbox are emailed once.</li>
@@ -211,19 +223,15 @@
   <ol class="steps">
     <li>Open <span class="ui">Stock</span> and click <span class="ui">Add stock</span>.</li>
     <li>Choose the customer, then the product (only their active products are listed), the units, and an optional note such as "Opening stock".</li>
-    <li>Click <span class="ui">Add stock</span>. The units go into the customer's own bin (created automatically if they have none) and can be ordered immediately.</li>
+    <li>Click <span class="ui">Add stock</span>. The units go on the shelf you choose and can be ordered immediately.</li>
   </ol>
   <div class="ex"><b>Example</b><p>Acme Home already has 40 MUG-BLUE on a pallet at the park. Marta opens Add stock, chooses Acme Home and MUG-BLUE, enters 40 and the note "Opening stock". The Ledger shows one line, +40, adjust, with that note, and Anna can order the mugs straight away.</p></div>
   <h3>Move stock between places</h3>
-  <p>Click <span class="ui">Move</span> on a row of <span class="ui">All stock</span> to move units to another of the customer's bins, or to the pack, returns or quarantine areas.</p>
-  <h3>Goods waiting in the receiving area</h3>
-  <p>Good goods normally never wait there. <span class="ui">To put away</span> only lists goods that arrived <b>unexpectedly</b> (not on the booking), or all received goods if automatic storing has been switched off. Two ways to deal with a row, without the scanner:</p>
-  <ul>
-    <li><span class="ui">Store in bin</span>: one click. All the free units go into the customer's own bin, which is created and assigned automatically if they have none. A message says where they went.</li>
-    <li><span class="ui">Move</span>: choose the destination and the quantity yourself. The first choice is the customer's own bin (automatic); the others are their assigned bins and the pack, returns and quarantine areas.</li>
-  </ul>
-  <div class="ex"><b>Example</b><p>Marta finds 12 MUG-TEAL waiting in RECEIVING. She opens Stock, finds the row, clicks Store in bin, and sees "Stored 12 in ACMEHOME-01". The mugs are available to order at once. Had she only wanted 5 there, she would have used Move and typed 5.</p></div>
-  <div class="rule"><b>Rules</b><p>You can only move stock into a bin assigned to that customer. You cannot move more than is free, and you cannot move stock back into the receiving area. Damaged goods in quarantine are not available until someone moves them.</p></div>
+  <p>Click <span class="ui">Move</span> on a row of <span class="ui">All stock</span> to move units to another shelf, or to the pack, returns or quarantine areas. Any shelf will do: it does not belong to a customer.</p>
+  <h3>Goods waiting in the receiving or returns area</h3>
+  <p><span class="ui">To put away</span> lists goods that are not on a shelf yet: good goods you received without scanning a shelf, unexpected goods (not on the booking), and returned items. On the phone, use <span class="ui">Put away</span>. On the desktop, click <span class="ui">Put on a shelf</span> on the row, choose the shelf and the quantity, and click <span class="ui">Move</span>.</p>
+  <div class="ex"><b>Example</b><p>Marta finds 12 MUG-TEAL waiting in RECEIVING. She opens Stock, finds the row, clicks Put on a shelf, chooses <code>A-02-01</code>, leaves 12 and clicks Move. The mugs are now on the shelf and can be ordered. Had she only wanted 5 there, she would have typed 5.</p></div>
+  <div class="rule"><b>Rules</b><p>You cannot move more than is free, and you cannot move stock back into the receiving area. Damaged goods in quarantine are not available until someone moves them.</p></div>
   <h3>Adjust a count</h3>
   <p>When a physical count differs from the system, post the difference. On <span class="ui">All stock</span> click <span class="ui">Adjust</span> on the row, enter the <b>change</b> (not the new total) and a reason.</p>
   <div class="ex"><b>Example</b><p>Marta counts 588 MUG-BLUE in A-01-01 but the system says 590. She enters change <code>-2</code>, reason "Cycle count: two broken, found in bin". The ledger gets one line: -2, adjust.</p></div>
@@ -264,7 +272,7 @@
   <h3>How reserving works</h3>
   <ul>
     <li>An order reserves stock only if <b>every line</b> can be filled. Otherwise nothing is reserved and the order is <span class="pill bad">on hold</span>, with text such as <i>MUG-BLUE: need 7, available 6</i>. The customer is emailed once.</li>
-    <li>Only stock in <b>bins and pallets</b> counts. Goods in the receiving area (unexpected deliveries) or in quarantine are not for sale until someone moves them to a bin.</li>
+    <li>Only stock on <b>shelves and pallet places</b> counts. Goods in the receiving area (unexpected deliveries) or in quarantine are not for sale until someone moves them to a bin.</li>
     <li>Stock is taken earliest expiry first, then by location code. Reserved units cannot be moved away or removed by a count.</li>
     <li>Held orders are retried automatically, oldest first, whenever stock is put away, a count adds stock, or an order is cancelled.</li>
   </ul>
@@ -292,13 +300,13 @@
   <p>Picked items go to a packing station, <code>PACK-1</code>. It is created automatically the first time you pick, so there is nothing to set up.</p>
   <h3>Pick</h3>
   <ol class="steps">
-    <li>On <code>/scan</code> tap <span class="ui">Pick</span> and choose an order. Lines are listed in bin order, so you walk the floor once.</li>
-    <li>The screen shows the bin to go to (for example <b>A-01-01</b>), the product, its photo and the quantity. Nothing to scan or type.</li>
-    <li>Take the items and tap <span class="ui">Picked 4</span>. If you want to double-check, scan the bin or the item: it says "Right bin", "Right item" or names the mistake, but it never blocks you.</li>
-    <li>The reservation becomes a real movement: The reservation becomes a real movement: the units leave the bin and arrive at the packing station. A repeated tap never moves them twice.</li>
+    <li>On <code>/scan</code> tap <span class="ui">Pick</span> and choose an order. Lines are listed in shelf order, so you walk the floor once.</li>
+    <li>The screen shows the shelf to go to (for example <b>A-01-01</b>), the product, its photo and the quantity. Nothing to scan or type.</li>
+    <li>Take the items and tap <span class="ui">Picked 4</span>. If you want to double-check, scan the shelf or the item: it says "Right shelf", "Right item" or names the mistake, but it never blocks you.</li>
+    <li>The reservation becomes a real movement: The reservation becomes a real movement: the units leave the shelf and arrive at the packing station. A repeated tap never moves them twice.</li>
     <li>When the last line is done, tap <span class="ui">Pack this order</span>.</li>
   </ol>
-  <div class="ex"><b>Example</b><p>ORD-000001 needs MUG-BLUE × 4 from bin A-01-01 and MUG-RED × 2 from A-02-01. Marta walks to A-01-01, takes 4 blue mugs and taps "Picked 4", then does the same for A-02-01. Bin A-01-01 now holds 4 fewer and PACK-1 holds 4 blue and 2 red mugs.</p></div>
+  <div class="ex"><b>Example</b><p>ORD-000001 needs MUG-BLUE × 4 from shelf A-01-01 and MUG-RED × 2 from A-02-01. Marta walks to A-01-01, takes 4 blue mugs and taps "Picked 4", then does the same for A-02-01. Bin A-01-01 now holds 4 fewer and PACK-1 holds 4 blue and 2 red mugs.</p></div>
   <h3>Pack</h3>
   <ol class="steps">
     <li>Tap <span class="ui">Pack</span> and choose a picked order. The screen shows who it ships to.</li>
@@ -308,10 +316,10 @@
   </ol>
   <div class="ex"><b>Example</b><p>Marta scans 4 blue and 2 red mugs, puts them in one box that weighs 1.8 kg and measures 30 × 20 × 15 cm, and taps Finish. The order shows Packed in the admin panel with that parcel.</p></div>
   <h3>When something is wrong</h3>
-  <p>If a bin is empty or an item is damaged, tap <span class="ui">Can't find it</span>, say what is wrong, and tap <span class="ui">Stop this order</span>. The whole order goes on hold, every reservation is released and the reason is shown on the order. Then:</p>
+  <p>If a shelf is empty or an item is damaged, tap <span class="ui">Can't find it</span>, say what is wrong, and tap <span class="ui">Stop this order</span>. The whole order goes on hold, every reservation is released and the reason is shown on the order. Then:</p>
   <ol>
-    <li>Return anything already picked from the packing station to its shelf: <span class="ui">Stock → All stock → Move</span>, from PACK-1 back to the bin. The held order is retried automatically when stock lands in a bin.</li>
-    <li>Count the bin that was wrong and fix it with <span class="ui">Adjust</span>, so the system matches the shelf.</li>
+    <li>Return anything already picked from the packing station to its shelf: <span class="ui">Stock → All stock → Move</span>, from PACK-1 back to the shelf. The held order is retried automatically when stock lands in a shelf.</li>
+    <li>Count the shelf that was wrong and fix it with <span class="ui">Adjust</span>, so the system matches the shelf.</li>
   </ol>
   <div class="rule"><b>Rules</b><p>Only warehouse staff and admins pick and pack. An order that has started picking can no longer be cancelled. A packed order cannot be picked again.</p></div>
 </section>
@@ -378,27 +386,33 @@
 
 <section id="s-scan">
   <h2>16. The scan app on a phone</h2>
-  <p class="lead">Open <code>2ace.pl/scan</code> on a phone or handheld scanner. It works for Warehouse accounts, and for admins after the two-step check. It has four jobs: Receive, Put away, Pick and Pack. Receiving and putting away are described here; picking and packing have their own section (14), and what happens to the label after packing is in section 15.</p>
+  <p class="lead">Open <code>2ace.pl/scan</code> on a phone or handheld scanner. It works for Warehouse accounts, and for admins after the two-step check. It has five jobs: Receive, Put away, Pick, Pack and Returns. Picking and packing have their own section (14), and what happens to the label after packing is in section 15.</p>
   <ol class="steps">
-    <li>Sign in at <code>2ace.pl/login</code> with a Warehouse account, then open <code>/scan</code>. The first screen has four big buttons: <span class="ui">Receive</span>, <span class="ui">Put away</span>, <span class="ui">Pick</span> and <span class="ui">Pack</span>.</li>
+    <li>Sign in at <code>2ace.pl/login</code> with a Warehouse account, then open <code>/scan</code>. The first screen has big buttons: <span class="ui">Receive</span>, <span class="ui">Put away</span>, <span class="ui">Pick</span>, <span class="ui">Pack</span> and <span class="ui">Returns</span>.</li>
     <li>A hardware scanner types into the big box and presses Enter. On a phone, tap <span class="ui">Camera</span>, or type the code and tap <span class="ui">OK</span>.</li>
   </ol>
-  <h3>Receive on the phone</h3>
+  <h3>Receive: scan the box</h3>
   <ol class="steps">
-    <li>Tap <span class="ui">Receive</span> and pick the delivery.</li>
-    <li>Scan or type the product barcode. A card shows the product photo, SKU and name so you can check it is the right item.</li>
-    <li>Set the quantity, then tap <span class="ui">Good</span> or <span class="ui">Damaged</span>. For damaged goods, take photos first.</li>
-    <li>The list below shows progress, for example <i>590 / 600 good · 10 damaged</i>. Tap <span class="ui">Finish delivery</span> when done. If there are differences, the customer is emailed.</li>
+    <li>Tap <span class="ui">Receive</span> and scan the <b>label on the outside of the box</b>.</li>
+    <li>A card shows the customer, the product, its photo and how many units the label says. Count what is inside and type the number if it differs.</li>
+    <li>Tap <span class="ui">Good</span>, then scan the <b>shelf label</b>. The goods are booked in and on that shelf in one step, and the green message says where ("10 × MUG-BLUE on shelf A-02-03"). To decide later, tap <span class="ui">Leave in the receiving area for now</span>.</li>
+    <li>Tap <span class="ui">Damaged</span> instead for broken goods (photos are optional). They go to quarantine and no shelf is asked for.</li>
+    <li>When the <b>last box</b> of the delivery is in, the delivery closes by itself. If anything differs from the notice, the customer is emailed.</li>
   </ol>
-  <p>Good goods from a booked delivery are stored in the customer's bin the moment you tap <span class="ui">Good</span>, and the green message says where ("Stored in ACMEHOME-01. Available now"). You only need Put away for goods that were not on the booking, or when automatic storing is switched off.</p>
-  <h3>Put away on the phone</h3>
+  <p>A box that was already scanned is refused with its count. If a box has no label, tap <span class="ui">No box label? Receive by delivery</span>: pick the delivery, scan the product and set the quantity.</p>
+  <h3>Put away</h3>
   <ol class="steps">
-    <li>Tap <span class="ui">Put away</span> and scan the product.</li>
-    <li>The card shows how many are waiting in the receiving area. Check the quantity.</li>
-    <li>Scan the bin label, for example <code>A-01-01</code>. The move is posted, and the green message reads "Moved 590 × MUG-BLUE to A-01-01".</li>
+    <li>Tap <span class="ui">Put away</span> and scan any item label, or the product barcode, of goods waiting in Receiving or Returns.</li>
+    <li>The card shows how many are waiting. Check the quantity, then scan the <b>shelf label</b>. The green message reads "Moved 10 × MUG-BLUE to A-01-01".</li>
   </ol>
-  <div class="ex"><b>Example</b><p>Marta scans <code>5901234123457</code>. The card shows the blue mug photo and "590 waiting at R1". She scans the label on the shelf, <code>A-01-01</code>, and hears the confirmation beep.</p></div>
-  <div class="note"><b>Good to know</b><p>If you scan a wrong code, a red message tells you what was not found. A repeated scan cannot book stock twice.</p></div>
+  <h3>Returns: scan the item</h3>
+  <ol class="steps">
+    <li>Tap <span class="ui">Returns</span>, then <span class="ui">Returned items</span> (sent back by a buyer) or <span class="ui">Damaged items</span> (broken or not sellable).</li>
+    <li>Scan the <b>2ACE label on the item</b>. One scan counts one unit for the right customer, into the Returns area (or Quarantine). The green message reads "+1 MUG-BLUE for Acme (3 in RETURNS)" and the list shows your total for the session.</li>
+    <li>When the items are checked, use <span class="ui">Put away</span> to put the good ones back on a shelf.</li>
+  </ol>
+  <div class="ex"><b>Example</b><p>Marta opens Returns, taps Returned items and scans three blue mugs and one red mug. The screen says "+1 MUG-BLUE for Acme" three times and "+1 MUG-RED for Acme" once. Later she opens Put away, scans a blue mug, checks the 3, scans shelf <code>A-01-01</code> and the three mugs are for sale again.</p></div>
+  <div class="note"><b>Good to know</b><p>If you scan a wrong code, a red message tells you what was not found. A repeated scan of a box, or a repeated tap, cannot book stock twice. An item without a 2ACE label cannot be scanned here: print one from the product page first.</p></div>
 </section>
 
 <section id="s-returns">
@@ -411,6 +425,7 @@
     <li>For each line enter how many came back and a grade, with a note if you like, and click <span class="ui">Save grade</span>: <b>A</b> goes back on the customer's shelf and is available at once (waiting orders can reserve it), <b>B</b> and <b>C</b> go to quarantine. Nothing coming back is recorded as 0.</li>
     <li>When the last line is graded the return is finished, its handling fee is written and the customer is emailed the outcome (once).</li>
   </ol>
+  <p>Items that come back <b>without an announced return</b>, or damaged items you find in the warehouse, are booked by scanning their 2ACE label in the scan app (section 16, Returns). That counts the units for the right customer but does not write a handling fee: only an announced return, received and graded as above, does.</p>
   <p>A return can be cancelled until a label is bought. A parcel that arrives with no announced return: ask the customer to announce it, or write to them from <span class="ui">Requests</span>.</p>
   <h3>The handling fee</h3>
   <p>Each shipped order is charged one handling fee when it leaves stock: the class of its dearest packed parcel (by weight and longest side) once, plus a small amount for each further parcel. Returns use the return price of the class of the parcel that arrived. A parcel bigger than the biggest class has no tariff: the charge is recorded as 0 with the note "oversize" and an admin sets it by hand.</p>
@@ -428,13 +443,13 @@
     <tr><th>When</th><th>Who</th><th>What</th></tr>
     <tr><td>Start of day</td><td>Everyone</td><td>Open the overview. Work down the cards.</td></tr>
     <tr><td>Morning</td><td>Support</td><td>Answer new requests. Register pending domains. Check customers past due.</td></tr>
-    <tr><td>As trucks arrive</td><td>Warehouse</td><td>Receive deliveries. Photograph damage. Close receiving. Good goods are on the shelf at once.</td></tr>
-    <tr><td>After receiving</td><td>Warehouse</td><td>Resolve discrepancies. Deal with unexpected goods in <span class="ui">To put away</span>. Use <span class="ui">Add stock</span> for opening stock.</td></tr>
+    <tr><td>As trucks arrive</td><td>Warehouse</td><td>Receive deliveries on the phone: scan the box, count, scan the shelf. Photograph damage. The delivery closes with its last box.</td></tr>
+    <tr><td>After receiving</td><td>Warehouse</td><td>Resolve discrepancies. Put anything left in <span class="ui">To put away</span> on a shelf. Book returned items by scanning their 2ACE labels. Use <span class="ui">Add stock</span> for opening stock.</td></tr>
     <tr><td>Orders come in</td><td>Warehouse</td><td>Check the journey strip for orders on hold. Pick and pack on the phone. If automatic labels are on, the label is bought when you finish packing.</td></tr>
     <tr><td>After packing</td><td>Warehouse</td><td>Open the order, click <span class="ui">Download label</span> (or <span class="ui">Open the PDF to print</span> for a customer's own label), print it and stick it on. For own labels, click <span class="ui">Mark shipped</span>.</td></tr>
     <tr><td>After packing</td><td>Warehouse</td><td>If the label stopped because of the delivery details, open the order, click <span class="ui">Edit details</span> or <span class="ui">Ask the customer to correct it</span>, then create the label again.</td></tr>
     <tr><td>Through the day</td><td>Warehouse or admin</td><td>Approve or decline customer change requests.</td></tr>
-    <tr><td>End of day</td><td>Admin</td><td>Check the audit log for anything unusual. Check <span class="ui">To put away</span> for unexpected goods that still need a decision.</td></tr>
+    <tr><td>End of day</td><td>Admin</td><td>Check the audit log for anything unusual. Check <span class="ui">To put away</span> for goods still waiting for a shelf.</td></tr>
   </table></div>
   <div class="ex"><b>Example: Tuesday</b><p>08:30 two new requests, one asks for a quote, one is a billing question. 09:15 the DSV truck with IN-000012 arrives. 10:20 receiving is closed with two discrepancies and the customer is emailed. 10:40 the good mugs are already on Acme's shelf, ready to order. 14:00 Anna asks to change a unit count on a booked delivery and Marta approves it.</p></div>
 </section>

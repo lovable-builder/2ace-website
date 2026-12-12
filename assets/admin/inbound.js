@@ -96,7 +96,7 @@ async function detail(ctx, root, id) {
       if (cond.value === 'damaged' && photos.files.length) { try { const paths = await uploadPhotos(ctx, b.org_id, id, photos.files); await rpc(ctx, 'add_receipt_photos', { p_line: r.receipt_id, p_paths: paths }); } catch (e) { photoFail = e.message; } }
       toast(photoFail ? 'Received, but the photos did not upload: ' + photoFail : r.condition === 'unexpected' ? 'Received. This product was not on the booking, so it is flagged.' : r.condition === 'good' && r.location ? 'Received and stored in ' + r.location + '. Available now.' : 'Received', !!photoFail); reload(); }) });
     return el('section', { class: 'card' }, el('h2', { text: 'Receive goods' }), el('div', { class: 'row' }, sel, qty, cond, note, go), photoBox, err,
-      el('p', { class: 'muted', text: 'Good goods go straight into the customer\'s own bin (created automatically) and are available at once. Damaged goods go to quarantine. Use the scan page on a phone for fast receiving.' }));
+      el('p', { class: 'muted', text: 'Good goods wait in the receiving area until they are put on a shelf. Damaged goods go to quarantine. On a phone, the scan page is faster: scan the box label, count, scan the shelf.' }));
   };
   // Scan a box: the code identifies the box, the person counts what is inside, and the units are booked in with the normal receiving rules.
   const scanForm = () => {

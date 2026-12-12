@@ -660,4 +660,9 @@ export const pl: Record<string, string> = {
   "This listing was changed in the shop ({what}). Buyers now see the shop version, not the one 2ACE approved.": "Ta oferta została zmieniona w sklepie ({what}). Kupujący widzą teraz wersję ze sklepu, a nie tę zatwierdzoną przez 2ACE.",
   "Keep the shop version": "Zostaw wersję ze sklepu",
   "Or edit it and send it again to make the shop match.": "Albo edytuj ją i wyślij ponownie, aby sklep się zgadzał.",
+  "2ACE labels": "Etykiety 2ACE",
+  "Stick one 2ACE label on every item you send us. It tells our warehouse that the item is yours, even when another seller sells the same product.": "Naklej jedną etykietę 2ACE na każdy egzemplarz, który nam wysyłasz. Dzięki niej nasz magazyn wie, że towar jest Twój, nawet gdy inny sprzedawca sprzedaje ten sam produkt.",
+  "How many labels?": "Ile etykiet?",
+  "2ACE labels {sku}": "Etykiety 2ACE {sku}",
+  "Print labels": "Drukuj etykiety",
 };

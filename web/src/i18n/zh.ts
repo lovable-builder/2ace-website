@@ -660,4 +660,9 @@ export const zh: Record<string, string> = {
   "This listing was changed in the shop ({what}). Buyers now see the shop version, not the one 2ACE approved.": "该商品信息在商店中被修改({what})。买家现在看到的是商店版本,而不是 2ACE 批准的版本。",
   "Keep the shop version": "保留商店版本",
   "Or edit it and send it again to make the shop match.": "或者编辑后重新提交,使商店与之一致。",
+  "2ACE labels": "2ACE 标签",
+  "Stick one 2ACE label on every item you send us. It tells our warehouse that the item is yours, even when another seller sells the same product.": "请在您寄给我们的每件商品上贴一张 2ACE 标签。即使其他卖家销售同一产品,我们的仓库也能据此知道该商品属于您。",
+  "How many labels?": "需要多少张标签?",
+  "2ACE labels {sku}": "2ACE 标签 {sku}",
+  "Print labels": "打印标签",
 };

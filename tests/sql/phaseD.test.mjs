@@ -69,23 +69,24 @@ const book = async (org, prod, qty) => (await call(org === orgB ? ub : ua, 'aal1
 
 ok('setup: a brand new warehouse has NO locations at all', (await locs()).length === 0);
 ok('and no customer has a bin', (await assigned(orgA)).length === 0);
-ok('the setting defaults to on', (await one(`select public.wms_setting('auto_putaway') v`))[0].v === 'on');
+ok('the setting defaults to off: goods wait in receiving until a shelf is scanned', (await one(`select public.wms_setting('auto_putaway') v`))[0].v === 'off');
+await db.exec("update public.wms_settings set value = 'on' where key = 'auto_putaway'");   // the rest of this suite exercises the optional automatic put-away onto the shared first shelf
 const S1 = await pr(ua, orgA, 'MUG-BLUE', 'Blue mug'), S2 = await pr(ua, orgA, 'MUG-RED', 'Red mug'), SB = await pr(ub, orgB, 'B-ONE', 'B product');
 
 // ---- receiving: goods are available straight away ----
 const bk = await book(orgA, S1, 10);
 const rc = await W(`select public.receive_line($1,$2,$3,'good','',null,null,'rcv-1') r`, [bk, S1, 10]);
 ok('receiving good goods works with nothing set up beforehand', !rc.err && rc.rows?.[0]?.r?.condition === 'good', JSON.stringify(rc));
-const bin = (await assigned(orgA))[0];
-ok('the customer got their own bin automatically, named after them, assigned to them', bin && bin.kind === 'bin' && /^ORGA-01$|^[A-Z0-9]+-01$/.test(bin.code), JSON.stringify(bin));
+const bin = (await locs()).find((l) => l.kind === 'bin');
+ok('automatic put-away uses ONE shared shelf, SHELF-1, and assigns nothing to the customer', bin && bin.code === 'SHELF-1' && (await assigned(orgA)).length === 0, JSON.stringify(bin));
 ok('the answer says where the goods went', rc.rows[0].r.location === bin.code);
 ok('the goods are available immediately: no put-away needed', await stockOf(orgA, S1) === 10 && (await one(`select coalesce(sum(on_hand),0)::int n from public.stock_levels sl join public.locations l on l.id=sl.location_id where l.kind='receiving'`))[0].n === 0);
-ok('a second delivery reuses the same bin, no second bin appears', (await W(`select public.receive_line($1,$2,$3,'good','',null,null,'rcv-2') r`, [await book(orgA, S1, 5), S1, 5])).rows?.[0]?.r?.location === bin.code && (await assigned(orgA)).length === 1 && await stockOf(orgA, S1) === 15);
-ok('another customer gets a different bin, never the same one', (await (async () => { const b2 = await book2(); return b2; })()) === true);
+ok('a second delivery reuses the same shelf, no second shelf appears', (await W(`select public.receive_line($1,$2,$3,'good','',null,null,'rcv-2') r`, [await book(orgA, S1, 5), S1, 5])).rows?.[0]?.r?.location === bin.code && (await locs()).filter((l) => l.kind === 'bin').length === 1 && await stockOf(orgA, S1) === 15);
+ok('another customer uses the same shared shelf, kept apart by the ledger', (await (async () => { const b2 = await book2(); return b2; })()) === true);
 async function book2() {
   const bkB = (await call(ub, 'aal1', `select public.book_inbound($1,'DHL',null,null,null,$2::jsonb) id`, [orgB, lines([{ product_id: SB, qty: 3 }])])).rows[0].id;
-  const r = await W(`select public.receive_line($1,$2,$3,'good','',null,null,'rcv-b') r`, [bkB, SB, 3]); const bb = (await assigned(orgB))[0];
-  return !r.err && bb && bb.code !== bin.code && (await assigned(orgA)).length === 1;
+  const r = await W(`select public.receive_line($1,$2,$3,'good','',null,null,'rcv-b') r`, [bkB, SB, 3]);
+  return !r.err && r.rows[0].r.location === bin.code && (await assigned(orgB)).length === 0;
 }
 // ---- damaged and unexpected goods still need a person ----
 const bk3 = await book(orgA, S2, 4);
@@ -98,10 +99,6 @@ ok('a product that is not this customer\'s is still refused', !!un.err);
 const S3 = await pr(ua, orgA, 'MUG-GREEN', 'Green mug');
 const ux = await W(`select public.receive_line($1,$2,$3,'good','',null,null,'rcv-x') r`, [bk3, S3, 2]);
 ok('goods that were not on the delivery wait in the receiving area, created automatically', !ux.err && ux.rows[0].r.condition === 'unexpected' && ux.rows[0].r.location === 'RECEIVING' && await stockOf(orgA, S3) === 0);
-// ---- an existing bin of the customer is preferred ----
-const own = (await W('select public.create_location($1,$2) id', ['A-77', 'bin'])).rows[0].id; await W('select public.assign_location($1,$2)', [own, orgB]);
-const bkB2 = (await call(ub, 'aal1', `select public.book_inbound($1,'DHL',null,null,null,$2::jsonb) id`, [orgB, lines([{ product_id: SB, qty: 2 }])])).rows[0].id;
-ok('a bin assigned by hand is used before inventing one', (await W(`select public.receive_line($1,$2,$3,'good','',null,null,'rcv-b2') r`, [bkB2, SB, 2])).rows?.[0]?.r?.location === (await assigned(orgB)).map((x) => x.code).sort()[0]);
 // ---- held orders fill themselves when goods arrive ----
 const o1 = await call(wh, 'aal2', `select public.create_order($1,$2,$3::jsonb,null,$4::jsonb) r`, [orgA, 'H-1', JSON.stringify(ship), lines([{ product_id: S3, qty: 4 }])]);
 ok('an order for goods that are not on the shelf is held', o1.rows?.[0]?.r?.status === 'held', JSON.stringify(o1.rows));
@@ -156,7 +153,7 @@ ok('too many units is refused', /Not enough free stock/.test((await W('select pu
 ok('zero is refused', !!(await W('select public.putaway_to_default($1,$2,$3,$4)', [orgA, S6, recvId, 0])).err);
 ok('a place with nothing there is refused clearly', /nothing free to move/.test((await W('select public.putaway_to_default($1,$2,$3)', [orgA, S6, (await one(`select id from public.locations where kind='quarantine' limit 1`))[0].id])).err || ''));
 const st1 = await W(`select public.putaway_to_default($1,$2,$3,$4,'', 'sib-1') r`, [orgA, S6, recvId, 5]);
-ok('storing 5 moves 5 into the customer\'s bin', !st1.err && st1.rows[0].r.qty === 5 && st1.rows[0].r.location === bin.code && await stockOf(orgA, S6) === 5, JSON.stringify(st1));
+ok('storing 5 moves 5 onto the shared shelf', !st1.err && st1.rows[0].r.qty === 5 && st1.rows[0].r.location === bin.code && await stockOf(orgA, S6) === 5, JSON.stringify(st1));
 ok('a repeated click with the same key moves nothing more', !(await W(`select public.putaway_to_default($1,$2,$3,$4,'', 'sib-1')`, [orgA, S6, recvId, 5])).err && await stockOf(orgA, S6) === 5);
 const st2 = await W(`select public.putaway_to_default($1,$2,$3) r`, [orgA, S6, recvId]);
 ok('with no quantity it stores everything that is left', !st2.err && st2.rows[0].r.qty === 7 && await stockOf(orgA, S6) === 12);
@@ -166,7 +163,7 @@ ok('storing from the customer\'s own bin is refused', /already in the customer's
 const S7 = await pr(ub, orgB, 'B-TWO', 'B two'); await db.query(`delete from public.location_assignments where org_id=$1`, [orgB]);
 const bk7 = (await call(ub, 'aal1', `select public.book_inbound($1,'DHL',null,null,null,$2::jsonb) id`, [orgB, lines([{ product_id: S7, qty: 4 }])])).rows[0].id; await W(`select public.receive_line($1,$2,$3,'good','',null,null,'rcv-b7')`, [bk7, S7, 4]);
 const before = (await locs()).length; const st3 = await W('select public.putaway_to_default($1,$2,$3) r', [orgB, S7, recvId]);
-ok('a customer with no bin gets one created automatically', !st3.err && (await assigned(orgB)).length === 1 && st3.rows[0].r.location === (await assigned(orgB))[0].code && (await locs()).length === before + 1, JSON.stringify(st3));
+ok('a customer needs no bin of their own: the goods go to the shared shelf and nothing is created', !st3.err && st3.rows[0].r.location === bin.code && (await assigned(orgB)).length === 0 && (await locs()).length === before, JSON.stringify(st3));
 ok('it is audited', (await one(`select count(*)::int n from public.audit_log where action='stock.putaway'`))[0].n >= 3);
 await db.exec('rollback');
 console.log(`\n${pass} passed, ${fail} failed`);

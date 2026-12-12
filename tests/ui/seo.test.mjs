@@ -38,7 +38,7 @@ for (const f of ['/llms.txt', '/site.webmanifest', '/favicon.ico', '/assets/icon
 { const r = await fetch('http://localhost:8000/market', { redirect: 'manual' }); ok('/market sends visitors to the home page', r.status === 302 && /\/$/.test(r.headers.get('location') || ''));
   const r2 = await fetch('http://localhost:8000/market.html', { redirect: 'manual' }); ok('/market.html does too', r2.status === 302);
   const vis = home.replace(/<!--MARKET-OFF[\s\S]*?MARKET-OFF-->/g, '');
-  ok('the home page offers Market nowhere (nav, section, buttons, copy)', !/2ACE Market|href="\/market"|#market|marketplace/i.test(vis.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<head>[\s\S]*?<\/head>/, '')));
+  ok('the home page offers the old 2ACE Market nowhere (nav, section, buttons, copy); the 2acetech.pl section is allowed', !/2ACE Market|href="\/market"|#market\b/i.test(vis.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<head>[\s\S]*?<\/head>/, '')));
   ok('the home page structured data and meta do not mention Market', !/2ACE Market|marketplace/i.test(home.match(/<head>[\s\S]*?<\/head>/)[0]));
   const llms = await (await fetch('http://localhost:8000/llms.txt')).text(); ok('llms.txt does not mention Market, gives no prices, and says pricing is on request', !/2ACE Market|\/market/i.test(llms) && !/\d\s?zł|per m²|pallet place/i.test(llms) && /Pricing: on request/.test(llms) && !/app\/plan/.test(llms));
   ok('the sitemap does not list /market', !/\/market</.test(sm));
