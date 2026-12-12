@@ -101,7 +101,12 @@ Deno.serve(async (req) => {
       try { b = await req.json(); } catch { throw new Fail('bad_json', 'The body is not valid JSON'); }
       if (b.delivery && (b.delivery as Record<string, unknown>).pickup_point_id) throw new Fail('unsupported_delivery', 'Only courier delivery is supported');
       const { data, error } = await admin.rpc('bridge_create_order', { p_conn: c.connection_id, p_external_ref: String(b.external_ref ?? ''), p_ship: b.ship ?? {}, p_notes: b.notes == null ? null : String(b.notes), p_lines: b.lines ?? [] });
-      if (error) fromDb(error);
+      if (error) {
+        // A refused shop order never reaches the Orders list: keep it in the audit log with the reason, so 2ACE staff can see it too.
+        await admin.from('audit_log').insert({ actor_role: 'bridge', action: 'bridge.order.refused', entity: 'bridge_connections', entity_id: c.connection_id, org_id: c.org_id,
+          after: { external_ref: String(b.external_ref ?? '').slice(0, 64), code: error.hint ?? 'internal', reason: String(error.message).slice(0, 300) } }).then(() => undefined, () => undefined);
+        fromDb(error);
+      }
       return out(data, (data as { duplicate?: boolean }).duplicate ? 200 : 201);
     }
     const oc = /^\/orders\/([^/]{1,64})\/cancel$/.exec(path);

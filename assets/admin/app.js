@@ -131,7 +131,7 @@ async function start() {
     requests: ['requests', (q) => q.eq('status', 'new')],
     discrepancies: ['discrepancies', (q) => q.eq('status', 'open')],
     returns: ['returns', (q) => q.in('status', ['announced', 'received'])],
-    orders: ['orders', (q) => q.in('status', ['new', 'held'])],
+    orders: ['orders', (q) => q.or('status.in.(new,held),and(address_issue.not.is.null,status.in.(allocated,picking,packed))')],
     inbound: ['inbound_bookings', (q) => q.in('status', ['booked', 'receiving'])],
     customers: ['organizations', (q, since) => q.gt('created_at', since), 'new'],
     products: ['products', (q, since) => q.gt('created_at', since), 'new'],

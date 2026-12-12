@@ -115,12 +115,25 @@ ok('a paid shop order becomes a 2ACE order, reserved from stock', !o1.err && o1.
 ok('it is a marketplace order with the buyer address', (await one(`select channel, ship_name, ship_phone from public.orders where external_ref='WC-1001'`))[0].channel === 'marketplace');
 ok('stock is reserved', (await one(`select reserved from public.stock_levels where product_id=$1`, [pa]))[0].reserved === 2);
 ok('sending the same order again does not create a second one', (await ord(A.id, 'WC-1001')).rows[0].r.duplicate === true && (await one(`select count(*)::int n from public.orders where external_ref='WC-1001'`))[0].n === 1);
-ok('a bad address is refused with a clear reason', (await ord(A.id, 'WC-1002', { ship: { ...ship, name: 'Jan' } })).hint === 'ship_invalid');
-ok('a missing house number is refused', (await ord(A.id, 'WC-1003', { ship: { ...ship, line1: 'Prosta' } })).hint === 'ship_invalid');
+{ // A shop order is never refused for its address: it arrives as typed, is reserved, and says what to fix.
+  const bad = await ord(A.id, 'WC-1002', { ship: { ...ship, name: 'Jan', phone: '', country: 'PO' }, lines: [{ sku: 'REV-1', qty: 1 }] });
+  const row = (await one(`select id, status, ship_name, ship_phone, ship_country, address_issue from public.orders where external_ref='WC-1002'`))[0];
+  ok('a bad address still becomes an order, reserved from stock', !bad.err && bad.rows[0].r.status === 'allocated' && row.status === 'allocated', bad.err);
+  ok('it keeps what the buyer typed', row.ship_name === 'Jan' && row.ship_phone === null && row.ship_country === 'PO');
+  ok('it says every problem, for staff and in the answer to the shop', /first name and a surname/.test(row.address_issue) && /phone number is missing/.test(row.address_issue) && /"PO" is not a country code/.test(row.address_issue) && bad.rows[0].r.address_issue === row.address_issue, row.address_issue);
+  const nohouse = await ord(A.id, 'WC-1003', { ship: { ...ship, line1: 'Prosta' }, lines: [{ sku: 'REV-1', qty: 1 }] });
+  ok('a missing house number arrives too, flagged', !nohouse.err && /house number/.test((await one(`select address_issue from public.orders where external_ref='WC-1003'`))[0].address_issue));
+  ok('a clean address carries no flag', (await one(`select address_issue from public.orders where external_ref='WC-1001'`))[0].address_issue === null);
+  const fixed = await call(admin, 'aal2', 'select public.update_order_ship($1,$2::jsonb)', [row.id, JSON.stringify(ship)]);
+  ok('saving corrected details clears the flag', !fixed.err && (await one(`select address_issue, ship_country from public.orders where id=$1`, [row.id]))[0].address_issue === null, fixed.err);
+  ok('the correction itself must pass every rule', !!(await call(admin, 'aal2', 'select public.update_order_ship($1,$2::jsonb)', [row.id, JSON.stringify({ ...ship, country: 'PO' })])).err);
+  await W('select public.cancel_order($1)', [row.id]);
+  await W('select public.cancel_order((select id from public.orders where external_ref=$1))', ['WC-1003']);
+}
 ok('an unknown SKU is refused', (await ord(A.id, 'WC-1004', { lines: [{ sku: 'NOPE', qty: 1 }] })).hint === 'sku_unknown');
 ok('another customer\'s SKU is unknown to this key', (await ord(B.id, 'WC-1005', { lines: [{ sku: 'REV-1', qty: 1 }] })).rows[0].r.duplicate === false, 'B has its own REV-1');
 ok('a bad quantity is refused', (await ord(A.id, 'WC-1006', { lines: [{ sku: 'REV-1', qty: 0 }] })).hint === 'validation_failed');
-ok('a refused order leaves nothing behind', (await one(`select count(*)::int n from public.orders where external_ref in ('WC-1002','WC-1003','WC-1004','WC-1006')`))[0].n === 0);
+ok('a refused order leaves nothing behind', (await one(`select count(*)::int n from public.orders where external_ref in ('WC-1004','WC-1006')`))[0].n === 0);
 ok('more than the stock gives a held order (safety net), not an error', (await ord(A.id, 'WC-1007', { lines: [{ sku: 'REV-1', qty: 50 }] })).rows[0].r.status === 'held');
 ok('the shop can read its orders by number', (await svc(`select public.bridge_orders($1, array['WC-1001','WC-1007','WC-9999']) r`, [A.id])).rows[0].r.items.length === 2);
 ok('another customer cannot read them', (await svc(`select public.bridge_orders($1, array['WC-1001']) r`, [B.id])).rows[0].r.items.length === 0);
