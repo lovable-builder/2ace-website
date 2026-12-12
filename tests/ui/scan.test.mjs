@@ -26,7 +26,7 @@ const click = async (label) => { [...document.querySelectorAll('button')].find((
 const scan = async (code) => { const i = document.querySelector('input.scan'); i.value = code; i.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter' })); await tick(); };
 
 ok('home shows Receive and Put away', /Receive/.test(text()) && /Put away/.test(text()));
-await click('Receive'); ok('delivery list shows the open delivery with customer name', /IN-000001/.test(text()) && /Acme/.test(text()));
+await click('Receive'); ok('Receive opens the box-label scan first', /Scan the label on the box/.test(text()) && /No box label/.test(text())); await click('No box label'); ok('delivery list shows the open delivery with customer name', /IN-000001/.test(text()) && /Acme/.test(text()));
 await click('IN-000001'); ok('delivery shows progress 4 / 10', /4 \/ 10 good/.test(text()));
 await scan('nope'); ok('unknown barcode gives an error', /No product with that code/.test(text()));
 await scan('590'); ok('the card shows the product photo so the right item is picked', !!document.querySelector('img.pimg[src="https://x/o1/p1/a.jpg"]'));
@@ -46,6 +46,36 @@ await scan('A-01-01'); const pa = rpcs.find(([n]) => n === 'putaway');
 ok('scanning the bin posts the move with a key', pa && pa[1].p_org === 'o1' && pa[1].p_from === 'l1' && pa[1].p_to === 'l2' && pa[1].p_qty === 6 && pa[1].p_key, JSON.stringify(pa));
 ok('XSS-safe: nothing from data became markup', !document.querySelector('img'));
 
+
+// ---------- receive by box label ----------
+{
+  const home2 = async () => { for (let i = 0; i < 8 && !document.querySelector('.tiles'); i++) { const b = document.querySelector('.back'); if (!b) break; b.click(); await tick(); } };
+  await home2();
+  DB.__rpc = { wms_lookup: (a) => ({ 'IN-000001-01': { type: 'box', id: 'bx1', code: 'IN-000001-01', org_id: 'o1', product_id: 'p1', booking_id: 'b1', sku: 'SKU-1', name: 'Blue mug', units: 10, received: false },
+      'IN-000001-02': { type: 'box', id: 'bx2', code: 'IN-000001-02', org_id: 'o1', product_id: 'p1', booking_id: 'b1', sku: 'SKU-1', name: 'Blue mug', units: 5, received: true, received_units: 5 },
+      'A-02-03': { type: 'location', id: 'l9', code: 'A-02-03', kind: 'bin' }, R1: { type: 'location', id: 'l1', code: 'R1', kind: 'receiving' }, '590': { type: 'product', id: 'p1', sku: 'SKU-1' } }[a.p_code] || { type: 'none' }),
+    receive_box: (a) => ({ condition: a.p_condition, location: a.p_shelf || (a.p_condition === 'damaged' ? 'Q1' : 'R1'), shelved: !!a.p_shelf, receipt_id: 'rb1', declared: 10, matches: a.p_units === 10, boxes_left: globalThis.__left ?? 1 }),
+    receive_close: () => ({ discrepancies: globalThis.__closeDisc ? 2 : 0 }) };
+  await click('Receive'); await scan('IN-000001-02'); ok('a box scanned twice is refused with its count', /already scanned \(5 units\)/.test(text()));
+  await scan('590'); ok('a product code is not a box label', /not a box label/.test(text()));
+  await scan('zzz'); ok('an unknown label is refused', /Unknown label/.test(text()));
+  await scan('IN-000001-01');
+  ok('the box card names the customer, the product and the declared units', /Acme/.test(text()) && /SKU-1/.test(text()) && /label says 10/.test(text()) && !!document.querySelector('img.pimg'));
+  document.querySelector('input.qty').value = '10'; await click('Good');
+  ok('Good asks for the shelf label next, with a way to skip', /scan the shelf label/i.test(text()) && /Leave in the receiving area/.test(text()));
+  await scan('R1'); ok('a receiving-area label is not accepted as a shelf', /not a shelf label/.test(text()));
+  rpcs.length = 0; await scan('A-02-03'); const rb = rpcs.find(([n]) => n === 'receive_box');
+  ok('scanning the shelf books the box in one call', rb && rb[1].p_code === 'IN-000001-01' && rb[1].p_units === 10 && rb[1].p_condition === 'good' && rb[1].p_shelf === 'A-02-03', JSON.stringify(rb));
+  ok('the result says what is where and how many boxes are left', /10 × SKU-1 on shelf A-02-03/.test(text()) && /1 box\(es\) left/.test(text()) && !rpcs.some(([n]) => n === 'receive_close'), text().slice(0, 240));
+  await scan('IN-000001-01'); document.querySelector('input.qty').value = '8'; await click('Good'); rpcs.length = 0; await click('Leave in the receiving area');
+  const rb2 = rpcs.find(([n]) => n === 'receive_box');
+  ok('skipping the shelf leaves the goods in receiving and flags a count difference', rb2 && rb2[1].p_shelf === null && /Count differs from the label \(10\)/.test(text()) && /put it on a shelf later/i.test(text()), text().slice(0, 240));
+  await scan('IN-000001-01'); rpcs.length = 0; await click('Damaged');
+  ok('Damaged books to quarantine without asking for a shelf', rpcs.some(([n, a]) => n === 'receive_box' && a.p_condition === 'damaged' && a.p_shelf === null) && /quarantine/i.test(text()));
+  globalThis.__left = 0; globalThis.__closeDisc = true; await scan('IN-000001-01'); rpcs.length = 0; await click('Good'); await scan('A-02-03');
+  ok('the last box closes the delivery and reports the differences by itself', rpcs.some(([n, a]) => n === 'receive_close' && a.p_booking === 'b1') && /2 difference\(s\) recorded/.test(text()) && fetches.some(([, b]) => b.action === 'discrepancy.notify'), text().slice(0, 260));
+  delete DB.__rpc; delete globalThis.__left; delete globalThis.__closeDisc;
+}
 
 // ---------- pick and pack ----------
 const toHome = async () => { for (let i = 0; i < 8 && !/Collect the items of an order/.test(text()); i++) { const b = document.querySelector('.back'); if (!b) break; b.click(); await tick(); } };
@@ -155,7 +185,7 @@ globalThis.__auto = null;
 
 // ---------- receiving says where the goods went ----------
 await toHome(); DB.__rpc = { receive_line: () => ({ condition: 'good', receipt_id: 'rl9', location: 'ACME-01' }) };
-await click('Receive'); await click('IN-000001'); await scan('590'); document.querySelector('input.qty').value = '3'; await click('Good');
+await click('Receive'); await click('No box label'); await click('IN-000001'); await scan('590'); document.querySelector('input.qty').value = '3'; await click('Good');
 ok('receiving good goods says they are stored in the customer\'s bin and available now', /Stored in ACME-01. Available now/.test(text()), text().slice(0, 200));
 DB.__rpc = { receive_line: () => ({ condition: 'unexpected', receipt_id: 'rl9', location: 'RECEIVING' }) };
 await scan('590'); document.querySelector('input.qty').value = '1'; await click('Good');

@@ -148,8 +148,8 @@ const pa = await W('select public.putaway($1,$2,$3,$4,8,$5,$6)', [orgA, S1, R1, 
 await W('select public.putaway($1,$2,$3,$4,8,$5,$6)', [orgA, S1, R1, B1, '', 'pa1']);
 const lvl = async (p, l) => (await one('select on_hand from public.stock_levels where product_id=$1 and location_id=$2', [p, l]))[0]?.on_hand ?? 0;
 ok('replayed putaway moved stock only once', (await lvl(S1, B1)) === 8 && (await lvl(S1, R1)) === 2);
-ok('putaway into an unassigned bin refused', /not assigned/.test((await W('select public.putaway($1,$2,$3,$4,1,$5)', [orgA, S1, R1, B2, ''])).err || ''));
-ok("putaway into another customer's bin refused", /not assigned/.test((await W('select public.putaway($1,$2,$3,$4,1,$5)', [orgA, S1, R1, B3, ''])).err || ''));
+ok('putaway into the receiving area is refused', /cannot be moved into/.test((await W('select public.putaway($1,$2,$3,$4,1,$5)', [orgA, S1, B1, R1, ''])).err || ''));
+ok('putaway to the place it is already in is refused', /different destination/.test((await W('select public.putaway($1,$2,$3,$4,1,$5)', [orgA, S1, R1, R1, ''])).err || ''));
 ok('moving more than is there refused', /Not enough/.test((await W('select public.putaway($1,$2,$3,$4,50,$5)', [orgA, S1, R1, B1, ''])).err || ''));
 ok('cannot move stock into the receiving area', /cannot be moved into/.test((await W('select public.putaway($1,$2,$3,$4,1,$5)', [orgA, S1, B1, R1, ''])).err || ''));
 ok('customer cannot putaway', !!(await call(ua, 'aal1', 'select public.putaway($1,$2,$3,$4,1,$5)', [orgA, S1, R1, B1, ''])).err);
@@ -181,7 +181,7 @@ ok('customers cannot write stock levels', !!(await call(ua, 'aal1', `update publ
 ok('ledger sums equal stock levels everywhere', (await one(`select count(*)::int n from (select org_id, product_id, location_id, lot, sum(qty) q from public.stock_movements group by 1,2,3,4) m full join public.stock_levels s using (org_id,product_id,location_id,lot) where coalesce(m.q,0) <> coalesce(s.on_hand,0)`))[0].n === 0);
 ok('no negative stock row exists', (await one('select count(*)::int n from public.stock_levels where on_hand < 0'))[0].n === 0);
 ok('a movement for a product of another org is rejected by the database itself', /does not belong/.test(await raw(`insert into public.stock_movements (org_id,product_id,location_id,qty,reason) values ($1,$2,$3,1,'adjust')`, [orgA, SB, R1])));
-ok('a movement into an unassigned bin is rejected by the database itself', /not assigned/.test(await raw(`insert into public.stock_movements (org_id,product_id,location_id,qty,reason) values ($1,$2,$3,1,'adjust')`, [orgA, S1, B2])));
+ok("a movement of another customer's product into a shelf is rejected by the database itself", /does not belong/.test(await raw(`insert into public.stock_movements (org_id,product_id,location_id,qty,reason) values ($1,$2,$3,1,'adjust')`, [orgB, S1, B2])));
 ok('reserved cannot exceed on hand', !!(await raw('update public.stock_levels set reserved = on_hand + 1 where product_id=$1 and location_id=$2', [S1, B1])));
 
 // ---- customer views ----
