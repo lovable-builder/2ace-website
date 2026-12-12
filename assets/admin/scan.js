@@ -78,7 +78,8 @@ async function home() {
   say('');
   shell('Warehouse', null,
     el('div', { class: 'tiles' }, el('button', { class: 'tile', onclick: receiveBox }, el('b', { text: 'Receive' }), el('span', { text: 'Scan the box label, count, put on a shelf' })), el('button', { class: 'tile', onclick: moveStart }, el('b', { text: 'Put away' }), el('span', { text: 'Move goods from receiving to a shelf' })),
-      el('button', { class: 'tile', onclick: pickList }, el('b', { text: 'Pick' }), el('span', { text: 'Collect the items of an order from the shelves' })), el('button', { class: 'tile', onclick: packList }, el('b', { text: 'Pack' }), el('span', { text: 'Check, weigh and measure the parcels' }))));
+      el('button', { class: 'tile', onclick: pickList }, el('b', { text: 'Pick' }), el('span', { text: 'Collect the items of an order from the shelves' })), el('button', { class: 'tile', onclick: packList }, el('b', { text: 'Pack' }), el('span', { text: 'Check, weigh and measure the parcels' })),
+      el('button', { class: 'tile', onclick: returnsHome }, el('b', { text: 'Returns' }), el('span', { text: 'Scan a returned or damaged item' }))));
 }
 
 // ---------- receive by box label ----------
@@ -127,6 +128,28 @@ async function boxCard(box) {
     el('div', { class: 'row2' }, el('span', { text: 'Units counted (label says ' + box.units + ')' }), qty),
     el('label', { class: 'photo' }, el('small', { class: 'muted', text: 'Photos if damaged (optional)' }), photos),
     el('div', { class: 'row2' }, el('button', { class: 'btn big', text: 'Good', onclick: shelfStep }), el('button', { class: 'btn big warn', text: 'Damaged', onclick: () => finish('damaged', null) }))));
+}
+
+// ---------- returns and damaged items ----------
+// Every item carries a 2ACE label (the product's 2ACE code). One scan counts one unit into the Returns area, or into Quarantine when it is
+// damaged, on the right customer's account. Later the checked items are put on a shelf with Put away.
+function returnsHome() {
+  shell('Returns', home, el('div', { class: 'tiles' },
+    el('button', { class: 'tile', onclick: () => returnsScan('returns') }, el('b', { text: 'Returned items' }), el('span', { text: 'Sent back by a buyer. Goes to the Returns area' })),
+    el('button', { class: 'tile', onclick: () => returnsScan('damaged') }, el('b', { text: 'Damaged items' }), el('span', { text: 'Broken or not sellable. Goes to Quarantine' }))));
+}
+function returnsScan(area) {
+  const seen = [], list = el('div', { class: 'list' });
+  const draw = () => { clear(list).append(...seen.map((x) => el('div', { class: 'row static done' }, el('b', { text: x.sku }), el('span', { text: x.name + ' · ' + orgName(x.org_id) }), el('small', { text: '+' + x.n + ' this session' })))); };
+  const onCode = async (code) => {
+    try {
+      const r = await rpc('receive_unit', { p_code: code, p_area: area, p_qty: 1, p_note: null, p_key: key() });
+      let x = seen.find((y) => y.product_id === r.product_id); if (!x) { x = { product_id: r.product_id, org_id: r.org_id, sku: r.sku, name: r.name, n: 0 }; seen.unshift(x); }
+      x.n += 1; draw();
+      say('+1 ' + r.sku + ' for ' + orgName(r.org_id) + ' (' + r.here + ' in ' + r.location + ')');
+    } catch (e) { say(e.message, true); }
+  };
+  shell(area === 'returns' ? 'Returned items' : 'Damaged items', returnsHome, el('p', { class: 'hint', text: 'Scan the 2ACE label on each item. One scan counts one item.' }), scanInput(onCode, 'Scan the item label'), list);
 }
 
 // ---------- receive ----------
@@ -181,8 +204,8 @@ async function moveStart(product) {
   };
   if (!product || !product.id) return shell('Put away', home, scanInput(onCode, 'Scan the product'));
   const { data } = await sb.from('stock_levels').select('org_id, product_id, location_id, lot, on_hand, reserved, locations(code, kind)').eq('product_id', product.id).gt('on_hand', 0);
-  const rows = (data || []).filter((r) => r.locations.kind === 'receiving' && r.on_hand - r.reserved > 0);
-  if (!rows.length) { shell('Put away', home, el('div', { class: 'card' }, el('b', { text: product.sku }), el('div', { text: 'Nothing waiting in the receiving area.' })), scanInput(onCode, 'Scan another product')); return; }
+  const rows = (data || []).filter((r) => (r.locations.kind === 'receiving' || r.locations.kind === 'returns') && r.on_hand - r.reserved > 0);
+  if (!rows.length) { shell('Put away', home, el('div', { class: 'card' }, el('b', { text: product.sku }), el('div', { text: 'Nothing is waiting to be put away.' })), scanInput(onCode, 'Scan another product')); return; }
   moveTo(product, rows[0], rows);
 }
 async function moveTo(product, row, rows) {
@@ -192,13 +215,13 @@ async function moveTo(product, row, rows) {
   const onCode = async (code) => {
     try {
       const r = await rpc('wms_lookup', { p_code: code });
-      if (r.type !== 'location') return say('Scan the bin label', true);
+      if (r.type !== 'location') return say('Scan the shelf label', true);
       await rpc('putaway', { p_org: row.org_id, p_product: product.id, p_from: row.location_id, p_to: r.id, p_qty: Number(qty.value), p_lot: row.lot, p_key: key() });
       say(`Moved ${qty.value} × ${product.sku} to ${r.code}`); moveStart();
     } catch (e) { say(e.message, true); }
   };
   shell('Put away', () => moveStart(), el('div', { class: 'card' }, pic, el('b', { text: product.sku }), el('div', { text: product.name }), el('small', { class: 'muted', text: orgName(row.org_id) + ' · ' + free + ' waiting at ' + row.locations.code }), el('div', { class: 'row2' }, el('span', { text: 'Quantity' }), qty)),
-    el('p', { class: 'hint', text: 'Now scan the bin label' }), scanInput(onCode, 'Scan the bin'));
+    el('p', { class: 'hint', text: 'Now scan the shelf label' }), scanInput(onCode, 'Scan the shelf'));
 }
 
 // ---------- pick ----------

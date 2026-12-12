@@ -41,7 +41,7 @@ await click('Finish delivery'); ok('finishing calls receive_close', rpcs.some(([
 ok('differences trigger the customer email through admin-api', fetches.some(([u, b]) => /functions\/v1\/admin-api$/.test(u) && b.action === 'discrepancy.notify' && b.booking_id === 'b1'), JSON.stringify(fetches));
 await click('‹'); await click('Put away'); await scan('590'); ok('put away card shows the photo too', !!document.querySelector('img.pimg'));
 ok('put away finds stock waiting in receiving', /6 waiting at R1/.test(text()), text().slice(0, 200));
-await scan('nope'); ok('scanning a non-bin as destination is refused', /Scan the bin label/.test(text()));
+await scan('nope'); ok('scanning a non-bin as destination is refused', /Scan the shelf label/.test(text()));
 await scan('A-01-01'); const pa = rpcs.find(([n]) => n === 'putaway');
 ok('scanning the bin posts the move with a key', pa && pa[1].p_org === 'o1' && pa[1].p_from === 'l1' && pa[1].p_to === 'l2' && pa[1].p_qty === 6 && pa[1].p_key, JSON.stringify(pa));
 ok('XSS-safe: nothing from data became markup', !document.querySelector('img'));
@@ -79,7 +79,25 @@ ok('XSS-safe: nothing from data became markup', !document.querySelector('img'));
 
 // ---------- pick and pack ----------
 const toHome = async () => { for (let i = 0; i < 8 && !/Collect the items of an order/.test(text()); i++) { const b = document.querySelector('.back'); if (!b) break; b.click(); await tick(); } };
-await toHome(); ok('home now has Pick and Pack tiles too', /Pick/.test(text()) && /Pack/.test(text()) && document.querySelectorAll('.tile').length === 4);
+await toHome(); ok('home now has Pick, Pack and Returns tiles too', /Pick/.test(text()) && /Pack/.test(text()) && document.querySelectorAll('.tile').length === 5);
+// ---------- returns and damaged items ----------
+{
+  await toHome();
+  DB.__rpc = { receive_unit: (a) => (a.p_code === '2A-NOPE' ? { __error: 'Unknown 2ACE code. Scan the 2ACE label stuck on the item' } : { product_id: a.p_code === '2A-000002' ? 'p2' : 'p1', org_id: 'o1', sku: a.p_code === '2A-000002' ? 'MUG-RED' : 'SKU-1', name: a.p_code === '2A-000002' ? 'Red mug' : 'Blue mug', location: a.p_area === 'damaged' ? 'QUARANTINE' : 'RETURNS', area: a.p_area, qty: 1, here: ++globalThis.__here }) };
+  globalThis.__here = 0;
+  await click('Returns'); ok('Returns offers returned items and damaged items', /Returned items/.test(text()) && /Damaged items/.test(text()));
+  await click('Returned items'); ok('the scan screen says one scan counts one item', /One scan counts one item/.test(text()) && !!document.querySelector('input.scan'));
+  rpcs.length = 0; await scan('2A-000001');
+  const ru = rpcs.find(([n]) => n === 'receive_unit');
+  ok('one scan posts exactly one unit with a key, to the returns area', ru && ru[1].p_code === '2A-000001' && ru[1].p_qty === 1 && ru[1].p_area === 'returns' && ru[1].p_key.length > 8, JSON.stringify(ru));
+  ok('the screen says whose item it was and how many are in the area', /\+1 SKU-1 for Acme \(1 in RETURNS\)/.test(text()), text().slice(0, 200));
+  await scan('2A-000001'); await scan('2A-000002');
+  ok('the session list counts per product', /SKU-1.*\+2 this session/.test(text()) && /MUG-RED.*\+1 this session/.test(text()), text().slice(0, 300));
+  await scan('2A-NOPE'); ok('an unknown label is refused with the reason, and nothing is added to the list', /Unknown 2ACE code/.test(text()) && !/NOPE/.test(document.querySelector('.list')?.textContent || ''));
+  document.querySelector('.back').click(); await tick(); await click('Damaged items'); rpcs.length = 0; await scan('2A-000001');
+  ok('damaged items go to the damaged area', rpcs.some(([n, a]) => n === 'receive_unit' && a.p_area === 'damaged') && /QUARANTINE/.test(text()), text().slice(0, 200));
+  delete DB.__rpc; await toHome();
+}
 DB.orders = [
   { id: 'od1', org_id: 'o1', ref: 'ORD-000001', status: 'allocated', ship_name: 'Jan Nowak', ship_line1: 'Prosta 1', ship_postal: '00-001', ship_city: 'Warszawa', ship_country: 'PL', created_at: '2026-10-05T10:00:00Z', allocations: [{ status: 'reserved' }, { status: 'reserved' }] },
   { id: 'od2', org_id: 'o1', ref: 'ORD-000002', status: 'picking', ship_name: 'Anna', ship_line1: 'Str 5', ship_postal: '10115', ship_city: 'Berlin', ship_country: 'DE', created_at: '2026-10-05T11:00:00Z', allocations: [{ status: 'picked' }, { status: 'picked' }] },

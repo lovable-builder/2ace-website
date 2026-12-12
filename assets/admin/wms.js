@@ -63,3 +63,12 @@ export async function setProductPhotos(ctx, productId, paths) {
   if (removed && removed.length) await ctx.sb.storage.from('products').remove(removed);
 }
 export const thumb = (url, size = 44) => (url ? el('img', { src: url, alt: '', style: `width:${size}px;height:${size}px;object-fit:cover;border-radius:3px;display:block` }) : el('span', { style: `width:${size}px;height:${size}px;border-radius:3px;background:rgba(11,12,14,.08);display:inline-block` }));
+
+// One sticker per item, 50 x 25 mm: the product's 2ACE code as a barcode. Returns false when the browser blocked the window.
+export function printUnitLabels(code, sku, name, copies) {
+  const n = Math.max(1, Math.min(500, Math.floor(copies) || 1));
+  const w = window.open('', '_blank'); if (!w) return false;
+  const data = JSON.stringify({ c: code, s: sku, n: String(name || '').length > 34 ? String(name).slice(0, 33) + '…' : String(name || ''), k: n }).replace(/</g, '\\u003c');
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>2ACE labels</title><style>@page{size:50mm 25mm;margin:0}body{margin:0;font-family:Arial,sans-serif}.l{width:50mm;height:25mm;box-sizing:border-box;padding:1.5mm 2mm;text-align:center;page-break-after:always;overflow:hidden}svg{max-width:100%;height:11mm}.c{font:700 11px monospace;margin-top:.5mm}.n{font-size:8px;margin-top:.5mm;white-space:nowrap;overflow:hidden}.no{position:fixed;top:4px;right:4px}@media print{.no{display:none}}</style><button class="no" onclick="print()">Print</button><div id="g"></div><script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"><\/script><script>const d=${data},g=document.getElementById('g');for(let i=0;i<d.k;i++){const e=document.createElement('div');e.className='l';e.innerHTML='<svg></svg><div class="c"></div><div class="n"></div>';e.querySelector('.c').textContent=d.c;e.querySelector('.n').textContent=d.s+' \\u00b7 '+d.n;g.appendChild(e);JsBarcode(e.querySelector('svg'),d.c,{format:'CODE128',displayValue:false,height:36,margin:0});}<\/script>`);
+  w.document.close(); return true;
+}

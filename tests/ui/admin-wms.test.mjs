@@ -79,6 +79,16 @@ ok('printing without a pop-up allowed gives a hint, never an error', /Allow pop-
 await mount('products', 'support'); ok('products list shows stock columns', /SKU-1/.test(text()) && /5901234123457/.test(text()) && !/New product/.test(text()));
 ok('customer-supplied HTML is not interpreted', !window.__pwn && !root().querySelector('img'));
 await mount('products', 'warehouse', ['p1']); ok('product detail shows barcode, location stock and ledger', /5901234123457/.test(text()) && /A-01-01/.test(text()) && /\+10/.test(text()) && /-2/.test(text()), text().slice(0, 200));
+DB.products[0].internal_code = '2A-000001';
+await mount('products', 'warehouse', ['p1']);
+ok('product page shows the 2ACE code and a print button', /2A-000001/.test(text()) && /Print 2ACE labels/.test(text()));
+{ const writes = []; window.open = () => ({ document: { write: (h) => writes.push(h), close() {} } });
+  [...root().querySelectorAll('button')].find((b) => b.textContent === 'Print 2ACE labels').click(); await tick();
+  const m = document.querySelector('.modal'); m.querySelector('input').value = '25'; [...m.querySelectorAll('button')].find((b) => b.textContent === 'Print').click(); await tick();
+  ok('printing opens a 50 x 25 mm sheet with the code and the number of copies', writes.length === 1 && /size:50mm 25mm/.test(writes[0]) && /"c":"2A-000001"/.test(writes[0]) && /"k":25/.test(writes[0]), writes[0]?.slice(0, 200));
+  ok('the product text cannot break out of the page', !/<img src=x/.test(writes[0] || '')); delete window.open; }
+await mount('products', 'support', ['p1']); ok('support sees no print button', !/Print 2ACE labels/.test(text()));
+await mount('products', 'warehouse', ['p1']);
 [...root().querySelectorAll('button')].find((b) => b.textContent === 'Edit').click(); await modalClick('Save', (m) => { m.querySelector('input').value = 'Blue mug v2'; });
 ok('edit sends only a patch for that product', rpcs.some(([n, a]) => n === 'update_product' && a.p_id === 'p1' && a.p_patch.name === 'Blue mug v2'), JSON.stringify(rpcs));
 
@@ -123,7 +133,7 @@ await mount('inbound', 'support', ['b1']); ok('support cannot receive or close',
 
 // ---- stock ----
 await mount('stock', 'warehouse', ['putaway']); ok('putaway tab lists only receiving-area stock', /R1/.test(text()) && !/A-01-01/.test(text()));
-DB.location_assignments = [{ location_id: 'l2', org_id: 'o1', released_at: null, locations: { code: 'A-01-01', kind: 'bin' } }]; DB.locations = [{ id: 'l1', code: 'R1', kind: 'receiving', active: true }, { id: 'lq', code: 'Q1', kind: 'quarantine', active: true }];
+DB.location_assignments = []; DB.locations = [{ id: 'l1', code: 'R1', kind: 'receiving', active: true }, { id: 'lq', code: 'Q1', kind: 'quarantine', active: true }, { id: 'l2', code: 'A-01-01', kind: 'bin', active: true }];
 await mount('stock', 'warehouse', ['putaway']); [...root().querySelectorAll('button')].find((b) => b.textContent === 'Move').click(); await modalClick('Move', (m) => { const sel = m.querySelector('select'); sel.value = 'l2'; });
 const pa = rpcs.find(([n]) => n === 'putaway');
 ok('move posts org, product, from, to, qty and a key', pa && pa[1].p_org === 'o1' && pa[1].p_from === 'l1' && pa[1].p_to === 'l2' && pa[1].p_qty === 10 && pa[1].p_key, JSON.stringify(pa));
@@ -360,8 +370,8 @@ ok('warehouse and admin see the Add stock button, support does not', !!btn('Add 
 await mount('stock', 'support'); ok('support has no Add stock', !btn('Add stock'));
 await mount('stock', 'warehouse'); btn('Add stock').click(); await tick(40);
 { const m = document.querySelector('.modal');
-  ok('the form explains the stock goes straight into the customer\'s bin', /straight into the customer's own bin/.test(m.textContent) && !!m.querySelector('input[type=number]'));
-  const [cs, ps] = m.querySelectorAll('select'); ok('the product list asks for a customer first', /Choose a customer first/.test(ps.textContent));
+  ok('the form says any customer\'s goods can be on any shelf and lists the shelves', /any shelf/.test(m.textContent) && !!m.querySelector('input[type=number]') && m.querySelector('select[aria-label=Shelf]')?.textContent === 'A-01-01');
+  const cs = m.querySelectorAll('select')[0], ps = m.querySelectorAll('select')[1]; ok('the product list asks for a customer first', /Choose a customer first/.test(ps.textContent));
   await modalClick('Add stock'); ok('submitting an empty form is refused politely', /Choose a customer and a product/.test(document.querySelector('.modal').textContent));
   cs.value = 'o1'; cs.dispatchEvent(new window.Event('change')); await tick(80);
   ok('choosing a customer lists only their active products', /SKU-1 - Blue mug/.test(ps.textContent) && !/OLD-1/.test(ps.textContent));
@@ -369,7 +379,7 @@ await mount('stock', 'warehouse'); btn('Add stock').click(); await tick(40);
   rpcs.length = 0;
   [...m.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Add stock').click(); await tick(80); }
 const as1 = rpcs.find(([n]) => n === 'add_stock');
-ok('it calls add_stock with customer, product, units, note and a repeat-safe key', as1 && as1[1].p_org === 'o1' && as1[1].p_product === 'p1' && as1[1].p_qty === 25 && as1[1].p_note === 'Opening stock' && typeof as1[1].p_key === 'string' && as1[1].p_key.length > 8, JSON.stringify(as1));
+ok('it calls add_stock with customer, product, units, note and a repeat-safe key', as1 && as1[1].p_org === 'o1' && as1[1].p_product === 'p1' && as1[1].p_qty === 25 && as1[1].p_shelf === 'A-01-01' && as1[1].p_note === 'Opening stock' && typeof as1[1].p_key === 'string' && as1[1].p_key.length > 8, JSON.stringify(as1));
 ok('it confirms where the units went', /Added 25 units to ACME-01/.test(document.body.textContent));
 
 // ---- the journey strip on the Overview ----
@@ -398,26 +408,21 @@ ok('a shipped order is complete', (await trk('shipped')).join() === 'done,done,d
 await trk('cancelled'); ok('a cancelled order shows a cancelled note instead of a tracker', !root().querySelector('.stepper') && /This order was cancelled and its stock released/.test(text()));
 await trk('picking'); ok('the current step is marked for screen readers', root().querySelector('.stepper li[aria-current="step"]').textContent.includes('Picking'));
 
-// ---- store in bin: one-click put-away and the automatic bin in the Move form ----
-DB.locations = [{ id: 'l1', code: 'R1', kind: 'receiving', active: true }, { id: 'l2', code: 'A-01-01', kind: 'bin', active: true }];
+// ---- put on a shelf: goods waiting in the receiving or returns area ----
+DB.locations = [{ id: 'l1', code: 'R1', kind: 'receiving', active: true }, { id: 'l2', code: 'A-01-01', kind: 'bin', active: true }, { id: 'l3', code: 'A-01-02', kind: 'bin', active: true }, { id: 'lr', code: 'RETURNS', kind: 'returns', active: true }];
 DB.location_assignments = [];
 DB.stock_levels = [{ org_id: 'o1', product_id: 'p1', location_id: 'l1', lot: '', on_hand: 12, reserved: 0, products: { sku: 'SKU-1', name: 'Blue mug', photo_paths: [] }, locations: { code: 'R1', kind: 'receiving' } },
   { org_id: 'o1', product_id: 'p2', location_id: 'l2', lot: '', on_hand: 8, reserved: 0, products: { sku: 'SKU-2', name: 'Red mug', photo_paths: [] }, locations: { code: 'A-01-01', kind: 'bin' } },
-  { org_id: 'o1', product_id: 'p3', location_id: 'l1', lot: '', on_hand: 3, reserved: 3, products: { sku: 'SKU-3', name: 'All reserved', photo_paths: [] }, locations: { code: 'R1', kind: 'receiving' } }];
+  { org_id: 'o1', product_id: 'p3', location_id: 'l1', lot: '', on_hand: 3, reserved: 3, products: { sku: 'SKU-3', name: 'All reserved', photo_paths: [] }, locations: { code: 'R1', kind: 'receiving' } },
+  { org_id: 'o2', product_id: 'p4', location_id: 'lr', lot: '', on_hand: 2, reserved: 0, products: { sku: 'B-1', name: 'Returned item', photo_paths: [] }, locations: { code: 'RETURNS', kind: 'returns' } }];
 await mount('stock', 'warehouse', ['all']);
-ok('goods waiting in the receiving area get a Store in bin button; goods already in a bin, or fully reserved, do not', [...root().querySelectorAll('button')].filter((b) => b.textContent === 'Store in bin').length === 1);
-await mount('stock', 'support', ['all']); ok('support has no Store in bin', ![...root().querySelectorAll('button')].some((b) => b.textContent === 'Store in bin'));
-await mount('stock', 'warehouse', ['all']); rpcs.length = 0; [...root().querySelectorAll('button')].find((b) => b.textContent === 'Store in bin').click(); await tick(80);
-const sb1 = rpcs.find(([n]) => n === 'putaway_to_default');
-ok('Store in bin moves everything free in one click: no quantity, the right stock, a repeat-safe key', sb1 && sb1[1].p_org === 'o1' && sb1[1].p_product === 'p1' && sb1[1].p_from === 'l1' && sb1[1].p_qty === null && typeof sb1[1].p_key === 'string' && sb1[1].p_key.length > 8, JSON.stringify(sb1));
-ok('and says where it went', /Stored 12 in ACME-01/.test(document.body.textContent));
-rpcFail = 'There is nothing free to move from there'; await mount('stock', 'warehouse', ['all']); rpcFail = 'There is nothing free to move from there'; [...root().querySelectorAll('button')].find((b) => b.textContent === 'Store in bin').click(); await tick(80);
-ok('a refusal is shown and the button works again', /nothing free to move/.test(document.body.textContent) && ![...root().querySelectorAll('button')].find((b) => b.textContent === 'Store in bin').disabled); rpcFail = null;
-// the Move form offers the automatic bin first, even when the customer has no bin assigned
-await mount('stock', 'warehouse', ['all']); [...root().querySelectorAll('button')].filter((b) => b.textContent === 'Move')[0].click(); await tick(40);
-{ const m = document.querySelector('.modal'); const sel = m.querySelector('select'); ok('the destination list starts with the customer\'s own bin (automatic) and does not refuse a customer without bins', sel.options[0].value === 'auto' && /own bin \(automatic\)/.test(sel.options[0].textContent) && sel.value === 'auto' && !/no bins assigned/.test(m.textContent)); }
+ok('goods waiting in receiving or returns get a Put on a shelf button; goods on a shelf, or fully reserved, do not', [...root().querySelectorAll('button')].filter((b) => b.textContent === 'Put on a shelf').length === 2);
+ok('the old one-click Store in bin and the automatic bin are gone', !/Store in bin|automatic/.test(text()));
+await mount('stock', 'support', ['all']); ok('support has no Put on a shelf', ![...root().querySelectorAll('button')].some((b) => b.textContent === 'Put on a shelf'));
+await mount('stock', 'warehouse', ['all']); rpcs.length = 0; [...root().querySelectorAll('button')].find((b) => b.textContent === 'Put on a shelf').click(); await tick(60);
+{ const m = document.querySelector('.modal'); const sel = m.querySelector('select'); ok('the destination list starts with the shelves and has no automatic choice', sel.options[0].textContent === 'A-01-01 (shelf)' && sel.options[1].textContent === 'A-01-02 (shelf)' && ![...sel.options].some((o) => /automatic/.test(o.textContent) || o.value === 'auto'), [...sel.options].map((o) => o.textContent).join('|')); sel.value = 'l3'; }
 rpcs.length = 0; await modalClick('Move'); await tick(60);
-ok('moving to the automatic bin uses putaway_to_default with the typed quantity', rpcs.some(([n, a]) => n === 'putaway_to_default' && a.p_qty === 12 && a.p_from === 'l1') && !rpcs.some(([n]) => n === 'putaway'));
+ok('moving posts a normal put-away to the chosen shelf with the full quantity', rpcs.some(([n, a]) => n === 'putaway' && a.p_to === 'l3' && a.p_qty === 12 && a.p_from === 'l1' && a.p_org === 'o1') && !rpcs.some(([n]) => n === 'putaway_to_default'), JSON.stringify(rpcs));
 
 // ---- the customer's own label on an order, and Mark shipped ----
 const mkOrd = (id, ref, status) => ({ id, org_id: 'o1', ref, external_ref: null, channel: 'manual', status, hold_reason: null, ship_name: 'Maria', ship_company: null, ship_line1: 'Dluga 3', ship_line2: null, ship_postal: '80-001', ship_city: 'Gdansk', ship_country: 'PL', ship_email: null, ship_phone: null, notes: null, created_at: '2026-10-05T09:00:00Z', allocated_at: null, order_lines: [] });

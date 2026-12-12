@@ -138,4 +138,35 @@ ok('a customer cannot add shelves', !!(await call(ua, 'aal1', `select public.cre
 ok('support cannot add shelves', !!(await call(support, 'aal2', `select public.create_shelves('Q-', 1, 2)`)).err);
 ok('adding shelves is audited once', (await one(`select count(*)::int n from public.audit_log where action='location.create_many'`))[0].n >= 2);
 
+
+// ---- returned and damaged items: scan the unit label, one scan = one unit ----
+const code = (await one('select internal_code from public.products where id=$1', [SA]))[0].internal_code;
+const ru = (c, area, key) => W('select public.receive_unit($1,$2,1,null,$3) j', [c, area, key]);
+const u1 = await ru(code, 'returns', 'u1'), u2 = await ru(code.toLowerCase(), 'returns', 'u2');
+ok('scanning a unit label counts one returned unit for the right customer', u1.rows?.[0]?.j?.org_id === orgA && u1.rows[0].j.sku === 'MUG-BLUE' && u1.rows[0].j.location === 'RETURNS' && u1.rows[0].j.here === 1, JSON.stringify(u1));
+ok('scanning again adds another (lower case is fine)', u2.rows?.[0]?.j?.here === 2);
+ok('a repeated scan with the same key counts once', (await ru(code, 'returns', 'u2')).rows?.[0]?.j?.here === 2);
+ok('the RETURNS area was created by itself, as a returns area', (await one(`select kind from public.locations where code='RETURNS'`))[0]?.kind === 'returns');
+const d1 = await ru(code, 'damaged', 'd1');
+ok('a damaged item goes to quarantine', d1.rows?.[0]?.j?.location === 'Q1' && d1.rows[0].j.here >= 1, JSON.stringify(d1));
+ok('returned stock is not sellable until it is put on a shelf', (await one(`select coalesce(sum(s.on_hand),0)::int n from public.stock_levels s join public.locations l on l.id=s.location_id where l.code='RETURNS' and l.kind in ('bin','pallet')`))[0].n === 0);
+const back = await W(`select public.putaway($1,$2,$3,$4,2,'', 'rb1')`, [orgA, SA, (await one(`select id from public.locations where code='RETURNS'`))[0].id, B1]);
+ok('after checking, returned items are put on a shelf with the normal put-away', !back.err, JSON.stringify(back));
+ok('an unknown code is refused with a clear message', /Unknown 2ACE code/.test((await ru('2A-999999', 'returns', 'x1')).err || ''));
+ok('a product barcode is not a unit label', /Unknown 2ACE code/.test((await ru('5901234123457', 'returns', 'x2')).err || ''));
+ok('only returned or damaged are valid areas', /returned or damaged/.test((await ru(code, 'shelf', 'x3')).err || ''));
+ok('a customer cannot use it', !!(await call(ua, 'aal1', `select public.receive_unit($1,'returns')`, [code])).err);
+ok('support cannot use it', !!(await call(support, 'aal2', `select public.receive_unit($1,'returns')`, [code])).err);
+ok('each scan is audited', (await one(`select count(*)::int n from public.audit_log where action='return.unit'`))[0].n >= 3);
+ok('the movement says it came from a returned unit', (await one(`select count(*)::int n from public.stock_movements where ref_type='return_unit' and reason='receive'`))[0].n >= 3);
+
+
+// ---- add stock by hand onto a chosen shelf ----
+const as2 = await W(`select public.add_stock($1,$2,6,'Opening stock','as-1','a-02') r`, [orgA, SA]);
+ok('add stock puts the units on the chosen shelf', !as2.err && as2.rows[0].r.location === 'A-02' && as2.rows[0].r.qty === 6, JSON.stringify(as2));
+ok('another customer can add stock to the same shelf', !(await W(`select public.add_stock($1,$2,2,null,'as-2','A-02')`, [orgB, SB])).err && (await one(`select count(distinct s.org_id)::int n from public.stock_levels s join public.locations l on l.id=s.location_id where l.code='A-02' and s.on_hand>0`))[0].n === 2);
+ok('add stock without a shelf uses the first shelf', (await W(`select public.add_stock($1,$2,1) r`, [orgA, SA])).rows?.[0]?.r?.location === (await one(`select code from public.locations where kind='bin' and active order by code limit 1`))[0].code);
+ok('add stock refuses an unknown shelf and the receiving area', /No shelf has the code/.test((await W(`select public.add_stock($1,$2,1,null,null,'NOPE')`, [orgA, SA])).err || '') && /is not a shelf/.test((await W(`select public.add_stock($1,$2,1,null,null,'R1')`, [orgA, SA])).err || ''));
+ok('add stock still refuses another customers product', /not found for this customer/.test((await W(`select public.add_stock($1,$2,1)`, [orgA, SB])).err || ''));
+
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

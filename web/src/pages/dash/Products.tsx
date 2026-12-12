@@ -5,6 +5,7 @@ import { useWarehouse, type InvRow } from '../../state/warehouse';
 import { errText, rpc } from '../../lib/api';
 import { changeRequest, MAX_PHOTOS, setPhotos, uploadPhotos } from '../../lib/requests';
 import { ErrLine, Field, Note, scrollTop } from '../../ui';
+import { printUnitLabels } from '../../lib/labels';
 import { PendingRequest } from './shared';
 
 export function Products() {
@@ -17,6 +18,7 @@ export function Products() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [edit, setEdit] = useState<InvRow | null>(null);
+  const [lab, setLab] = useState<{ id: string; n: string } | null>(null);
 
   const add = async () => {
     if (busy) return;
@@ -76,9 +78,19 @@ export function Products() {
                   <span style={{ textAlign: 'right' }}>
                     <span className="mono small">{(w.codes[p.product_id] || []).join(', ') || t('No barcode')}</span><br />
                     <span className="meta">{t('{n} in stock', { n: p.on_hand })}</span><br />
-                    {ch?.status !== 'pending' ? <button className="linkbtn" onClick={() => { setEdit(p); setOpen(false); setErr(''); w.setNote(''); scrollTop(); }}>{t('Request edit')}</button> : null}
+                    {ch?.status !== 'pending' ? <button className="linkbtn" onClick={() => { setEdit(p); setOpen(false); setErr(''); w.setNote(''); scrollTop(); }}>{t('Request edit')}</button> : null}<br />
+                    <button className="linkbtn" onClick={() => setLab(lab?.id === p.product_id ? null : { id: p.product_id, n: '10' })}>{t('2ACE labels')}</button>
                   </span>
                 </div>
+                {lab?.id === p.product_id ? (
+                  <div className="stack-sm">
+                    <span className="small">{t('Stick one 2ACE label on every item you send us. It tells our warehouse that the item is yours, even when another seller sells the same product.')}</span>
+                    <div className="row">
+                      <input type="number" min={1} max={500} value={lab.n} aria-label={t('How many labels?')} onChange={(e) => setLab({ id: lab.id, n: e.target.value })} style={{ width: 90 }} />
+                      <button className="btn small" onClick={() => { if (!printUnitLabels({ code: p.internal_code, sku: p.sku, name: p.name }, Number(lab.n), t('2ACE labels {sku}', { sku: p.sku }))) w.setErr(t('Your browser blocked the label window. Allow pop-ups for this page and try again.')); }}>{t('Print labels')}</button>
+                    </div>
+                  </div>
+                ) : null}
                 <PendingRequest ch={ch} />
               </div>
             );
