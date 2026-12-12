@@ -76,7 +76,7 @@ Deno.serve(withMonitoring('lead', async (req) => {
   // Email is best effort: a mail failure must not lose the lead (it is already saved).
   await Promise.all([
     sendEmail({ to: NOTIFY, replyTo: email, subject: `New ${Object.keys(details).length ? 'pricing request' : 'lead'}: ${name}${details.company ? ' (' + details.company + ')' : ''}`, html: layout('New lead from 2ace.pl', `<p><b>${esc(name)}</b> (${esc(email)})</p>${Object.keys(details).length ? `<table style="border-collapse:collapse;font-size:14px">${asRows(details)}</table>` : ''}<p style="white-space:pre-wrap">${esc(message || '(no message)')}</p>`) }),
-    sendEmail({ to: email, subject: 'We got your message | 2ACE', html: layout(`Thanks, ${name.split(' ')[0]}`, '<p>We received your message. A person who runs the floor replies within one working day.</p>') }),
+    sendEmail({ to: email, subject: 'We got your message', html: layout(`Thanks, ${name.split(' ')[0]}`, `<p>We received your message. A person from our team replies within one working day.</p>${message ? `<p style="color:#666666;font-size:13px;margin:18px 0 4px">What you sent us</p><p style="white-space:pre-wrap;margin:0;padding:12px 14px;background:#F5F4F1;border-radius:3px">${esc(message)}</p>` : ''}`) }),
   ]);
   return json(req, { ok: true });
 }));
