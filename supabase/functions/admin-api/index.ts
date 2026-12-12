@@ -2,7 +2,6 @@ import { corsHeaders, json } from '../_shared/cors.ts';
 import { withMonitoring, captureException } from '../_shared/monitor.ts';
 import { admin, staffCaller, audit, userClient, type StaffCtx, type StaffRole } from '../_shared/auth.ts';
 import { sendEmail, layout, esc } from '../_shared/email.ts';
-import { retryAutoRegister } from '../_shared/domainOrder.ts';
 import Stripe from 'npm:stripe';
 import { STAFF_GUIDE, OWNER_GUIDE } from '../_shared/helpContent.ts';
 import { notifyHeld } from '../_shared/orderNotice.ts';
@@ -22,7 +21,6 @@ const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY')!);
 const SITE = Deno.env.get('SITE_URL') ?? 'https://2ace.pl';
 const TEAM_INBOX = Deno.env.get('LEAD_NOTIFY_TO') ?? 'hello@2ace.pl';
 const ORG_STATUS = ['pending', 'active', 'past_due', 'canceled'];
-const DOMAIN_STATUS = ['pending', 'registered', 'failed', 'cancelled'];
 const REQ_STATUS = ['new', 'open', 'waiting', 'resolved'];
 const PRIORITY = ['low', 'normal', 'high'];
 const ROLES: StaffRole[] = ['admin', 'support', 'warehouse'];
@@ -353,11 +351,11 @@ const actions: Record<string, { roles?: StaffRole[]; run: (s: StaffCtx, b: Recor
   } },
 
   // ---------- staff management (admin) ----------
-  // ---------- adding customers (self-service plans are off: customers are created here) ----------
-  // Invites the person by email. The sign-up trigger builds their profile, company and owner membership; this then activates the company with one managed service.
+  // ---------- adding customers (customers are created here, there is no self-service sign-up) ----------
+  // Invites the person by email. The sign-up trigger builds their profile, company and owner membership; this then makes the company active.
   'customer.create': { roles: ['admin'], run: async (s, b) => {
     const email = text(b.email, 200).toLowerCase(), company = text(b.company, 200), name = text(b.full_name, 200), country = text(b.country, 8).toUpperCase() || 'PL';
-    const vat = text(b.vat_id, 40), phone = text(b.phone, 40), note = text(b.note, 500);
+    const vat = text(b.vat_id, 40), phone = text(b.phone, 40);
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Bad('Enter a valid email');
     if (company.length < 2) throw new Bad('Enter the company name');
     if (name.length < 2) throw new Bad('Enter the contact person\'s name');
@@ -366,20 +364,11 @@ const actions: Record<string, { roles?: StaffRole[]; run: (s: StaffCtx, b: Recor
     if (error || !data.user) throw new Bad(/already|registered|exists/i.test(error?.message ?? '') ? 'This email already has an account.' : 'Could not send the invitation: ' + (error?.message ?? 'unknown'), /already|registered|exists/i.test(error?.message ?? '') ? 409 : 502);
     const { data: m } = await admin.from('members').select('org_id').eq('user_id', data.user.id).maybeSingle();
     if (!m) throw new Error('the invited person has no company');
-    const { error: e2 } = await admin.rpc('admin_activate_customer', { p_org: m.org_id, p_note: note });
+    const { error: e2 } = await admin.rpc('admin_activate_customer', { p_org: m.org_id });
     if (e2) throw new Error(e2.message);
-    await audit(s, 'customer.create', 'organizations', m.org_id, m.org_id, null, { email, company, country, note: note || null });
+    await audit(s, 'customer.create', 'organizations', m.org_id, m.org_id, null, { email, company, country });
     return { ok: true, org_id: m.org_id };
   } },
-  'customer.setService': { roles: ['admin'], run: async (s, b) => {
-    if (!isUuid(b.org_id)) throw new Bad('Invalid customer');
-    const note = text(b.note, 500);
-    const { error } = await admin.rpc('admin_set_service_note', { p_org: b.org_id, p_note: note });
-    if (error) throw new Bad(error.message);
-    await audit(s, 'customer.service_note', 'organizations', b.org_id, b.org_id, null, { note: note || null });
-    return { ok: true };
-  } },
-
   'staff.list': { roles: ['admin'], run: async () => {
     const { data: rows } = await admin.from('staff_users').select('user_id, role, active, created_at').order('created_at');
     const out = [];
@@ -523,7 +512,9 @@ const actions: Record<string, { roles?: StaffRole[]; run: (s: StaffCtx, b: Recor
     try { list = await stripe.invoices.list({ customer: o.stripe_customer_id, limit: 24 }); }
     catch (e) { console.error(e); throw new Bad('Could not reach Stripe', 502); }
     await audit(s, 'org.invoices_view', 'organizations', orgId, orgId, null, null);
-    return { customer: o.stripe_customer_id, invoices: list.data.map((i) => ({
+    // Invoices of the old monthly plans (Stripe subscriptions) are not shown: they stay in Stripe as accounting records.
+    const isPlanInvoice = (i: Stripe.Invoice) => !!((i as unknown as { subscription?: unknown }).subscription ?? (i as unknown as { parent?: { subscription_details?: unknown } }).parent?.subscription_details);
+    return { customer: o.stripe_customer_id, invoices: list.data.filter((i) => !isPlanInvoice(i)).map((i) => ({
       id: i.id, number: i.number, created: i.created, status: i.status, currency: i.currency, total: i.total, amount_due: i.amount_due,
       hosted_invoice_url: i.hosted_invoice_url, invoice_pdf: i.invoice_pdf })) };
   } },
@@ -565,35 +556,6 @@ const actions: Record<string, { roles?: StaffRole[]; run: (s: StaffCtx, b: Recor
     if (reason.length < 3) throw new Bad('Say why you are opening this customer, for the audit log');
     await audit(s, 'impersonate_view', 'organizations', orgId, orgId, null, null, reason);
     return { ok: true };
-  } },
-
-  // ---------- domain queue ----------
-  'domain.update': { roles: ['admin', 'support'], run: async (s, b) => {
-    const id = b.id, status = text(b.status, 20);
-    if (!isUuid(id)) throw new Bad('Invalid order');
-    if (!DOMAIN_STATUS.includes(status)) throw new Bad('Invalid status');
-    const { data: cur } = await admin.from('domain_orders').select('*').eq('id', id).maybeSingle();
-    if (!cur) throw new Bad('Order not found', 404);
-    const patch: Record<string, unknown> = { status };
-    if (b.notes !== undefined) patch.notes = text(b.notes, 1000) || null;
-    if (b.order_ref !== undefined) patch.order_ref = text(b.order_ref, 100) || null;
-    patch.registered_at = status === 'registered' ? (cur.registered_at ?? new Date().toISOString()) : null;
-    const { error } = await admin.from('domain_orders').update(patch).eq('id', id);
-    if (error) throw new Error(error.message);
-    await audit(s, 'domain.update', 'domain_orders', id, cur.org_id, { status: cur.status, notes: cur.notes, order_ref: cur.order_ref }, patch);
-    if (status === 'registered' && cur.status !== 'registered') {   // tell the customer once
-      const o = await ownerOf(cur.org_id);
-      if (o?.email) await sendEmail({ to: o.email, subject: `Your domain ${cur.domain} is registered`, html: layout('Your domain is registered', `<p><b>${esc(cur.domain)}</b> is registered in your company's name. We are connecting it to your store.</p>`) });
-    }
-    return { ok: true };
-  } },
-  'domain.retry': { roles: ['admin', 'support'], run: async (s, b) => {
-    const id = b.id; if (!isUuid(id)) throw new Bad('Invalid order');
-    const { data: cur } = await admin.from('domain_orders').select('org_id, status').eq('id', id).maybeSingle();
-    if (!cur) throw new Bad('Order not found', 404);
-    const reg = await retryAutoRegister(id);
-    await audit(s, 'domain.retry_auto', 'domain_orders', id, cur.org_id, { status: cur.status }, { outcome: reg.outcome, message: reg.message });
-    return { outcome: reg.outcome, message: reg.message };
   } },
 
   // ---------- receiving: announce differences once ----------

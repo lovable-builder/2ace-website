@@ -33,13 +33,13 @@ describe('self-service plans switched off', () => {
     await until(() => expect(where).toBe('/dashboard'));
   });
 
-  it('the overview says "service", shows what was agreed in words, and has no price, no Change plan and no domain offer', async () => {
+  it('the overview has no plan or service box: no price, no Change plan and no domain offer', async () => {
     signIn();
     mockFetch(baseRoutes({ plan: MANAGED, org: { ...ORG, organizations: { ...ORG.organizations, domain_orders: [] } } }));
     renderApp('/dashboard');
     await until(() => expect(text()).toContain('Your service is live.'));
-    expect(text()).toContain('Charged per use, as agreed');
-    expect(text()).toContain('Pick and pack with a 24 h cut-off');
+    expect(text()).not.toContain('Charged per use');
+    expect(text()).not.toContain('Pick and pack with a 24 h cut-off');   // no service box any more
     expect(text()).not.toContain('Change plan');
     expect(text()).not.toMatch(/\d\s?zł|pallet places|m³|Monthly, excl\. VAT|Your plan is/);
     expect(screen.queryByRole('link', { name: 'Domain' })).toBeNull();

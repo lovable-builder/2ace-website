@@ -5,7 +5,7 @@ Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, co
 Object.assign(globalThis, { window: dom.window, document: dom.window.document, Node: dom.window.Node });
 const base = 'file://' + ROOT + '/assets/admin/';
 const ui = await import(base + 'ui.js'); const { el } = ui;
-const mods = {}; for (const n of ['home', 'customers', 'requests', 'domains', 'staff', 'audit']) mods[n] = await import(base + n + '.js');
+const mods = {}; for (const n of ['home', 'customers', 'requests', 'staff', 'audit']) mods[n] = await import(base + n + '.js');
 let pass = 0, fail = 0; const ok = (n, c, x = '') => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') + n + (x ? '  -> ' + x : '')); };
 const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 const root = () => document.getElementById('root');
@@ -29,12 +29,6 @@ DB.__rpc = { admin_customers: [
   { org_id: 'o2', name: 'Beta GmbH', country: 'DE', status: 'past_due', created_at: '2026-10-02T10:00:00Z', owner_name: 'Bernd', owner_email: 'bernd@beta.de', monthly_pln: 900, plan_status: 'active', sub_status: 'past_due', domain: null, open_requests: 0 }] };
 DB.members = [{ org_id: 'o1', user_id: 'u1', role: 'owner' }];
 DB.profiles = [{ user_id: 'u1', full_name: 'Anna Kowalska', email: 'anna@acme.pl', phone: '+48600100200' }];
-DB.plans = [{ id: 'p1', org_id: 'o1', status: 'active', monthly_pln: 420, once_pln: 0, created_at: '2026-10-01T10:00:00Z', config: { pallets: 10, shelfM3: 2, pkgs: {}, storeOn: true } }];
-DB.subscriptions = [{ org_id: 'o1', stripe_subscription_id: 'sub_1', status: 'active', current_period_end: '2026-11-01T00:00:00Z', updated_at: '2026-10-01' }];
-DB.agreements = [{ org_id: 'o1', signer_name: 'Anna Kowalska', version: '2026-10-v1', ip: '1.2.3.4', signed_at: '2026-10-01T10:00:00Z' }];
-DB.domain_orders = [
-  { id: 'd1', org_id: 'o1', domain: 'acme.pl', status: 'pending', availability: 'free', auto: false, notes: null, order_ref: null, created_at: '2026-10-03T10:00:00Z', organizations: DB.organizations[0] },
-  { id: 'd2', org_id: 'o2', domain: 'beta.pl', status: 'registered', availability: 'free', auto: true, notes: 'ok', created_at: '2026-10-02T10:00:00Z', organizations: { name: 'Beta GmbH' } }];
 DB.requests = [
   { id: 'r1', org_id: 'o1', subject: 'Book an inbound delivery', requester_name: 'Anna', requester_email: 'anna@acme.pl', source: 'dashboard', status: 'new', priority: 'high', assignee: null, last_message_at: '2026-10-04T10:00:00Z', created_at: '2026-10-04T10:00:00Z', organizations: { id: 'o1', name: 'Acme Sp z oo' } },
   { id: 'r2', org_id: null, subject: 'Message from the website', requester_name: 'Joe', requester_email: 'joe@x.com', source: 'website', status: 'resolved', priority: 'normal', assignee: 'u-sup', last_message_at: '2026-10-01T10:00:00Z', created_at: '2026-10-01T10:00:00Z', organizations: null }];
@@ -45,7 +39,7 @@ DB.__staff = [{ user_id: 'u-admin', email: 'admin@2ace.pl', role: 'admin', activ
 const mount = async (name, role, params) => { document.body.innerHTML = '<div id="root"></div>'; calls.length = 0; const c = mkCtx(role); await mods[name].render(c, root(), params); await tick(); return c; };
 
 // home
-DB.requests_count = 0; await mount('home', 'admin'); ok('home shows stat cards', document.querySelectorAll(".stat").length === 12, text().slice(0, 90));
+DB.requests_count = 0; await mount('home', 'admin'); ok('home shows stat cards (no domain card)', document.querySelectorAll(".stat").length === 11 && !/Domains to register/.test(text()), text().slice(0, 90));
 // customers list
 let c = await mount('customers', 'support'); ok('customers lists both companies', /Acme Sp z oo/.test(text()) && /Beta GmbH/.test(text()));
 const search = root().querySelector('input[type=search]'); search.value = 'bernd'; search.dispatchEvent(new window.Event('input')); await tick();
@@ -58,7 +52,7 @@ document.body.innerHTML = '<div id="root"></div>'; calls.length = 0; c = mkCtx('
 const noReason = await modalClick('Continue'); ok('opening a customer asks for a reason first', noReason && /Please give a reason/.test(document.querySelector('.modal')?.textContent || ''));
 await modalClick('Continue', (m) => { m.querySelector('select').value = 'Support request'; }); await p; await tick(50);
 ok('reason is sent to the audit endpoint', calls.some((x) => x[0] === 'viewas.start' && x[1].org_id === 'o1' && /Support request/.test(x[1].reason)), JSON.stringify(calls[0]));
-ok('detail shows company, owner, agreement (no plan box)', /Prosta 1/.test(text()) && /Anna Kowalska/.test(text()) && !/10 pallets/.test(text()) && /2026-10-v1/.test(text()), text().slice(0, 140));
+ok('detail shows company and people, and none of the old plan boxes', /Prosta 1/.test(text()) && /Anna Kowalska/.test(text()) && ![...root().querySelectorAll('h2')].some((h) => /^(Plan|Service|Subscription|Signed agreements|Domain orders)$/.test(h.textContent)), text().slice(0, 140));
 ok('support cannot change customer status', !/Change status/.test(text()));
 calls.length = 0; await mods.customers.render(c, root(), ['o1']); await tick(50); ok('reason asked only once per customer per session', !document.querySelector('.modal') && !calls.some((x) => x[0] === 'viewas.start'));
 c = mkCtx('admin'); c.session['opened:o1'] = true; await mods.customers.render(c, root(), ['o1']); await tick(50); ok('admin sees Change status', /Change status/.test(text()));
@@ -75,13 +69,6 @@ const body = root().querySelector('textarea'); body.value = 'Dock 2, Friday 10:0
 ok('reply is sent by email via the API', calls.some((x) => x[0] === 'request.message' && x[1].kind === 'reply' && /Dock 2/.test(x[1].body) && x[1].request_id === 'r1'), JSON.stringify(calls.find((x) => x[0] === 'request.message')));
 const selects = [...root().querySelectorAll('select')]; const status = selects[0]; status.value = 'resolved'; calls.length = 0; status.dispatchEvent(new window.Event('change')); await tick(); ok('status change calls request.update', calls.some((x) => x[0] === 'request.update' && x[1].status === 'resolved'));
 const assign = selects[2]; assign.value = 'u-sup'; calls.length = 0; assign.dispatchEvent(new window.Event('change')); await tick(); ok('assign calls request.update with the assignee', calls.some((x) => x[0] === 'request.update' && x[1].assignee === 'u-sup'));
-// domains
-c = await mount('domains', 'support'); ok('domain queue defaults to pending only', /acme\.pl/.test(text()) && !/beta\.pl/.test(text()));
-await mods.domains.render(c, root(), ['d1']); await tick(50);
-ok('domain detail lists registrant data with copy buttons', /Marszalkowska|Prosta 1/.test(text()) && /Mazowieckie/.test(text()) && /5251234567/.test(text()) && root().querySelectorAll('button').length > 8);
-calls.length = 0; [...root().querySelectorAll('button')].find((b) => b.textContent === 'Mark registered').click(); const asked = await modalClick('Mark registered'); await tick(50);
-ok('marking registered asks to confirm, then calls the API', asked && calls.some((x) => x[0] === 'domain.update' && x[1].status === 'registered' && x[1].id === 'd1'));
-calls.length = 0; [...root().querySelectorAll('button')].find((b) => /Retry automatic/.test(b.textContent))?.click(); await tick(50); ok('retry automatic registration calls the API', calls.some((x) => x[0] === 'domain.retry' && x[1].id === 'd1'));
 // staff
 c = await mount('staff', 'admin'); ok('staff screen lists staff and has an invite form', /admin@2ace.pl/.test(text()) && /Add a team member/.test(text()));
 const rowSelf = [...root().querySelectorAll('tbody tr')].find((r) => /admin@2ace.pl/.test(r.textContent)); ok('you cannot deactivate yourself', !/Deactivate/.test(rowSelf.textContent) && /you/.test(rowSelf.textContent));
@@ -116,23 +103,18 @@ ok('support cannot switch invoicing on or delete anything', ![...root().querySel
 document.body.innerHTML = '<div id="root"></div>'; calls.length = 0;
 c = mkCtx('support'); await mods.customers.render(c, root(), undefined); await tick(); ok('support cannot add a customer', ![...document.querySelectorAll('button')].some((b) => b.textContent === 'Add customer'));
 document.body.innerHTML = '<div id="root"></div>'; c = mkCtx('admin'); await mods.customers.render(c, root(), undefined); await tick();
-ok('the list says Service (not Plan) and shows a managed service without a price', /Service/.test(text()) && !/\bPlan\b/.test(root().querySelector('thead').textContent));
+ok('the list has no Plan, Service or Domain column', !/\b(Plan|Service|Domain)\b/.test(root().querySelector('thead').textContent));
 [...document.querySelectorAll('button')].find((b) => b.textContent === 'Add customer').click(); await tick();
 { const m = document.querySelector('.modal'); const i = m.querySelectorAll('input'), t = m.querySelector('textarea');
-  ok('the form asks for company, contact, email, country, VAT, phone and a note', i.length === 6 && !!t && /invitation|chooses a password/i.test(m.textContent));
-  i[0].value = 'Gamma Ltd'; i[1].value = 'Wei Chen'; i[2].value = 'wei@gamma.cn'; i[3].value = 'cn'; i[4].value = ''; i[5].value = ''; t.value = 'Pick and pack, 24 h cut-off';
+  ok('the form asks for company, contact, email, country, VAT and phone (no note)', i.length === 6 && !t && /invitation|chooses a password/i.test(m.textContent));
+  i[0].value = 'Gamma Ltd'; i[1].value = 'Wei Chen'; i[2].value = 'wei@gamma.cn'; i[3].value = 'cn'; i[4].value = ''; i[5].value = '';
   c.api = async (a, pl) => { calls.push([a, pl]); return { ok: true, org_id: 'o9' }; };
   const go = [...m.querySelectorAll('button')].find((b) => /Create and send invitation/.test(b.textContent)); calls.length = 0; go.click(); await tick(60);
   const cr = calls.find((x) => x[0] === 'customer.create');
-  ok('submitting sends the details to the server and opens the new customer', cr && cr[1].company === 'Gamma Ltd' && cr[1].email === 'wei@gamma.cn' && cr[1].country === 'cn' && cr[1].note === 'Pick and pack, 24 h cut-off' && c.session['opened:o9'] === true, JSON.stringify(cr)); }
+  ok('submitting sends the details to the server and opens the new customer', cr && cr[1].company === 'Gamma Ltd' && cr[1].email === 'wei@gamma.cn' && cr[1].country === 'cn' && cr[1].note === undefined && c.session['opened:o9'] === true, JSON.stringify(cr)); }
 // a server refusal is shown in the form and the form stays open
 document.body.innerHTML = '<div id="root"></div>'; c = mkCtx('admin'); await mods.customers.render(c, root(), undefined); await tick();
 [...document.querySelectorAll('button')].find((b) => b.textContent === 'Add customer').click(); await tick();
 { c.api = async () => { throw new Error('This email already has an account.'); }; const m = document.querySelector('.modal'); [...m.querySelectorAll('button')].find((b) => /Create and send invitation/.test(b.textContent)).click(); await tick(60);
   ok('an error from the server is shown and the form stays open', /already has an account/.test(document.querySelector('.modal').textContent)); document.querySelector('.modal .x').click(); }
-// a managed customer: the service card shows the note, no prices, and an admin can edit the note
-DB.plans = [{ id: 'p9', org_id: 'o1', status: 'active', monthly_pln: 0, once_pln: 0, created_at: '2026-10-01T10:00:00Z', config: { service: 'managed', note: 'Pick and pack, 24 h cut-off' } }];
-document.body.innerHTML = '<div id="root"></div>'; c = mkCtx('admin'); c.session['opened:o1'] = true; await mods.customers.render(c, root(), ['o1']); await tick(50);
-ok('no Service or Plan box on the customer page', ![...root().querySelectorAll('h2')].some((h) => /^(Service|Plan)$/.test(h.textContent)) && ![...document.querySelectorAll('button')].some((b) => b.textContent === 'Edit service note'));
-
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

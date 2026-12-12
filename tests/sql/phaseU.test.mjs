@@ -32,12 +32,10 @@ select public.wms_post('00000000-0000-0000-0000-0000000000b1', '00000000-0000-00
 ok('seed: stock and movement exist', (await n('stock_movements')) === 1 && (await n('stock_levels')) === 1);
 let blocked = false; try { await db.exec('delete from public.stock_movements'); } catch { blocked = true; }
 ok('the stock history is protected before the flush', blocked);
-const subs = await n('subscriptions'), plans = await n('plans');
 
 await db.exec(fs.readFileSync(ROOT + '/supabase/maintenance/flush-warehouse.sql', 'utf8'));
 for (const t of ['products', 'locations', 'stock_levels', 'stock_movements', 'bridge_connections', 'inbound_bookings', 'orders', 'returns', 'product_listings']) ok('flushed: ' + t + ' is empty', (await n(t)) === 0);
 ok('accounts are kept', (await n('organizations')) === 1 && (await n('members')) === 1);
-ok('plans and subscriptions are untouched', (await n('plans')) === plans && (await n('subscriptions')) === subs);
 const on = (await db.query("select count(*)::int c from pg_trigger where tgrelid = 'public.stock_movements'::regclass and tgname like 'stock_movements_no_%' and tgenabled = 'O'")).rows[0].c;
 ok('both stock history guards are switched back on', on === 2, String(on));
 let t2 = false; try { await db.exec('truncate public.stock_movements'); } catch { t2 = true; }

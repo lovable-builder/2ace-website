@@ -13,8 +13,6 @@ export const TOPICS = [
   { k: 'products', label: 'Add my products', tpl: 'I would like to add my products.\n\nNumber of products (SKUs): \nI can send them as: CSV / Excel / other: \nProducts that still need dimensions or customs codes: ' },
   { k: 'imports', label: 'Import and customs quote', tpl: 'I would like a quote for importing goods.\n\nGoods and customs (HS) codes if known: \nValue of the shipment: \nOrigin country and port or airport: \nSea, air or road: \nExpected shipping date: ' },
   { k: 'team', label: 'Add team members', tpl: 'Please add these colleagues to my account.\n\nName, email and role (operations, finance or marketing): ' },
-  { k: 'domain', label: 'Domain question', tpl: 'My question about my domain: ' },
-  { k: 'plan', label: 'Change my plan', tpl: 'I would like to change my plan.\n\nWhat I want to change: ' },
   { k: 'billing', label: 'Billing and invoices', tpl: 'My question about billing or an invoice: ' },
   { k: 'other', label: 'Something else', tpl: '' },
 ] as const;

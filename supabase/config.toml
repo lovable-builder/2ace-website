@@ -343,12 +343,6 @@ verify_jwt = false
 [functions.stripe-webhook]
 verify_jwt = false
 
-[functions.domain-check]
-verify_jwt = false
-
-[functions.domain-checkout]
-verify_jwt = true
-
 [functions.request-help]
 verify_jwt = true
 

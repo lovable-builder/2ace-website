@@ -39,7 +39,6 @@ export function Overview({ customer, go }: { customer: string; go: (tab: string)
   const { t, lang } = useLang();
   const a = useAccount();
   const w = useWarehouse();
-  const pc = a.curPlan?.config;
   const now = new Date(), hr = now.getHours();
   const j = journeyOf(w);
   const note = journeyNote(j, w, t);
@@ -51,13 +50,6 @@ export function Overview({ customer, go }: { customer: string; go: (tab: string)
   steps.push({ title: t('Book your first inbound delivery'), sub: t('Tell us what is arriving and when.'), done: w.book.length > 0, cta: t('Open'), to: () => go('inbound') });
   steps.push({ title: t('Invite your team'), sub: t('Give colleagues their own access.'), done: false, cta: t('Open'), to: () => go('team') });
 
-  const svcNote = (pc as { note?: string } | undefined)?.note;
-  const planRows: string[][] = pc ? ([
-    [t('Fulfilment and returns'), t('Charged per use, as agreed')],
-    ...(pc.pkgs?.imp ? [[t('Import & customs'), t('Quoted per shipment')]] : []),
-    ...(pc.storeOn ? [[t('.pl storefront'), t('Included')]] : []),
-    ...(svcNote ? [[t('Notes'), svcNote]] : []),
-  ]) : [];
 
   return (
     <div className="stack">
@@ -109,12 +101,6 @@ export function Overview({ customer, go }: { customer: string; go: (tab: string)
             </div>
           ))}
         </div>
-        {planRows.length ? (
-          <div className="card" style={{ flex: '1 1 280px' }}>
-            <span className="h3">{t('Your service')}</span>
-            {planRows.map(([k, v]) => <div className="kv" key={k}><span>{k}</span><span>{v}</span></div>)}
-          </div>
-        ) : null}
       </div>
     </div>
   );

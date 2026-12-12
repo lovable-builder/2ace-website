@@ -22,10 +22,9 @@ export async function render(ctx, root) {
   }
   const count = async (table, build) => { const q = ctx.sb.from(table).select('id', { count: 'exact', head: true }); const r = await build(q); return r.count ?? 0; };
   try {
-    const [newReq, openReq, pendDom, pastDue, active] = await Promise.all([
+    const [newReq, openReq, pastDue, active] = await Promise.all([
       count('requests', (q) => q.eq('status', 'new')),
       count('requests', (q) => q.in('status', ['open', 'waiting'])),
-      count('domain_orders', (q) => q.eq('status', 'pending')),
       ctx.sb.from('organizations').select('id', { count: 'exact', head: true }).eq('status', 'past_due').then((r) => r.count ?? 0),
       ctx.sb.from('organizations').select('id', { count: 'exact', head: true }).eq('status', 'active').then((r) => r.count ?? 0),
     ]);
@@ -33,7 +32,7 @@ export async function render(ctx, root) {
     clear(root).append(el('h1', { text: 'Overview' }),
       el('div', { class: 'stats' },
         card(newReq, 'New requests', 'requests', true), card(openReq, 'Open requests', 'requests'),
-        card(pendDom, 'Domains to register', 'domains', true), card(pastDue, 'Customers past due', 'customers', true), card(active, 'Active customers', 'customers')),
+        card(pastDue, 'Customers past due', 'customers', true), card(active, 'Active customers', 'customers')),
       el('h2', { text: 'Warehouse' }), journeyStrip(ctx), el('div', { class: 'stats' }, await warehouseCards()));
   } catch (e) { clear(root).append(el('h1', { text: 'Overview' }), el('p', { class: 'err', text: 'Could not load: ' + e.message })); }
 }

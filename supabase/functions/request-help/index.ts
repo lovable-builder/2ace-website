@@ -7,7 +7,7 @@ import { sendEmail, layout, esc } from '../_shared/email.ts';
 const NOTIFY = Deno.env.get('LEAD_NOTIFY_TO') ?? 'hello@2ace.pl';
 const SUBJECTS: Record<string, string> = {
   inbound: 'Book an inbound delivery', products: 'Add my products', imports: 'Import and customs quote',
-  team: 'Add team members', domain: 'Domain question', plan: 'Change my plan', billing: 'Billing and invoices', other: 'Something else',
+  team: 'Add team members', billing: 'Billing and invoices', other: 'Something else',
 };
 const hits = new Map<string, number[]>();
 
@@ -33,7 +33,6 @@ Deno.serve(withMonitoring('request-help', async (req) => {
   const name = prof?.full_name || me.user.email || 'Customer';
   const email = me.user.email ?? '';
   const company = me.orgName ?? '';
-  const { data: plan } = me.orgId ? await admin.from('plans').select('monthly_pln').eq('org_id', me.orgId).eq('status', 'active').order('created_at', { ascending: false }).limit(1).maybeSingle() : { data: null };
 
   const { data: lead, error } = await admin.from('leads').insert({ name, email, message, subject: label, org_id: me.orgId ?? null, source: 'dashboard' }).select('id').single();
   if (error) { await captureException(error, { fn: 'request-help' }); return json(req, { error: 'We could not send your request. Please try again.' }, 500); }
@@ -46,7 +45,7 @@ Deno.serve(withMonitoring('request-help', async (req) => {
   await Promise.all([
     sendEmail({
       to: NOTIFY, replyTo: email || undefined, subject: `${label}: ${company || name}`,
-      html: layout(label, `<table style="font-size:14px;border-collapse:collapse">${row('Company', company)}${row('Customer', name)}${row('Email', email)}${row('Plan', plan ? plan.monthly_pln + ' PLN / month' : 'no active plan')}</table><p style="white-space:pre-wrap;margin-top:16px">${esc(message)}</p>`),
+      html: layout(label, `<table style="font-size:14px;border-collapse:collapse">${row('Company', company)}${row('Customer', name)}${row('Email', email)}</table><p style="white-space:pre-wrap;margin-top:16px">${esc(message)}</p>`),
     }),
     email ? sendEmail({ to: email, subject: `We got your request: ${label}`, html: layout('We got your request', `<p>Thanks, ${esc(name.split(' ')[0])}. We received your request about <b>${esc(label)}</b> and reply within one working day.</p>`) }) : Promise.resolve(false),
   ]);

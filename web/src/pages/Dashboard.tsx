@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useT } from '../i18n';
 import { customerName, useAccount } from '../state/account';
 import { WarehouseProvider, useWarehouse } from '../state/warehouse';
@@ -32,16 +32,12 @@ function DashboardInner() {
   const a = useAccount();
   const wh = useWarehouse();
   const nav = useNavigate();
-  const loc = useLocation();
-  const [sp, setSp] = useSearchParams();
   const { tab: tabParam } = useParams();
   const tabs = TABS;
   const wanted = tabParam === 'imports' || tabParam === 'tracking' ? 'inbound' : tabParam;   // old links: imports and tracking are the Inbound tab now
   const tab = (tabs.some(([k]) => k === (wanted ?? '')) ? wanted ?? '' : '') as Tab;
   const [menu, setMenu] = useState(false);
   const [contact, setContact] = useState<Topic | null>(null);
-  const [chDone] = useState<string>(() => (loc.state as { chDone?: string } | null)?.chDone ?? '');
-  const [pay, setPay] = useState<'' | 'confirming' | 'slow'>(sp.get('paid') === '1' ? 'confirming' : '');
   const customer = customerName('', a);
 
   // Red dot on Approvals: how many proposals wait for the customer's decision.
@@ -63,28 +59,10 @@ function DashboardInner() {
     if (WAREHOUSE_TABS.includes(tab)) void wh.reload();
   }, [tab]); // only a change of tab reloads
 
-  // Back from Stripe: the payment webhook makes the plan live, usually within seconds. Ask again until it has.
-  useEffect(() => {
-    if (pay !== 'confirming') return;
-    let tries = 0, stop = false, timer: ReturnType<typeof setTimeout>;
-    const tick = async () => {
-      tries += 1;
-      const next = await a.reload().catch(() => null);
-      if (stop) return;
-      if (next?.activated) { setPay(''); setSp({}, { replace: true }); return; }
-      if (tries < 20) timer = setTimeout(tick, 2000); else setPay('slow');
-    };
-    timer = setTimeout(tick, 1500);
-    return () => { stop = true; clearTimeout(timer); };
-  }, [pay]); // one polling loop per payment
-
   const go = (k: string) => { setMenu(false); nav('/dashboard' + (k ? '/' + k : '')); scrollTop(); };
-  const pc = a.curPlan?.config;
 
   const EMPTY: Partial<Record<Tab, { title: string; text: string; cta: string; go: () => void }>> = {
-    storefront: pc?.storeOn
-      ? { title: a.domainName ? t('Your store at {domain}', { domain: a.domainName }) : t('Your .pl storefront'), text: t('We are preparing your store. We email you when the first draft is ready to review.'), cta: t('Back to overview'), go: () => go('') }
-      : { title: t('A .pl storefront'), text: t('We can design, host and connect a Polish web store to your stock. Tell us what you need and we quote it for your case.'), cta: t('Contact us'), go: () => setContact('other') },
+    storefront: { title: t('A .pl storefront'), text: t('We can design, host and connect a Polish web store to your stock. Tell us what you need and we quote it for your case.'), cta: t('Contact us'), go: () => setContact('other') },
     team: { title: t('Your team'), text: t('You are the account owner ({email}). Inviting colleagues with their own roles for operations, finance and marketing is opening soon.', { email: a.email || t('your email') }), cta: t('Ask for team access'), go: () => setContact('team') },
   };
   const em = EMPTY[tab];
@@ -105,10 +83,6 @@ function DashboardInner() {
       <div className={'dashscrim' + (menu ? ' open' : '')} onClick={() => setMenu(false)} />
       <main className="dashmain">
         <button className="dashtoggle" onClick={() => setMenu(!menu)} aria-label={t('Open menu')}><span aria-hidden="true">☰</span> {t('Menu')}</button>
-        {chDone ? <div role="status" className="note"><strong>{t('Plan updated.')}</strong> {chDone}</div> : null}
-        {pay === 'confirming' ? <div role="status" className="note"><strong>{t('Confirming your payment…')}</strong> {t('This usually takes a few seconds. You can keep this page open.')}</div> : null}
-        {pay === 'slow' ? <div role="status" className="warnbox"><strong>{t('Still confirming your payment.')}</strong> {t('Some payment methods take longer. Your plan goes live as soon as the payment clears, and we will email you.')}</div> : null}
-
         {tab === '' ? <Overview customer={customer} go={go} /> : null}
         {tab === 'inventory' ? <Inventory go={go} /> : null}
         {tab === 'products' ? <Products /> : null}
