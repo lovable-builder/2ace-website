@@ -2,7 +2,7 @@ import { el, clear } from './ui.js';
 import { uploadPhotos } from './wms.js';
 
 // Phone / handheld scanner app for the warehouse: receive deliveries and put goods away. A keyboard-wedge scanner types into the
-// big input and presses Enter; on phones the camera button uses the browser's BarcodeDetector where it exists.
+// big input and presses Enter; on phones the Camera button reads barcodes with the browser's own reader, or the bundled ZXing library where the browser has none.
 // Every write is a database function that checks the role and is safe to repeat (idempotency key).
 const SUPABASE_URL = window.ACE_CONFIG.supabaseUrl;
 const ANON = window.ACE_CONFIG.supabaseAnonKey;
@@ -18,25 +18,54 @@ const orgName = (id) => (orgs.find((o) => o.id === id) || {}).name || '';
 const msg = el('div', { class: 'msg', role: 'status' });
 const say = (text, bad) => { msg.textContent = text; msg.className = 'msg' + (bad ? ' bad' : text ? ' good' : ''); beep(!bad); };
 
-function scanInput(onCode, placeholder) {
+function scanInput(onCode, placeholder, opts = {}) {
   const i = el('input', { class: 'scan', type: 'text', inputmode: 'text', autocomplete: 'off', autocapitalize: 'off', placeholder: placeholder || 'Scan or type a code', 'aria-label': 'Scan a barcode' });
   const submit = () => { const v = i.value.trim(); i.value = ''; if (v) onCode(v); i.focus(); };
   i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
-  const cam = 'BarcodeDetector' in window && navigator.mediaDevices ? el('button', { class: 'btn ghost', text: 'Camera', onclick: () => camera(onCode) }) : null;
+  const cam = navigator.mediaDevices && navigator.mediaDevices.getUserMedia ? el('button', { class: 'btn ghost', text: 'Camera', onclick: () => camera(onCode, opts) }) : null;
   setTimeout(() => i.focus(), 50);
   return el('div', { class: 'scanrow' }, i, el('button', { class: 'btn', text: 'OK', onclick: submit }), cam);
 }
-async function camera(onCode) {
-  const v = el('video', { playsinline: 'true', autoplay: 'true', muted: 'true' }), wrap = el('div', { class: 'cam' }, v, el('button', { class: 'btn', text: 'Close' }));
-  document.body.append(wrap); let stream, stop = false;
-  const end = () => { stop = true; stream && stream.getTracks().forEach((t) => t.stop()); wrap.remove(); };
-  wrap.querySelector('button').onclick = end;
+// The camera reader. Browsers that have a built-in barcode reader (most Android phones) use it; every other browser (iPhone, desktop)
+// loads the bundled ZXing library the first time the camera is opened. { keep: true } leaves the camera open for scanning many items in a row.
+let zxingLoad = null;
+const loadZXing = () => window.ZXing ? Promise.resolve(window.ZXing) : (zxingLoad ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/assets/vendor/zxing-library.min.js?v=1'; s.onload = () => ok(window.ZXing); s.onerror = () => { zxingLoad = null; no(new Error('reader')); }; document.head.append(s); }));
+const FORMATS = ['code_128', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_39', 'itf', 'qr_code', 'data_matrix'];
+async function nativeReader() {
+  if (!('BarcodeDetector' in window)) return null;
+  try { const have = await BarcodeDetector.getSupportedFormats(); return have.includes('code_128') ? new BarcodeDetector({ formats: FORMATS.filter((f) => have.includes(f)) }) : null; } catch { return null; }
+}
+async function camera(onCode, opts = {}) {
+  const v = el('video', { playsinline: 'true', autoplay: 'true', muted: 'true' }), say2 = el('div', { class: 'camsay', role: 'status' });
+  const torch = el('button', { class: 'btn ghost', text: 'Light', hidden: true });
+  const wrap = el('div', { class: 'cam' }, v, el('div', { class: 'camframe', 'aria-hidden': 'true' }), say2, el('div', { class: 'camrow' }, torch, el('button', { class: 'btn', text: opts.keep ? 'Done' : 'Close' })));
+  document.body.append(wrap); let stream, stop = false, reader = null, last = '', lastAt = 0;
+  const obs = new MutationObserver(() => { say2.textContent = msg.textContent; say2.className = 'camsay ' + (msg.className.includes('bad') ? 'bad' : 'good'); }); obs.observe(msg, { childList: true, characterData: true, subtree: true, attributes: true });
+  const end = () => { stop = true; obs.disconnect(); try { reader && reader.reset(); } catch { /* already stopped */ } stream && stream.getTracks().forEach((t) => t.stop()); wrap.remove(); };
+  wrap.querySelector('.camrow .btn:last-child').onclick = end;
+  // One code per scan: the same code is ignored for two seconds so a held-up label does not count twice.
+  const got = (code) => {
+    const now = Date.now(); if (!code || (code === last && now - lastAt < 2000)) return; last = code; lastAt = now;
+    if (navigator.vibrate) navigator.vibrate(60);
+    if (opts.keep) onCode(code); else { end(); onCode(code); }
+  };
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); v.srcObject = stream; await v.play();
-    const det = new BarcodeDetector();
-    const loop = async () => { if (stop) return; try { const r = await det.detect(v); if (r[0]) { end(); onCode(r[0].rawValue); return; } } catch { /* try again */ } requestAnimationFrame(loop); };
-    loop();
-  } catch { end(); say('Camera not available. Use a scanner or type the code.', true); }
+    const native = await nativeReader();
+    if (native) {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); v.srcObject = stream; await v.play();
+      const loop = async () => { if (stop) return; try { const r = await native.detect(v); if (r[0]) got(r[0].rawValue); } catch { /* try again */ } setTimeout(loop, 120); };
+      loop();
+    } else {
+      const Z = await loadZXing();
+      const hints = new Map([[Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.ITF, Z.BarcodeFormat.QR_CODE, Z.BarcodeFormat.DATA_MATRIX]], [Z.DecodeHintType.TRY_HARDER, true]]);
+      reader = new Z.BrowserMultiFormatReader(hints, 150);
+      await reader.decodeFromConstraints({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } }, v, (res) => { if (res && !stop) got(res.getText()); });
+      stream = v.srcObject;
+    }
+    // A light button where the phone allows it (most Android phones).
+    const track = stream && stream.getVideoTracks && stream.getVideoTracks()[0], caps = track && track.getCapabilities ? track.getCapabilities() : {};
+    if (caps.torch) { let on = false; torch.hidden = false; torch.onclick = async () => { on = !on; try { await track.applyConstraints({ advanced: [{ torch: on }] }); } catch { /* not allowed */ } }; }
+  } catch (e) { end(); say(e && e.name === 'NotAllowedError' ? 'Allow the camera for this page in your browser settings, then try again.' : 'The camera could not start. Use a scanner or type the code.', true); }
 }
 
 const shell = (title, back, ...kids) => clear(app).append(el('header', { class: 'bar' }, back ? el('button', { class: 'back', text: '‹', 'aria-label': 'Back', onclick: back }) : el('span', { class: 'logo', role: 'img', 'aria-label': '2ACE' }), el('strong', { text: title }), el('a', { class: 'out', href: '/admin', text: 'Admin' })), el('main', {}, msg, ...kids));
@@ -149,7 +178,7 @@ function returnsScan(area) {
       say('+1 ' + r.sku + ' for ' + orgName(r.org_id) + ' (' + r.here + ' in ' + r.location + ')');
     } catch (e) { say(e.message, true); }
   };
-  shell(area === 'returns' ? 'Returned items' : 'Damaged items', returnsHome, el('p', { class: 'hint', text: 'Scan the 2ACE label on each item. One scan counts one item.' }), scanInput(onCode, 'Scan the item label'), list);
+  shell(area === 'returns' ? 'Returned items' : 'Damaged items', returnsHome, el('p', { class: 'hint', text: 'Scan the 2ACE label on each item. One scan counts one item.' }), scanInput(onCode, 'Scan the item label', { keep: true }), list);
 }
 
 // ---------- receive ----------

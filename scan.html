@@ -29,7 +29,9 @@
   .pimg { width: 100%; max-height: 220px; object-fit: contain; border-radius: 8px; background: #F5F4F1; }
   .row.now { border-color: var(--amber); border-width: 2px; } textarea { font: inherit; font-size: 16px; padding: 10px; border: 2px solid var(--ink); border-radius: 8px; width: 100%; background: #fff; }
   .hint { font-weight: 700; color: var(--amber); margin: 0 0 8px; }
-  .cam { position: fixed; inset: 0; z-index: 20; background: #000; display: flex; flex-direction: column; } .cam video { flex: 1; width: 100%; object-fit: cover; } .cam .btn { margin: 16px; }
+  .cam { position: fixed; inset: 0; z-index: 20; background: #000; display: flex; flex-direction: column; } .cam video { flex: 1; width: 100%; object-fit: cover; } .cam .btn { margin: 0; flex: 1; } .camrow { display: flex; gap: 10px; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); background: #000; } .camrow .btn[hidden] { display: none; }
+  .camframe { position: absolute; left: 10%; right: 10%; top: 22%; height: 26%; border: 3px solid rgba(227,154,43,.9); border-radius: 10px; box-shadow: 0 0 0 9999px rgba(0,0,0,.35); pointer-events: none; }
+  .camsay { position: absolute; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top)); padding: 10px 14px; border-radius: 8px; background: rgba(0,0,0,.7); color: #fff; font-weight: 600; text-align: center; } .camsay:empty { display: none; } .camsay.good { background: rgba(47,125,85,.92); } .camsay.bad { background: rgba(179,57,44,.95); }
 </style>
 </head>
 <body>
@@ -37,6 +39,6 @@
 <script src="/config.js"></script>
 <script src="/assets/monitor.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script type="module" src="/assets/admin/scan.js?v=10"></script>
+<script type="module" src="/assets/admin/scan.js?v=11"></script>
 </body>
 </html>
