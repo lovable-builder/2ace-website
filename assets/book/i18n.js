@@ -15,6 +15,7 @@ export const I18N = {
     mTitle: 'Your booking', mCancelled: 'This booking was cancelled.', mPast: 'This meeting has already taken place or started.', mNotFound: 'We could not find this booking. Check the link in your email.',
     reschedule: 'Choose another time', move: 'Move to this time', cancel: 'Cancel this booking', cancelAsk: 'Cancel this booking?', cancelWhy: 'Reason (optional)', cancelYes: 'Yes, cancel it', keep: 'Keep it', moved: 'Your booking was moved. A new confirmation is on its way.', cancelledDone: 'Your booking was cancelled.', bookAgain: 'Book a new time', back: 'Back',
     language: 'Language', home: 'Home',
+    navAbout: 'About', navCalc: 'Storage calculator', navBook: 'Book a call', navNews: 'News', navPricing: 'Get pricing', navHelp: 'Help',
   },
   pl: {
     pageTitle: 'Umów rozmowę | 2ACE', h1: 'Umów rozmowę z 2ACE', lead: 'Wybierz język, w którym chcesz rozmawiać, a potem dogodny termin. Potwierdzimy go e-mailem z zaproszeniem do kalendarza i linkiem do spotkania.',
@@ -29,6 +30,7 @@ export const I18N = {
     mTitle: 'Twoja rezerwacja', mCancelled: 'Ta rezerwacja została odwołana.', mPast: 'To spotkanie już się odbyło lub trwa.', mNotFound: 'Nie znaleźliśmy tej rezerwacji. Sprawdź link w e-mailu.',
     reschedule: 'Wybierz inny termin', move: 'Przenieś na ten termin', cancel: 'Odwołaj tę rezerwację', cancelAsk: 'Odwołać tę rezerwację?', cancelWhy: 'Powód (opcjonalnie)', cancelYes: 'Tak, odwołaj', keep: 'Zostaw', moved: 'Rezerwacja została przeniesiona. Nowe potwierdzenie jest w drodze.', cancelledDone: 'Rezerwacja została odwołana.', bookAgain: 'Zarezerwuj nowy termin', back: 'Wstecz',
     language: 'Język', home: 'Strona główna',
+    navAbout: 'O nas', navCalc: 'Kalkulator magazynowy', navBook: 'Umów rozmowę', navNews: 'Aktualności', navPricing: 'Zapytaj o cenę', navHelp: 'Pomoc',
   },
   zh: {
     pageTitle: '预约通话 | 2ACE', h1: '预约与 2ACE 通话', lead: '请选择您想使用的交流语言，再选一个合适的时间。我们会通过邮件确认，并附上日历邀请和会议链接。',
@@ -43,6 +45,7 @@ export const I18N = {
     mTitle: '您的预约', mCancelled: '此预约已取消。', mPast: '此会议已经开始或已结束。', mNotFound: '找不到此预约，请检查邮件中的链接。',
     reschedule: '选择其他时间', move: '改到此时间', cancel: '取消此预约', cancelAsk: '确定取消此预约？', cancelWhy: '原因（选填）', cancelYes: '是，取消', keep: '保留', moved: '您的预约已更改，新的确认邮件即将发出。', cancelledDone: '您的预约已取消。', bookAgain: '重新预约', back: '返回',
     language: '语言', home: '首页',
+    navAbout: '关于我们', navCalc: '仓储计算器', navBook: '预约通话', navNews: '新闻', navPricing: '咨询价格', navHelp: '帮助',
   },
   ar: {
     pageTitle: 'احجز مكالمة | 2ACE', h1: 'احجز مكالمة مع 2ACE', lead: 'اختر اللغة التي تفضل التحدث بها، ثم الوقت المناسب لك. سنؤكد الحجز بالبريد الإلكتروني مع دعوة تقويم ورابط الاجتماع.',
@@ -57,5 +60,6 @@ export const I18N = {
     mTitle: 'حجزك', mCancelled: 'تم إلغاء هذا الحجز.', mPast: 'بدأ هذا الاجتماع أو انتهى بالفعل.', mNotFound: 'لم نعثر على هذا الحجز. تحقق من الرابط في بريدك.',
     reschedule: 'اختر وقتاً آخر', move: 'انقل إلى هذا الوقت', cancel: 'إلغاء هذا الحجز', cancelAsk: 'هل تريد إلغاء هذا الحجز؟', cancelWhy: 'السبب (اختياري)', cancelYes: 'نعم، ألغِه', keep: 'إبقاؤه', moved: 'تم نقل حجزك. رسالة تأكيد جديدة في الطريق.', cancelledDone: 'تم إلغاء حجزك.', bookAgain: 'احجز موعداً جديداً', back: 'رجوع',
     language: 'اللغة', home: 'الرئيسية',
+    navAbout: 'من نحن', navCalc: 'حاسبة التخزين', navBook: 'احجز مكالمة', navNews: 'الأخبار', navPricing: 'اطلب عرض سعر', navHelp: 'المساعدة',
   },
 };
