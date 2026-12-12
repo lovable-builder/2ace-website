@@ -1,6 +1,6 @@
 // Emails for booked calls, in English, Chinese and Arabic (Arabic is laid out right to left), plus the calendar file (.ics) and the
 // "add to Google Calendar" link. Pure functions: they build the message, other code sends it (bookingOps.ts).
-import { esc } from './email.ts';
+import { esc, brandFrame, emailButton, emailRow } from './email.ts';
 import type { Lang } from './booking.ts';
 
 export type Appt = {
@@ -74,14 +74,10 @@ export const toBase64 = (s: string) => { const b = new TextEncoder().encode(s); 
 
 // The shared frame: right to left for Arabic, a font that has Chinese and Arabic glyphs.
 function frame(lang: Lang, title: string, body: string): string {
-  const rtl = lang === 'ar', t = T[lang];
-  return `<div dir="${rtl ? 'rtl' : 'ltr'}" lang="${lang}" style="font-family:Arial,'Noto Sans','Microsoft YaHei','PingFang SC',Tahoma,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#0B0C0E;text-align:${rtl ? 'right' : 'left'}">
-  <div style="margin-bottom:20px"><img src="https://2ace.pl/assets/logo-black.png" alt="2ACE" width="107" height="26" style="display:block;height:26px;width:107px;border:0"></div>
-  <h1 style="font-size:22px;margin:0 0 14px">${esc(title)}</h1>${body}
-  <p style="margin-top:28px;font-size:12px;color:#666">${esc(t.foot)}<br>2ACE sp. z o.o., ul. Ostrobramska 101A lok. 301, 04-041 Warszawa. NIP 1133212948. +48 608 180 946.</p></div>`;
+  return brandFrame(title, body, { footer: T[lang].foot, rtl: lang === 'ar', lang });
 }
-const row = (k: string, v: string) => `<tr><td style="padding:6px 14px 6px 0;color:#666;vertical-align:top;white-space:nowrap">${esc(k)}</td><td style="padding:6px 0"><b>${v}</b></td></tr>`;
-const button = (href: string, label: string) => `<p style="margin:18px 0"><a href="${esc(href)}" style="background:#E39A2B;color:#0B0C0E;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:3px;display:inline-block">${esc(label)}</a></p>`;
+const row = emailRow;
+const button = emailButton;
 
 // The email to the person who booked.
 export function customerEmail(kind: Kind, a: Appt): { subject: string; html: string; attachments: { filename: string; content: string }[] } {
@@ -102,7 +98,7 @@ export function customerEmail(kind: Kind, a: Appt): { subject: string; html: str
     }
     if (kind !== 'reminder1') body += `<p style="font-size:14px">${esc(t.manage)}<br><a href="${esc(manageUrl(a))}" style="color:#A8701A;word-break:break-all">${esc(manageUrl(a))}</a></p>`;
   }
-  return { subject: `${title} | 2ACE`, html: frame(L, title, body), attachments };
+  return { subject: `${title}`, html: frame(L, title, body), attachments };
 }
 
 // The email to the 2ACE side (always English). `tz` is the host's time zone.
