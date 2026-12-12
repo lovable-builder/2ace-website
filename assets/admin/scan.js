@@ -16,6 +16,8 @@ let orgs = [];
 const orgName = (id) => (orgs.find((o) => o.id === id) || {}).name || '';
 
 const msg = el('div', { class: 'msg', role: 'status' });
+const zl2 = (n) => Number(n || 0).toFixed(2).replace('.', ',') + ' zł';
+let packPick = null;       // the parcel class staff chose for the order being packed: { id, cls, heavy }
 const say = (text, bad) => { msg.textContent = text; msg.className = 'msg' + (bad ? ' bad' : text ? ' good' : ''); beep(!bad); };
 
 function scanInput(onCode, placeholder, opts = {}) {
@@ -117,7 +119,8 @@ async function home() {
   shell('Warehouse', null,
     el('div', { class: 'tiles' }, el('button', { class: 'tile', onclick: receiveBox }, el('b', { text: 'Receive' }), el('span', { text: 'Scan the box label, count, put on a shelf' })), el('button', { class: 'tile', onclick: moveStart }, el('b', { text: 'Put away' }), el('span', { text: 'Move goods from receiving to a shelf' })),
       el('button', { class: 'tile', onclick: pickList }, el('b', { text: 'Pick' }), el('span', { text: 'Collect the items of an order from the shelves' })), el('button', { class: 'tile', onclick: packList }, el('b', { text: 'Pack' }), el('span', { text: 'Check, weigh and measure the parcels' })),
-      el('button', { class: 'tile', onclick: returnsHome }, el('b', { text: 'Returns' }), el('span', { text: 'Scan a returned or damaged item' }))));
+      el('button', { class: 'tile', onclick: returnsHome }, el('b', { text: 'Returns' }), el('span', { text: 'Scan a returned or damaged item' })),
+      el('button', { class: 'tile', onclick: servicesStart }, el('b', { text: 'Services' }), el('span', { text: 'Add relabelling, pallets, materials or other priced work' }))));
 }
 
 // ---------- receive by box label ----------
@@ -147,7 +150,8 @@ async function boxCard(box) {
       let told = '';
       if (!r.boxes_left) { try { const c = await rpc('receive_close', { p_booking: box.booking_id }); if (c.discrepancies) told = '. ' + c.discrepancies + ' difference(s) recorded' + (await notify(box.booking_id)); else told = '. Delivery complete'; } catch (e) { told = '. Could not close the delivery: ' + e.message; } }
       const where = cond === 'damaged' ? 'Damaged goods booked to quarantine' + extra : r.shelved ? Number(qty.value) + ' × ' + box.sku + ' on shelf ' + r.location : 'Received into ' + (r.location || 'receiving') + '. Put it on a shelf later';
-      say(where + (r.matches ? '' : '. Count differs from the label (' + r.declared + ')') + (r.boxes_left ? '. ' + r.boxes_left + ' box(es) left' : '') + told, !r.matches);
+      let over = ''; try { const u = await rpc('storage_usage', { p_org: box.org_id }); if (u && u.over) over = '. ATTENTION: ' + orgName(box.org_id) + ' now stores more than they reserved (' + u.used_m3 + ' m³ of ' + u.reserved_m3 + ' m³). Tell the office.'; } catch { /* the warning is only a help */ }
+      say(where + (r.matches ? '' : '. Count differs from the label (' + r.declared + ')') + (r.boxes_left ? '. ' + r.boxes_left + ' box(es) left' : '') + told + over, !r.matches || !!over);
       receiveBox();
     } catch (e) { say(e.message, true); }
   };
@@ -176,18 +180,36 @@ function returnsHome() {
     el('button', { class: 'tile', onclick: () => returnsScan('returns') }, el('b', { text: 'Returned items' }), el('span', { text: 'Sent back by a buyer. Goes to the Returns area' })),
     el('button', { class: 'tile', onclick: () => returnsScan('damaged') }, el('b', { text: 'Damaged items' }), el('span', { text: 'Broken or not sellable. Goes to Quarantine' }))));
 }
-function returnsScan(area) {
+async function returnsScan(area) {
   const seen = [], list = el('div', { class: 'list' });
+  let prices = {}; if (area === 'returns') { try { prices = Object.fromEntries(((await rpc('service_catalogue')) || []).map((c) => [c.key, Number(c.net)])); } catch { /* the fee choice just shows no price */ } }
+  let fee = ''; const feeBar = area === 'returns' ? el('div', { class: 'card' }, el('small', { class: 'muted', text: 'Price for each item scanned' }), el('div', { class: 'row2' }, [['', 'No fee'], ['return_basic', 'Basic ' + zl2(prices.return_basic)], ['return_inspect', 'With inspection ' + zl2(prices.return_inspect)]].map(([v, l]) => { const b = el('button', { class: 'btn ' + (v === fee ? '' : 'ghost'), text: l, onclick: () => { fee = v; [...b.parentNode.children].forEach((x) => x.classList.add('ghost')); b.classList.remove('ghost'); } }); return b; }))) : null;
   const draw = () => { clear(list).append(...seen.map((x) => el('div', { class: 'row static done' }, el('b', { text: x.sku }), el('span', { text: x.name + ' · ' + orgName(x.org_id) }), el('small', { text: '+' + x.n + ' this session' })))); };
   const onCode = async (code) => {
     try {
-      const r = await rpc('receive_unit', { p_code: code, p_area: area, p_qty: 1, p_note: null, p_key: key() });
+      const r = await rpc('receive_unit', { p_code: code, p_area: area, p_qty: 1, p_note: null, p_key: key(), p_fee: area === 'returns' && fee ? fee : null });
       let x = seen.find((y) => y.product_id === r.product_id); if (!x) { x = { product_id: r.product_id, org_id: r.org_id, sku: r.sku, name: r.name, n: 0 }; seen.unshift(x); }
       x.n += 1; draw();
-      say('+1 ' + r.sku + ' for ' + orgName(r.org_id) + ' (' + r.here + ' in ' + r.location + ')');
+      say('+1 ' + r.sku + ' for ' + orgName(r.org_id) + ' (' + r.here + ' in ' + r.location + ')' + (r.fee ? ', charged ' + zl2(r.fee.net) : ''));
     } catch (e) { say(e.message, true); }
   };
-  shell(area === 'returns' ? 'Returned items' : 'Damaged items', returnsHome, el('p', { class: 'hint', text: 'Scan the 2ACE label on each item. One scan counts one item.' }), scanInput(onCode, 'Scan the item label', { keep: true }), list);
+  shell(area === 'returns' ? 'Returned items' : 'Damaged items', returnsHome, el('p', { class: 'hint', text: 'Scan the 2ACE label on each item. One scan counts one item.' }), feeBar, scanInput(onCode, 'Scan the item label', { keep: true }), list);
+}
+
+// ---------- services ----------
+// Priced work that is not an order or a return: relabelling, pallet dispatch, packaging materials, consultation. Staff pick the customer and the service from the price list.
+async function servicesStart() {
+  shell('Services', home, el('p', { class: 'muted', text: 'Loading…' }));
+  let cat = []; try { cat = (await rpc('service_catalogue')) || []; } catch (e) { return say(e.message, true); }
+  const cust = el('select', { 'aria-label': 'Customer' }, el('option', { value: '', text: 'Choose the customer' }), orgs.map((o) => el('option', { value: o.id, text: o.name })));
+  const svc = el('select', { 'aria-label': 'Service' }, cat.map((c) => el('option', { value: c.key, text: c.label + ' · ' + zl2(c.net) + ' ' + c.unit })));
+  const qty = el('input', { class: 'qty', type: 'number', inputmode: 'decimal', min: '0', step: 'any', value: '1', 'aria-label': 'How many' }), note = el('input', { maxlength: '200', placeholder: 'Note (optional)' });
+  const add = el('button', { class: 'btn big', text: 'Add the charge', onclick: async () => {
+    if (!cust.value) return say('Choose the customer first', true);
+    add.disabled = true;
+    try { const r = await rpc('add_service_charge', { p_org: cust.value, p_key: svc.value, p_qty: Number(qty.value), p_order: null, p_note: note.value || null }); say('Added ' + zl2(r.net) + ' for ' + orgName(cust.value) + (r.status === 'waived' ? ' (test customer: not invoiced)' : '')); qty.value = '1'; note.value = ''; }
+    catch (e) { say(e.message, true); } add.disabled = false; } });
+  shell('Services', home, el('div', { class: 'card' }, cust, svc, el('div', { class: 'row2' }, el('span', { text: 'How many' }), qty), note), add, el('p', { class: 'muted', text: "The price is taken from the price list at this moment and added to the customer's next invoice." }));
 }
 
 // ---------- receive ----------
@@ -333,17 +355,32 @@ async function packOrder(id, counts = {}, parcels = [{ kg: '', l: '', w: '', h: 
     return el('div', { class: 'card' }, el('b', { text: 'Parcel ' + (i + 1) }), el('div', { class: 'row2' }, el('span', { text: 'Weight (kg)' }), num('kg', 'kg', '0.01')),
       el('div', { class: 'row2' }, num('l', 'L cm'), num('w', 'W cm'), num('h', 'H cm')), parcels.length > 1 && el('button', { class: 'btn ghost', text: 'Remove this parcel', onclick: () => again(counts, parcels.filter((_, j) => j !== i)) }));
   });
+  // Staff choose the price: the class is suggested from the weight and longest side, and can be changed.
+  const toKg = (v) => Number(v) || 0, topW = Math.max(0, ...parcels.map((p) => toKg(p.kg) * 1000)), topS = Math.max(0, ...parcels.map((p) => Math.max(toKg(p.l), toKg(p.w), toKg(p.h))));
+  const tierRows = (await sb.from('handling_tiers').select('size_class, max_weight_g, max_side_cm, handling_net').order('sort')).data, tiers = Array.isArray(tierRows) ? tierRows : [];
+  const catRows = (await sb.rpc('service_catalogue')).data, cat = Object.fromEntries((Array.isArray(catRows) ? catRows : []).map((c) => [c.key, Number(c.net)]));
+  const suggested = (tiers.find((t) => topW <= Number(t.max_weight_g) && topS <= Number(t.max_side_cm)) || {}).size_class || null;
+  if (!packPick || packPick.id !== id) packPick = { id, cls: suggested || 'asis', heavy: false, auto: true };
+  else if (packPick.auto && suggested) packPick.cls = suggested;
+  const units = lines.reduce((t, l) => t + l.qty, 0), extraItem = cat.pick_extra_item ?? 0;
+  const priceOf = (c) => c === 'asis' ? units * ((cat.pick_asis ?? 0) + (packPick.heavy ? (cat.asis_heavy_surcharge ?? 0) : 0)) : Number((tiers.find((t) => t.size_class === c) || {}).handling_net ?? 0) + extraItem * Math.max(0, units - 1);
+  const chooser = el('div', { class: 'card' }, el('b', { text: 'Packing price' }), el('small', { class: 'muted', text: suggested ? 'Suggested: ' + suggested + ' (from the weight and size). Tap another to change.' : 'Heavier or larger than the biggest class: choose, or ask the office for a quote.' }),
+    el('div', { class: 'row2' }, [...tiers.map((t) => t.size_class), 'asis'].map((c) => el('button', { class: 'btn ' + (packPick.cls === c ? '' : 'ghost'), text: (c === 'asis' ? 'In its own box' : c) + ' ' + zl2(priceOf(c)), onclick: () => { packPick = { ...packPick, cls: c, auto: false }; again(counts, parcels); } }))),
+    packPick.cls === 'asis' && el('label', { class: 'row2' }, el('span', { text: 'Heavy item (surcharge ' + zl2(cat.asis_heavy_surcharge) + ' each)' }), el('input', { type: 'checkbox', ...(packPick.heavy ? { checked: true } : {}), onchange: (e) => { packPick = { ...packPick, heavy: e.target.checked, auto: false }; again(counts, parcels); } })),
+    el('small', { class: 'muted', text: units + ' item(s) in the order. Extra items add ' + zl2(extraItem) + ' each.' }));
   const finish = el('button', { class: 'btn big', text: 'Finish packing', onclick: async () => {
     const list = parcels.map((p) => ({ weight_g: Math.round(Number(p.kg) * 1000), length_cm: Number(p.l), width_cm: Number(p.w), height_cm: Number(p.h) }));
     finish.disabled = true;
     try {
       const r = await rpc('pack_order', { p_order: id, p_parcels: list });
+      if (packPick && packPick.id === id && packPick.auto) { const w = Math.max(...list.map((x) => x.weight_g)), sd = Math.max(...list.map((x) => Math.max(x.length_cm, x.width_cm, x.height_cm))); const t = tiers.find((x) => w <= Number(x.max_weight_g) && sd <= Number(x.max_side_cm)); if (t) packPick.cls = t.size_class; }
+      if (packPick && packPick.id === id) { try { await rpc('set_pack_service', { p_order: id, p_choice: packPick.cls.toLowerCase(), p_heavy: !!packPick.heavy }); } catch (e) { say('Packed, but the price could not be set: ' + e.message, true); } }
       const packed = o.ref + ' packed in ' + r.parcels + ' parcel' + (r.parcels === 1 ? '' : 's');
       say(packed + '. Creating the label…');
       const a = await autoLabel(id);
       say(packed + a.text, a.bad); packList();
     } catch (e) { finish.disabled = false; say(e.message, true); } } });
-  shell(o.ref, () => again({}, parcels), to, el('div', { class: 'card' }, el('b', { text: 'Everything is in' }), el('small', { class: 'muted', text: 'Weigh and measure each parcel.' })), ...fields, el('button', { class: 'btn ghost', text: 'Add another parcel', onclick: () => again(counts, parcels.concat([{ kg: '', l: '', w: '', h: '' }])) }), finish);
+  shell(o.ref, () => again({}, parcels), to, el('div', { class: 'card' }, el('b', { text: 'Everything is in' }), el('small', { class: 'muted', text: 'Weigh and measure each parcel.' })), chooser, ...fields, el('button', { class: 'btn ghost', text: 'Add another parcel', onclick: () => again(counts, parcels.concat([{ kg: '', l: '', w: '', h: '' }])) }), finish);
 }
 
 // ---------- start ----------

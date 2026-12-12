@@ -79,7 +79,7 @@ ok('XSS-safe: nothing from data became markup', !document.querySelector('img'));
 
 // ---------- pick and pack ----------
 const toHome = async () => { for (let i = 0; i < 8 && !/Collect the items of an order/.test(text()); i++) { const b = document.querySelector('.back'); if (!b) break; b.click(); await tick(); } };
-await toHome(); ok('home now has Pick, Pack and Returns tiles too', /Pick/.test(text()) && /Pack/.test(text()) && document.querySelectorAll('.tile').length === 5);
+await toHome(); ok('home now has Pick, Pack and Returns tiles too', /Pick/.test(text()) && /Pack/.test(text()) && document.querySelectorAll('.tile').length === 6);
 // ---------- returns and damaged items ----------
 {
   await toHome();
@@ -137,6 +137,9 @@ await click('ORD-000002');
 ok('packing shows who it ships to and what to scan', /Berlin/.test(text()) && /MUG-BLUE/.test(text()) && /0 \/ 2 scanned/.test(text()) && /Scan every item/.test(text()));
 await scan('700'); ok('an item not on the order is refused', /OTHER is not on this order/.test(text()));
 await scan('590'); ok('a scan counts one unit', /1 \/ 2 scanned/.test(text()));
+DB.handling_tiers = [{ size_class: 'XS', max_weight_g: 500, max_side_cm: 35, handling_net: 4.2, sort: 1 }, { size_class: 'S', max_weight_g: 1000, max_side_cm: 40, handling_net: 5.5, sort: 2 }, { size_class: 'M', max_weight_g: 5000, max_side_cm: 60, handling_net: 7.5, sort: 3 }, { size_class: 'L', max_weight_g: 20000, max_side_cm: 120, handling_net: 10.5, sort: 4 }];
+DB.__rpc.service_catalogue = () => [{ key: 'pick_asis', label: 'Ship in its own box', net: 2.6, unit: 'per unit' }, { key: 'asis_heavy_surcharge', label: 'Heavy', net: 2, unit: 'per unit' }, { key: 'pick_extra_item', label: 'Extra item', net: 0.6, unit: 'per item' }, { key: 'return_basic', label: 'Return, basic', net: 4.5, unit: 'per return' }, { key: 'return_inspect', label: 'Return, inspected', net: 8, unit: 'per return' }, { key: 'relabel_unit', label: 'Relabelling', net: 0.6, unit: 'per unit' }];
+DB.__rpc.set_pack_service = () => ({ net: 7.5 });
 await scan('590'); await scan('590'); ok('scanning more than ordered is refused', /You already scanned all 2 of MUG-BLUE/.test(text()) && /2 \/ 2 scanned/.test(text()));
 await click('+1 (no barcode)'); ok('an item without a barcode can be counted by tapping', /Everything is in/.test(text()), text().slice(0, 300));
 ok('when everything is counted the parcel form appears', /Everything is in/.test(text()) && /Parcel 1/.test(text()) && document.querySelectorAll('input[type=number]').length === 4);
@@ -147,6 +150,7 @@ rpcs.length = 0; await click('Finish packing');
 const po = rpcs.find(([n]) => n === 'pack_order');
 ok('finishing sends the order and each parcel with weight in grams and sizes in cm', po && po[1].p_order === 'od2' && po[1].p_parcels.length === 2 && po[1].p_parcels[0].weight_g === 1800 && po[1].p_parcels[0].length_cm === 30 && po[1].p_parcels[1].weight_g === 900 && po[1].p_parcels[1].width_cm === 18 && po[1].p_parcels[1].length_cm === 25.5, JSON.stringify(po));
 ok('the screen confirms the packing', /ORD-000002 packed in 2 parcels/.test(text()));
+{ const sp = rpcs.find(([n]) => n === 'set_pack_service'); ok('the packing price is set after packing: the class chosen from the weight and size (2 parcels of 1.8 kg: M), nothing guessed by the server', sp && sp[1].p_order === 'od2' && sp[1].p_choice === 'm' && sp[1].p_heavy === false, JSON.stringify(sp)); }
 DB.__rpc.pack_order = () => ({ __error: 'Parcel 1: enter a weight between 1 g and 70 kg' });
 await toHome(); await click('Pack'); await click('ORD-000002');
 { await scan('590'); await scan('590'); await scan('600'); const f = [...document.querySelectorAll('input[type=number]')]; f[0].value = '0'; f.forEach((i) => i.dispatchEvent(new window.Event('input'))); await click('Finish packing'); }
@@ -208,5 +212,23 @@ ok('receiving good goods says they are stored in the customer\'s bin and availab
 DB.__rpc = { receive_line: () => ({ condition: 'unexpected', receipt_id: 'rl9', location: 'RECEIVING' }) };
 await scan('590'); document.querySelector('input.qty').value = '1'; await click('Good');
 ok('goods that were not on the delivery are still flagged', /NOT on the booking/.test(text()));
+
+// ---------- services and return fees ----------
+{
+  DB.__rpc = { ...DB.__rpc, service_catalogue: () => [{ key: 'return_basic', label: 'Return, basic', net: 4.5, unit: 'per return' }, { key: 'return_inspect', label: 'Return, inspected', net: 8, unit: 'per return' }, { key: 'relabel_unit', label: 'Relabelling', net: 0.6, unit: 'per unit' }] };
+  await toHome(); rpcs.length = 0;
+  await click('Services'); ok('Services lists the price list with prices', /Relabelling · 0,60 zł per unit/.test(text()) && /Choose the customer/.test(text()));
+  DB.__rpc.add_service_charge = (a) => ({ net: Math.round(a.p_qty * 0.6 * 100) / 100, status: 'pending', id: 'c1' });
+  const [c, v] = document.querySelectorAll('select'); c.value = 'o1'; v.value = 'relabel_unit'; document.querySelector('input.qty').value = '12';
+  await click('Add the charge'); const ad = rpcs.find(([n]) => n === 'add_service_charge');
+  ok('adding a service sends the customer, the service key and the quantity', ad && ad[1].p_org === 'o1' && ad[1].p_key === 'relabel_unit' && ad[1].p_qty === 12, JSON.stringify(ad)); ok('and says what was charged', /Added 7,20 zł for Acme/.test(text()));
+  await click('Add the charge'); ok('a second charge needs no new screen', /Added/.test(text()));
+  await toHome(); await click('Returns'); await click('Returned items'); ok('returned items show the fee choice with prices', /No fee/.test(text()) && /Basic 4,50 zł/.test(text()) && /With inspection 8,00 zł/.test(text()));
+  DB.__rpc.receive_unit = (a) => ({ product_id: 'p1', org_id: 'o1', sku: 'SKU-1', name: 'Blue mug', here: 1, location: 'RETURNS', fee: a.p_fee ? { net: 8 } : null });
+  rpcs.length = 0; await scan('2A-000001'); ok('with no fee chosen nothing is charged', rpcs.find(([n]) => n === 'receive_unit')[1].p_fee === null);
+  await click('With inspection'); rpcs.length = 0; await scan('2A-000001'); const ru = rpcs.find(([n]) => n === 'receive_unit');
+  ok('with inspection chosen the scan carries the fee and the screen says it', ru[1].p_fee === 'return_inspect' && /charged 8,00 zł/.test(text()), JSON.stringify(ru) + text().slice(0, 200));
+  await toHome(); await click('Returns'); await click('Damaged items'); ok('damaged items have no fee choice', !/No fee/.test(text()));
+}
 
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

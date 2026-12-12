@@ -12,13 +12,17 @@ export interface UsageDeps {
 export type Invoice = { id: string; customer?: string | null; status?: string | null; billing_reason?: string | null };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const qty = (n: number) => String(Math.round(n * 100) / 100).replace(/\.0+$/, '');
+// The words on the invoice line. Names follow the storage calculator's price list.
 export const describe = (l: Line): string => ({
   label: `Shipping labels (${plural(l.count, 'label', 'labels')})`,
   adjustment: `Shipping adjustments (${l.count})`,
-  handling: `Handling fees (${plural(l.count, 'order', 'orders')})`,
-  return_handling: `Return handling fees (${plural(l.count, 'return', 'returns')})`,
+  handling: `Pick and pack (${plural(l.count, 'order', 'orders')})`,
+  return_handling: `Returns with inspection (${plural(l.count, 'return', 'returns')})`,
   return_label: `Return labels (${plural(l.count, 'label', 'labels')})`,
   credit: l.note || 'Credit',
+  storage: l.note || 'Storage',
+  service: `${l.note || 'Service'} × ${qty(l.count)}`,
 } as Record<string, string>)[l.kind] ?? `Usage (${l.kind})`;
 
 // Stripe created a draft invoice. For the monthly subscription invoice of a customer with pending usage charges, add them as lines.

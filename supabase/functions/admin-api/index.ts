@@ -10,6 +10,8 @@ import { Furgonetka, FurgonetkaError, OrderPending, configFromEnv, fieldErrors, 
 import { loadAppt, mailCustomer, mailHosts } from '../_shared/bookingOps.ts';
 import { isLang, isValidTz, validateWindows } from '../_shared/booking.ts';
 import { buyLabel, ShipError } from '../_shared/shipBuy.ts';
+import { calculateStorage, settingsFromRow, cleanCartons } from '../_shared/storagePricing.ts';
+import { runBilling, validPeriod, type RunDeps } from '../_shared/billingRun.ts';
 import { autoLabel } from '../_shared/autoLabel.ts';
 import { buildPackage, parseQuotes, markupFor, customerNet, customerGross, spendCheck, settingNum, carriersFrom, warsawDayStart, extractTracking, DEFAULT_MARKUP_PERCENT, DEFAULT_MAX_LABEL_PLN, DEFAULT_DAILY_CAP_PLN, type OrderShip, type ParcelRow } from '../_shared/shipping.ts';
 
@@ -439,6 +441,70 @@ const actions: Record<string, { roles?: StaffRole[]; run: (s: StaffCtx, b: Recor
     if (error) throw new Error(error.message);
     await audit(s, 'org.set_status', 'organizations', orgId, orgId, { status: cur.status }, { status }, reason);
     return { ok: true };
+  } },
+  // ---------- storage reservations and the monthly invoice run ----------
+  // The calculator's own model prices the cartons, on the server, from the same settings the public estimate uses.
+  'storage.quote': { roles: ['admin'], run: async (_s, b) => {
+    let lines; try { lines = cleanCartons(b.lines); } catch (e) { throw new Bad((e as Error).message); }
+    const { data: st } = await admin.from('storage_settings').select('*').eq('id', true).single();
+    if (!st) throw new Bad('Storage settings are missing', 503);
+    const r = calculateStorage(lines, settingsFromRow(st));
+    return { cartons: lines.reduce((a, l) => a + l.quantity, 0), shelfBays: r.shelfBays, chargeableVolume: r.chargeableVolume, listMonthly: r.monthlyNet, floorMonthly: r.floorMonthly, minimumMonthly: Number(st.minimum_monthly) };
+  } },
+  // Saves what was agreed with the customer after the written quote. The price is the calculator's unless an admin agrees another; never below the
+  // hard floor unless the admin says so on purpose. A new reservation ends the previous one the day before it starts.
+  'storage.reserve': { roles: ['admin'], run: async (s, b) => {
+    if (!isUuid(b.org_id)) throw new Bad('Invalid customer');
+    let lines; try { lines = cleanCartons(b.lines); } catch (e) { throw new Bad((e as Error).message); }
+    const starts = text(b.starts_on, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(starts) || Number.isNaN(Date.parse(starts))) throw new Bad('Choose the day storage starts');
+    const days = Math.abs(Date.parse(starts) - Date.now()) / 86400000; if (days > 400) throw new Bad('That start date is too far away');
+    const { data: st } = await admin.from('storage_settings').select('*').eq('id', true).single();
+    if (!st) throw new Bad('Storage settings are missing', 503);
+    const r = calculateStorage(lines, settingsFromRow(st));
+    const agreed = b.agreed_monthly === undefined || b.agreed_monthly === null || b.agreed_monthly === '' ? r.monthlyNet : Number(b.agreed_monthly);
+    if (!Number.isFinite(agreed) || agreed < 0 || agreed > 1000000) throw new Bad('Enter the agreed monthly price in zloty');
+    if (agreed < r.floorMonthly && b.allow_below_floor !== true) throw new Bad(`${agreed} zł is below the lowest price that still pays for this space (${r.floorMonthly} zł). Choose a higher price, or confirm that you want it anyway.`);
+    const { data: id, error } = await admin.rpc('admin_set_storage_reservation', { p_org: b.org_id, p_lines: lines, p_cartons: lines.reduce((a, l) => a + l.quantity, 0), p_bays: r.shelfBays, p_m3: r.chargeableVolume, p_list: r.monthlyNet, p_monthly: agreed, p_starts: starts, p_note: text(b.note, 500), p_by: s.user.id });
+    if (error) throw new Bad(error.message);
+    await audit(s, 'storage.reserve', 'organizations', b.org_id, b.org_id, null, { reservation: id, cartons: lines.reduce((a, l) => a + l.quantity, 0), bays: r.shelfBays, m3: r.chargeableVolume, list: r.monthlyNet, agreed, starts, below_floor: agreed < r.floorMonthly });
+    return { ok: true, id, monthly_net: agreed, list_monthly: r.monthlyNet, shelf_bays: r.shelfBays, chargeable_m3: r.chargeableVolume };
+  } },
+  'storage.end': { roles: ['admin'], run: async (s, b) => {
+    if (!isUuid(b.org_id)) throw new Bad('Invalid customer');
+    const on = text(b.ends_on, 10) || null; if (on && !/^\d{4}-\d{2}-\d{2}$/.test(on)) throw new Bad('Choose the last day of storage');
+    const { error } = await admin.rpc('admin_end_storage_reservation', { p_org: b.org_id, p_on: on });
+    if (error) throw new Bad(error.message);
+    await audit(s, 'storage.end', 'organizations', b.org_id, b.org_id, null, { ends_on: on });
+    return { ok: true };
+  } },
+  // One DRAFT Stripe invoice per customer for a month: the storage charge plus everything waiting. Nothing is sent: a person reviews and sends each draft in Stripe.
+  'billing.run': { roles: ['admin'], run: async (s, b) => {
+    const period = text(b.period, 7); if (!validPeriod(period)) throw new Bad('Choose a month like 2026-12');
+    const only = b.org_id === undefined || b.org_id === null || b.org_id === '' ? undefined : String(b.org_id); if (only && !isUuid(only)) throw new Bad('Invalid customer');
+    const AUTO_TAX = Deno.env.get('STRIPE_AUTOMATIC_TAX') === 'true';
+    const deps: RunDeps = {
+      orgs: async (o) => { let q = admin.from('organizations').select('id, name, stripe_customer_id').eq('status', 'active'); if (o) q = q.eq('id', o); const { data } = await q.order('name'); return (data ?? []) as never; },
+      writeStorage: async (org, p) => { const { data, error } = await admin.rpc('wms_write_storage_charge', { p_org: org, p_period: p }); if (error) throw new Error(error.message); return data as never; },
+      hasWork: async (org) => {
+        const { count } = await admin.from('shipping_charges').select('id', { count: 'exact', head: true }).eq('org_id', org).or('and(status.eq.pending,env.eq.production),status.eq.queued');
+        return (count ?? 0) > 0;
+      },
+      itemCount: async (inv) => (await stripe.invoices.retrieve(inv)).lines.data.length,
+      ensureCustomer: async (org) => {
+        if (org.stripe_customer_id) return org.stripe_customer_id;
+        const owner = await ownerOf(org.id);
+        const c = await stripe.customers.create({ name: org.name, email: owner?.email ?? undefined, metadata: { org_id: org.id } });
+        await admin.from('organizations').update({ stripe_customer_id: c.id }).eq('id', org.id);
+        return c.id;
+      },
+      createInvoice: async (p) => stripe.invoices.create({ customer: p.customer, collection_method: 'send_invoice', days_until_due: 14, auto_advance: false, currency: 'pln', description: p.description, pending_invoice_items_behavior: 'exclude', metadata: { org_id: p.orgId, period: p.period }, ...(AUTO_TAX ? { automatic_tax: { enabled: true } } : {}) }, { idempotencyKey: p.idempotencyKey }).then((i) => ({ id: i.id! })),
+      prepare: async (org, inv) => { const { data, error } = await admin.rpc('usage_prepare_invoice', { p_org: org, p_invoice: inv }); if (error) throw new Error(error.message); return data as never; },
+      createItem: async (p) => { await stripe.invoiceItems.create({ customer: p.customer, invoice: p.invoice, amount: p.amount, currency: p.currency, description: p.description, metadata: p.metadata, tax_behavior: 'exclusive' }, { idempotencyKey: p.idempotencyKey }); },
+      deleteDraft: async (inv) => { await stripe.invoices.del(inv); },
+    };
+    const out = await runBilling(deps, period, only);
+    await audit(s, 'billing.run', 'organizations', only ?? null, only ?? null, null, { period, invoices: out.results.filter((r) => r.status === 'invoice').length, errors: out.results.filter((r) => r.status === 'error').length });
+    return out;
   } },
   // Stripe invoices for a customer (read-only, audited). Resend = email the hosted invoice link through Resend.
   'org.invoices': { roles: ['admin', 'support'], run: async (s, b) => {

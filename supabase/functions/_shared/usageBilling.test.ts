@@ -21,7 +21,7 @@ const cycle = { id: 'in_1', customer: 'cus_1', status: 'draft', billing_reason: 
 Deno.test('the monthly draft invoice gets one line per kind, in grosz, with idempotency keys that repeat exactly', async () => {
   const r = rig(); const out = await onInvoiceCreated(r.d, cycle);
   eq(out, { status: 'added', items: 2, total_cents: 4500 }, 'result'); eq(r.prepared, [['org-1', 'in_1']], 'prepared for that customer and invoice');
-  eq(r.items.map((i) => [i.amount, i.description, i.idempotencyKey, i.invoice, i.customer, i.currency]), [[3300, 'Shipping labels (2 labels)', 'usage-in_1-0-label', 'in_1', 'cus_1', 'pln'], [1200, 'Handling fees (3 orders)', 'usage-in_1-1-handling', 'in_1', 'cus_1', 'pln']], 'items');
+  eq(r.items.map((i) => [i.amount, i.description, i.idempotencyKey, i.invoice, i.customer, i.currency]), [[3300, 'Shipping labels (2 labels)', 'usage-in_1-0-label', 'in_1', 'cus_1', 'pln'], [1200, 'Pick and pack (3 orders)', 'usage-in_1-1-handling', 'in_1', 'cus_1', 'pln']], 'items');
   const again = rig(); await onInvoiceCreated(again.d, cycle); eq(again.items.map((i) => i.idempotencyKey), r.items.map((i) => i.idempotencyKey), 'a retried webhook uses the same keys, so Stripe creates nothing twice');
 });
 Deno.test('a credit is a negative line with its own wording', async () => {
@@ -50,5 +50,5 @@ Deno.test('invoice events move the charges along, and do nothing when switched o
   eq(r.events, [['in_1', 'finalized'], ['in_1', 'paid'], ['in_1', 'voided']], 'events'); const off = rig({ enabled: false }); eq(await onInvoiceEvent(off.d, 'invoice.paid', 'in_1'), 0, 'off'); ok(!off.events.length, 'untouched'); eq(await onInvoiceEvent(r.d, 'invoice.paid', ''), 0, 'no id');
 });
 Deno.test('descriptions read naturally, singular and plural', () => {
-  eq(describe(L('label', 1, 100)), 'Shipping labels (1 label)', 'one'); eq(describe(L('handling', 1, 1)), 'Handling fees (1 order)', 'one order'); eq(describe(L('return_handling', 4, 1)), 'Return handling fees (4 returns)', 'returns'); eq(describe(L('return_label', 2, 1)), 'Return labels (2 labels)', 'return labels'); eq(describe(L('weird', 2, 1)), 'Usage (weird)', 'unknown kind');
+  eq(describe(L('label', 1, 100)), 'Shipping labels (1 label)', 'one'); eq(describe(L('handling', 1, 1)), 'Pick and pack (1 order)', 'one order'); eq(describe(L('return_handling', 4, 1)), 'Returns with inspection (4 returns)', 'returns'); eq(describe(L('return_label', 2, 1)), 'Return labels (2 labels)', 'return labels'); eq(describe(L('weird', 2, 1)), 'Usage (weird)', 'unknown kind'); eq(describe({ kind: 'storage', note: 'Storage, November 2026 (2 shelf bays, 3.4 m³, 30 of 30 days)', count: 1, net_cents: 30000 }), 'Storage, November 2026 (2 shelf bays, 3.4 m³, 30 of 30 days)', 'storage line'); eq(describe({ kind: 'service', note: 'Relabelling or kitting', count: 34, net_cents: 2040 }), 'Relabelling or kitting × 34', 'service line'); eq(describe({ kind: 'service', note: 'Consultation', count: 1.5, net_cents: 37500 }), 'Consultation × 1.5', 'part hours');
 });

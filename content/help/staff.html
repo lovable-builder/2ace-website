@@ -427,13 +427,15 @@
   </ol>
   <p>Items that come back <b>without an announced return</b>, or damaged items you find in the warehouse, are booked by scanning their 2ACE label in the scan app (section 16, Returns). That counts the units for the right customer but does not write a handling fee: only an announced return, received and graded as above, does.</p>
   <p>A return can be cancelled until a label is bought. A parcel that arrives with no announced return: ask the customer to announce it, or write to them from <span class="ui">Requests</span>.</p>
-  <h3>The handling fee</h3>
-  <p>Each shipped order is charged one handling fee when it leaves stock: the class of its dearest packed parcel (by weight and longest side) once, plus a small amount for each further parcel. Returns use the return price of the class of the parcel that arrived. A parcel bigger than the biggest class has no tariff: the charge is recorded as 0 with the note "oversize" and an admin sets it by hand.</p>
+  <h3>The packing price and other services</h3>
+  <p>You choose the price, from the same price list as the storage calculator. In the scan app, when an order is packed, a <b>Packing price</b> box suggests a class from the weight and longest side (XS, S, M or L) and shows the price of each; tap another if needed. <b>In its own box</b> is for items sent in the original packaging (and a surcharge if it is heavy). Each extra item in the order adds a small amount. Parcels above the biggest class are quoted by the office.</p>
+  <p>For returns, scan the item and choose <b>Basic</b> or <b>With inspection</b> first; <b>No fee</b> books it without a charge. Other work (relabelling, pallet dispatch, packaging materials, consultation) goes under <b>Services</b> in the scan app, or <span class="ui">Customers → company → Charges and invoice → Add a service</span>. A wrong charge can be taken back there until it is on an invoice.</p>
   <ul>
-    <li><b>The tariff</b>: <span class="ui">Shipping</span> (admin only) lists the classes with their limits and two prices (packing an order, handling a return) and the fee for each extra parcel. An admin can change it. A new tariff applies to orders that ship afterwards.</li>
-    <li><b>Per customer</b>: under <span class="ui">Customers → company → Shipping and fulfilment → Edit</span> an admin can set a discount or surcharge on the tariff and <b>Live</b>. Until a customer is marked live, handling and return fees are recorded as <b>test</b> and never invoiced..</li>
+    <li><b>The price list</b>: <span class="ui">Shipping → Service price list</span> (admin only). Receiving is included in storage and has no price. A new price applies to work done afterwards.</li>
+    <li><b>Per customer</b>: under <span class="ui">Customers → company → Shipping and fulfilment → Edit</span> an admin can set a discount or surcharge and <b>Live</b>. Until a customer is marked live, charges are recorded as <b>test</b> and never invoiced.</li>
+    <li><b>Storage</b> is not charged per item: it is the customer's reservation (admin). When goods go in over the reservation the scan app tells you; tell the office.</li>
   </ul>
-  <div class="ex"><b>Example</b><p>Marta ships ORD-000052: one parcel of 600 g, 33 cm long. That is class S (up to 1 kg, 40 cm), so Acme's handling fee is the S price. The same day RET-000007 arrives weighing 1,2 kg and 45 cm: class M, and the return price of M is charged. Acme is marked live, so both are pending and go on its next invoice.</p></div>
+  <div class="ex"><b>Example</b><p>Marta packs ORD-000052: two items, 600 g, 33 cm. The screen suggests XS (4,20 zł) and she keeps it; the second item adds 0,60 zł, so the fee is 4,80 zł. RET-000007 arrives and she scans it with <b>Basic</b>: 4,50 zł. Both are pending and go on the customer's next invoice.</p></div>
 </section>
 
 <section id="s-daily">
