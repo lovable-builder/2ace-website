@@ -1,3 +1,4 @@
+import { storageCard, chargesCard } from './billing.js';
 import { el, clear, table, statusPill, fmtDate, fmtDay, zl, field, kv, askReason, modal, toast } from './ui.js';
 
 const REASONS = ['Support request', 'Billing check', 'Domain order', 'Onboarding help', 'Data correction', 'Other'];
@@ -130,6 +131,7 @@ async function detail(ctx, root, orgId) {
     el('section', { class: 'card' }, el('h2', { text: 'Shipping and fulfilment' }),
       kv([['Mode', (MODE[modeRes.data] || '-') + (ss.fulfil_mode_override ? ' (set by an admin, not the plan)' : '')], ['Shipping markup', ss.markup_percent == null ? 'Default' : Number(ss.markup_percent) + ' %'], ['May buy labels themselves', ss.label_buying_enabled ? 'Yes' : 'No'], ['Handling fee', (Number(ss.handling_adjust_percent || 0) ? (Number(ss.handling_adjust_percent) > 0 ? '+' : '') + Number(ss.handling_adjust_percent) + ' % on the tariff' : 'Standard tariff')], ['Handling and return fees', ss.usage_billing_live ? 'Live (billed)' : 'Test (recorded, never invoiced)'], ['Unpaid shipping cap', zl(ss.exposure_cap_net ?? 300) + ' net'], ['Labels waiting to be invoiced', unbilled ? zl(unbilled) + ' net' : 'None']]),
       ctx.me.role === 'admin' && el('div', { class: 'row' }, el('button', { class: 'btn ghost tiny', onclick: editShipping, text: 'Edit' }))),
+    storageCard(ctx, orgId), chargesCard(ctx, orgId),
     el('section', { class: 'card' }, el('h2', { text: 'Subscription' }), table([
       { label: 'Stripe id', key: 'stripe_subscription_id' }, { label: 'Status', render: (s) => statusPill(s.status) }, { label: 'Renews / ends', render: (s) => fmtDay(s.current_period_end) }], subs.data || [])),
     invoicesCard(ctx, orgId),

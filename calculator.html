@@ -155,7 +155,7 @@ const has=(...k)=>k.every(x=>v[x]);
 const txt={pick:has('pick_xs','pick_s','pick_m','pick_l','pick_extra_item')?[T('from {price} PLN per order',{price:f(v.pick_xs.net)}),T('XS {xs} · S {s} · M {m} · L {l} PLN · +{extra} PLN per extra item',{xs:f(v.pick_xs.net),s:f(v.pick_s.net),m:f(v.pick_m.net),l:f(v.pick_l.net),extra:f(v.pick_extra_item.net)})]:null,
 asis:has('pick_asis','asis_heavy_surcharge')?[T('{price} PLN per unit',{price:f(v.pick_asis.net)}),T('Heavy items +{heavy} PLN',{heavy:f(v.asis_heavy_surcharge.net)})]:null,
 relabel:has('relabel_unit')?[T('{price} PLN per unit',{price:f(v.relabel_unit.net)}),'']:null,
-return:has('return_basic','return_inspect')?[T('from {price} PLN per return',{price:f(v.return_basic.net)}),T('{price} PLN with inspection',{price:f(v.return_inspect.net)})]:null};
+return:has('return_basic','return_inspect')?[T('from {price} PLN per return',{price:f(v.return_basic.net)}),T('{price} PLN with inspection',{price:f(v.return_inspect.net)}),...(has('pick_extra_item')?[T('Each further item in the same return: +{extra} PLN',{extra:f(v.pick_extra_item.net)})]:[])]:null};
 for(const e of document.querySelectorAll('.ap[data-k]')){const t=txt[e.dataset.k];if(t){e.querySelector('b').textContent=t[0];e.querySelector('small').textContent=t[1]}else e.querySelector('b').textContent=T('Quoted for your case')}}catch(e){console.error('Add-on prices unavailable',e)}})();
 $('quote').onclick=async()=>{
   const items=lines(), quantityStatus=getQuantityStatus(items), exceedsCalculatorLimit=quantityStatus.exceedsLimit;

@@ -9,7 +9,7 @@ const holes = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort
 
 describe.each([['Polish', pl], ['Chinese', zh]] as const)('%s translation', (_name, cat) => {
   it('has every string the app shows', () => {
-    expect(ALL.length).toBeGreaterThan(500);
+    expect(ALL.length).toBeGreaterThan(300);
     expect(ALL.filter((k) => !(k in cat))).toEqual([]);
   });
   it('has nothing the app no longer shows', () => {
@@ -27,16 +27,16 @@ describe('switching language', async () => {
   const { baseRoutes, mockFetch, renderApp } = await import('./harness');
   it('changes the screen at once and is remembered', async () => {
     mockFetch(baseRoutes());
-    const { user, unmount } = renderApp('/plan');
-    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('How much storage do you need?');
+    const { user, unmount } = renderApp('/nowhere');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('This page does not exist.');
     await user.selectOptions(screen.getByRole('combobox', { name: 'Language' }), 'pl');
-    expect(await screen.findByRole('heading', { level: 2, name: 'Ile miejsca w magazynie potrzebujesz?' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ta strona nie istnieje.' })).toBeInTheDocument();
     expect(localStorage.getItem('ace_lang')).toBe('pl');
     unmount();
-    renderApp('/plan');
-    expect(await screen.findByRole('heading', { level: 2, name: 'Ile miejsca w magazynie potrzebujesz?' })).toBeInTheDocument();
+    renderApp('/nowhere');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ta strona nie istnieje.' })).toBeInTheDocument();
     await user.selectOptions(screen.getByRole('combobox', { name: 'Język' }), 'zh');
-    expect(await screen.findByRole('heading', { level: 2, name: '您需要多少仓储空间？' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: '此页面不存在。' })).toBeInTheDocument();
     expect(document.documentElement.lang).toBe('zh-Hans');
   });
 });

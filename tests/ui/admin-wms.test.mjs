@@ -5,7 +5,7 @@ Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, co
 Object.assign(globalThis, { window: dom.window, document: dom.window.document, Node: dom.window.Node });
 globalThis.crypto ??= (await import('node:crypto')).webcrypto;
 const base = 'file://' + ROOT + '/assets/admin/';
-const mods = {}; for (const n of ['home', 'locations', 'products', 'inbound', 'stock', 'discrepancies', 'approvals', 'orders', 'shipping', 'returns', 'bridge', 'listings']) mods[n] = await import(base + n + '.js');
+const mods = {}; for (const n of ['home', 'locations', 'products', 'inbound', 'stock', 'discrepancies', 'approvals', 'orders', 'shipping', 'returns', 'bridge', 'listings', 'billing']) mods[n] = await import(base + n + '.js');
 let pass = 0, fail = 0; const ok = (n, c, x = '') => { c ? pass++ : fail++; console.log((c ? 'PASS ' : 'FAIL ') + n + (c || !x ? '' : '  -> ' + x)); };
 const tick = (ms = 25) => new Promise((r) => setTimeout(r, ms));
 const root = () => document.getElementById('root'); const text = () => root().textContent.replace(/\s+/g, ' ');
@@ -548,14 +548,14 @@ await mount('home', 'warehouse'); ok('warehouse overview shows 4 warehouse cards
   DB.billing_rates = [{ key: 'handling_extra_parcel', value: 0.6 }, { key: 'return_extra_parcel', value: 0.9 }];
   await mount('shipping', 'admin'); await tick(60);
   const vals = () => [...root().querySelectorAll('.card tbody input')].map((i) => i.value);
-  ok('the tariff is shown with every class, its limits and both prices, and the extra-parcel fees', /Handling fee tariff/.test(text()) && vals().join() === 'XS,500,35,3.2,4.8,S,1000,40,4.2,6.3' && [...root().querySelectorAll('input')].some((i) => i.value === '0.6') && [...root().querySelectorAll('input')].some((i) => i.value === '0.9'), vals().join());
+  ok('the tariff is shown with every class, its limits and both prices, and the extra-parcel fees', /Parcel classes/.test(text()) && vals().join() === 'XS,500,35,3.2,4.8,S,1000,40,4.2,6.3' && [...root().querySelectorAll('input')].some((i) => i.value === '0.6') && [...root().querySelectorAll('input')].some((i) => i.value === '0.9'), vals().join());
   { const inputs = [...root().querySelectorAll('.card tbody input')]; inputs[3].value = '3.5'; inputs[3].dispatchEvent(new window.Event('input')); rpcs.length = 0; btn('Save the tariff').click(); await tick(60); }
   const sv = rpcs.find(([n]) => n === 'set_handling_tiers');
   ok('saving sends every class (numbers as numbers, names trimmed) and the two extra fees', sv && sv[1].p_tiers.length === 2 && sv[1].p_tiers[0].size_class === 'XS' && sv[1].p_tiers[0].handling_net === 3.5 && sv[1].p_tiers[1].max_weight_g === 1000 && sv[1].p_rates.handling_extra_parcel === 0.6 && sv[1].p_rates.return_extra_parcel === 0.9, JSON.stringify(sv));
   btn('+ Add a class').click(); await tick(20); ok('a class can be added, starting a little above the last one', vals().length === 15 && vals().slice(10, 12).join() === ',2000');
   rpcFail = 'Class 3: give it a short name'; btn('Save the tariff').click(); await tick(60); ok('a refusal from the database is shown under the tariff', /give it a short name/.test(text())); rpcFail = null;
   btn('Remove') && [...root().querySelectorAll('button')].filter((b) => b.textContent === 'Remove')[2].click(); await tick(20); ok('a class can be removed', vals().length === 10);
-  await mount('shipping', 'support'); await tick(60); ok('staff who are not admins can read the tariff but not change it', /Handling fee tariff/.test(text()) && !btn('Save the tariff') && !btn('+ Add a class') && [...root().querySelectorAll('.card tbody input')].every((i) => i.disabled));
+  await mount('shipping', 'support'); await tick(60); ok('staff who are not admins can read the tariff but not change it', /Parcel classes/.test(text()) && !btn('Save the tariff') && !btn('+ Add a class') && [...root().querySelectorAll('.card tbody input')].every((i) => i.disabled));
   sb.rpc = baseRpc;
 }
 
@@ -663,5 +663,18 @@ await mount('home', 'warehouse'); ok('warehouse overview shows 4 warehouse cards
   await mount('listings', 'warehouse'); await tick(40); root().querySelector('tbody tr').click(); await tick(30);
   ok('warehouse staff can read a listing but not review it', !document.querySelector('.modal textarea') && /Close/.test(document.body.textContent));
   sb.rpc = baseRpc; delete DB.v_listings;
+}
+
+// ---------- billing ----------
+{
+  const ctxA = () => mkCtx('admin');
+  await mount('billing', 'admin'); ok('the Billing page explains the monthly run and has a month and a button', /Prepare the month/.test(text()) && !!btn('Prepare all drafts') && !!root().querySelector('input[type=month]') && /Nothing is sent to anyone/.test(text()));
+  DB.__api = { ...(DB.__api || {}), 'billing.run': () => ({ period: '2026-11', results: [{ org_id: 'o1', name: 'Acme', status: 'invoice', invoice_id: 'in_1', lines: 3, total_cents: 32820 }, { org_id: 'o2', name: 'Bolt', status: 'nothing' }, { org_id: 'o3', name: 'Cargo', status: 'error', message: 'Stripe is down' }] }) };
+  apis.length = 0; root().querySelector('input[type=month]').value = '2026-11'; btn('Prepare all drafts').click(); await tick(60);
+  const run = apis.find(([a]) => a === 'billing.run');
+  ok('the run asks for the chosen month, for every customer', run && run[1].period === '2026-11' && run[1].org_id === undefined, JSON.stringify(run));
+  ok('the result lists each customer with what happened, the total and a link to the draft', /Acme/.test(text()) && /Draft ready/.test(text()) && /328,20 zł/.test(text()) && /Nothing to invoice/.test(text()) && /Stripe is down/.test(text()) && !!root().querySelector('a[href="https://dashboard.stripe.com/invoices/in_1"]'), text().slice(0, 400));
+  const { storageCard } = await import(base + 'billing.js');
+  ok('the storage card exists for a customer', typeof storageCard === 'function' && ctxA().me.role === 'admin');
 }
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

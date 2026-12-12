@@ -21,6 +21,7 @@ export type StorageResult = {
   envelopeVolume: number;
   chargeableVolume: number;
   monthlyNet: number;
+  floorMonthly: number;
   rangeLow: number;
   rangeHigh: number;
   availability: 'quote' | 'check';
@@ -80,5 +81,24 @@ export function calculateStorage(lines: BoxLine[], settings: StorageSettings = D
   const rangeLow = round(Math.max(settings.minimumMonthly, monthlyNet * 0.92), 0);
   const rangeHigh = round(monthlyNet * 1.08, 0);
   const utilization = (existingBillableM3 + chargeableVolume) / sellable;
-  return { ...packed, chargeableVolume, monthlyNet: round(monthlyNet, 0), rangeLow, rangeHigh, availability: utilization > 0.85 ? 'check' : 'quote' };
+  return { ...packed, chargeableVolume, monthlyNet: round(monthlyNet, 0), floorMonthly: round(Math.max(settings.minimumMonthly, chargeableVolume * hardFloor), 0), rangeLow, rangeHigh, availability: utilization > 0.85 ? 'check' : 'quote' };
+}
+
+// The settings row as the calculator's settings (shared by the public estimate and the admin's reservation price).
+export function settingsFromRow(s: Record<string, unknown>): StorageSettings {
+  return {
+    rent: Number(s.rent), fixed: Number(s.other_fixed), sellableShare: Number(s.sellable_share), targetOccupancy: Number(s.target_occupancy), margin: Number(s.margin),
+    floorMultiplier: Number(s.floor_multiplier), minimumMonthly: Number(s.minimum_monthly), minimumVolume: Number(s.minimum_volume),
+  };
+}
+// Cartons as typed by a person: at most 20 lines, sizes 1 to 240 cm, 1 to 100000 cartons. Anything else is refused, never silently changed.
+export function cleanCartons(input: unknown): BoxLine[] {
+  if (!Array.isArray(input) || input.length === 0 || input.length > 20) throw new Error('Add between 1 and 20 carton sizes');
+  return input.map((x: Record<string, unknown>, i: number) => {
+    const n = (v: unknown) => Number(v);
+    const l = n(x?.length), w = n(x?.width), h = n(x?.height), q = n(x?.quantity);
+    if (![l, w, h].every((v) => Number.isFinite(v) && v >= 1 && v <= 240)) throw new Error(`Carton ${i + 1}: each side must be between 1 and 240 cm`);
+    if (!Number.isInteger(q) || q < 1 || q > 100000) throw new Error(`Carton ${i + 1}: the number of cartons must be a whole number from 1 to 100000`);
+    return { length: l, width: w, height: h, quantity: q };
+  });
 }

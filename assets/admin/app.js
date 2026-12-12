@@ -22,13 +22,13 @@ async function api(action, payload) {
 
 const WH_READ = [['approvals', 'Approvals'], ['listings', 'Listings'], ['orders', 'Orders'], ['returns', 'Returns'], ['inbound', 'Inbound'], ['stock', 'Stock'], ['products', 'Products'], ['discrepancies', 'Discrepancies']];
 const NAV = {
-  admin: [['', 'Overview'], ['customers', 'Customers'], ['requests', 'Requests'], ['appointments', 'Appointments'], ['domains', 'Domains'], ...WH_READ, ['locations', 'Locations'], ['shipping', 'Shipping'], ['bridge', 'Shop link'], ['staff', 'Staff'], ['audit', 'Audit log'], ['help', 'Help'], ['/scan', 'Scan app ↗']],
+  admin: [['', 'Overview'], ['customers', 'Customers'], ['requests', 'Requests'], ['appointments', 'Appointments'], ['domains', 'Domains'], ...WH_READ, ['locations', 'Locations'], ['billing', 'Billing'], ['shipping', 'Shipping'], ['bridge', 'Shop link'], ['staff', 'Staff'], ['audit', 'Audit log'], ['help', 'Help'], ['/scan', 'Scan app ↗']],
   support: [['', 'Overview'], ['customers', 'Customers'], ['requests', 'Requests'], ['appointments', 'Appointments'], ['domains', 'Domains'], ...WH_READ, ['audit', 'Audit log'], ['help', 'Help']],
   warehouse: [['', 'Overview'], ...WH_READ, ['locations', 'Locations'], ['help', 'Help'], ['/scan', 'Scan app ↗']],
 };
 // Menu headings (only a visual grouping; the links themselves are unchanged).
 const GROUP = { customers: 'Customers', requests: 'Customers', appointments: 'Customers', domains: 'Customers', approvals: 'Warehouse', listings: 'Warehouse', orders: 'Warehouse', returns: 'Warehouse', inbound: 'Warehouse', stock: 'Warehouse', products: 'Warehouse', discrepancies: 'Warehouse', locations: 'Warehouse',
-  shipping: 'Settings', bridge: 'Settings', staff: 'Settings', audit: 'Settings', help: 'More', '/scan': 'More' };
+  billing: 'Settings', shipping: 'Settings', bridge: 'Settings', staff: 'Settings', audit: 'Settings', help: 'More', '/scan': 'More' };
 const menuItems = (role) => { const out = []; let last = ''; for (const [r, label] of NAV[role]) { const g = GROUP[r] || ''; if (g && g !== last) out.push(el('div', { class: 'grp', role: 'presentation', text: g })); if (g) last = g; out.push(el('a', { href: r.startsWith('/') ? r : '#' + r, 'data-route': r, text: label })); } return out; };
 const screen = (children) => clear(app).append(el('div', { class: 'center' }, el('div', { class: 'auth-card' }, el('span', { class: 'logomark dark', role: 'img', 'aria-label': '2ACE' }), children)));
 

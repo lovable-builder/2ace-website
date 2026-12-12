@@ -11,7 +11,7 @@ const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY')!);
 const SITE = Deno.env.get('SITE_URL') ?? 'https://2ace.pl';
 const FEE_PLN = 99; // net, excl. VAT; one-time, first year
 const AUTO_TAX = Deno.env.get('STRIPE_AUTOMATIC_TAX') === 'true';
-// See create-checkout: Hostinger needs each customer's acceptance of its Domain Name Registration Agreement, kept 3+ years.
+// Hostinger needs each customer's acceptance of its Domain Name Registration Agreement, kept 3+ years.
 const DOMAIN_AGREEMENT_VERSION = 'hostinger-domain-registration-2026-10';
 
 async function eligibility(orgId: string) {

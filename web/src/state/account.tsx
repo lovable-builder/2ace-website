@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { config } from '../lib/config';
 import { currentSession, freshSession, signOut as clearSession, type Session } from '../lib/session';
 import { publicLogoUrl } from '../lib/api';
-import type { PlanConfig } from '../lib/pricing';
+import type { PlanConfig } from '../lib/plan';
 
 // Who is signed in, their company, its status and active plan. Loaded once at start and again after a plan change or payment.
 export type Account = {

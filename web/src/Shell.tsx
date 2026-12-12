@@ -1,25 +1,18 @@
-import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 import { LANGS, useLang } from './i18n';
 import { customerName, useAccount } from './state/account';
-import { usePlan } from './state/plan';
-import { pricing } from './lib/pricing';
-import { fmt } from './lib/format';
 import { loginUrl } from './lib/session';
 import type { Lang } from './lib/format';
 import { leave } from './lib/nav';
-import { selfServe } from './lib/flags';
 
-// Header (plan builder / dashboard switch, who is signed in, the plan price, language) and footer around every screen.
+// Header (dashboard link, who is signed in, language) and footer around every screen.
 export function Shell() {
   const { t, lang, setLang } = useLang();
   const a = useAccount();
-  const { active, change } = usePlan();
   const loc = useLocation();
-  const nav = useNavigate();
   const onDash = loc.pathname.startsWith('/dashboard');
   const signedIn = !!a.session;
-  const name = customerName(active.company, a);
-  const monthly = a.activated && a.curPlan && !change ? a.curPlan.monthly : pricing(active).monthly;
+  const name = customerName('', a);
   const initials = (name || a.email).split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 
   const goDash = (e: React.MouseEvent) => {
@@ -28,7 +21,7 @@ export function Shell() {
     leave.to(loginUrl('/app/dashboard'));
   };
   const onAuth = () => {
-    if (signedIn) { a.signOut(); if (selfServe()) nav('/plan'); else leave.to('/'); }
+    if (signedIn) { a.signOut(); leave.to('/'); }
     else leave.to(loginUrl('/app' + loc.pathname + loc.search));
   };
 
@@ -37,12 +30,10 @@ export function Shell() {
       <header className="top">
         <div className="brand"><a href="/" aria-label="2ACE"><span className="logomark" role="img" aria-label="2ACE" /></a><span>PLATFORM</span></div>
         <nav className="vtabs" aria-label={t('Sections')}>
-          {selfServe() ? <Link to="/plan" className={onDash ? '' : 'on'}>{t('Build plan')}</Link> : null}
           <Link to="/dashboard" className={onDash ? 'on' : ''} onClick={goDash}>{t('Dashboard')}</Link>
         </nav>
         <div className="who">
           {signedIn ? <span className="welcome">{t('Welcome, {name}', { name: a.orgName || a.userName || a.email })}</span> : null}
-          {selfServe() ? <span className="price">{t('Plan · {price} / mo', { price: fmt(monthly) })}</span> : null}
           <label className="sr-only" htmlFor="lang">{t('Language')}</label>
           <select id="lang" value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
             {LANGS.map((l) => <option key={l.k} value={l.k}>{l.label}</option>)}
