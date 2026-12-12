@@ -388,7 +388,7 @@ DB.inbound_bookings = [{ id: 'b1', status: 'booked' }, { id: 'b2', status: 'book
 DB.orders = [{ id: 'x1', status: 'allocated' }, { id: 'x2', status: 'allocated' }, { id: 'x3', status: 'held' }, { id: 'x4', status: 'picking' }, { id: 'x5', status: 'packed' }, { id: 'x6', status: 'shipped' }];
 await mount('home', 'warehouse'); await tick(80);
 const st = [...root().querySelectorAll('.station')];
-ok('the Overview shows the journey as seven stations', st.length === 7 && /The journey of an order/.test(text()));
+ok('the Overview shows the journey as seven stations', st.length === 7 && /Goods and orders, live/.test(text()));
 ok('every station has its live number', st.map((s) => s.querySelector('.n').textContent).join(',') === '2,1,25,2,1,1,1', st.map((s) => s.querySelector('.n').textContent).join(','));
 ok('stations that have something are lit, empty ones are not', st.filter((s) => s.classList.contains('on')).length === 7);
 ok('each station links to where you work on it', st.map((s) => s.querySelector('a').getAttribute('href')).join(' ') === '#inbound #inbound #stock #orders #orders #orders #orders');
