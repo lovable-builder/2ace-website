@@ -69,7 +69,7 @@ async function detail(ctx, root, id) {
   const del = async () => { if (!(await confirmBox('Delete ' + pr.sku + '?', 'Only products that were never used can be deleted. Otherwise switch it off from Edit.', 'Delete'))) return; try { await rpc(ctx, 'delete_product', { p_id: id }); toast('Deleted'); ctx.go('products'); } catch (e) { toast(e.message, true); } };
   const printUnits = () => modal('Print 2ACE labels', (body, done) => {
     const n = el('input', { type: 'number', min: '1', max: '500', value: '10', 'aria-label': 'How many labels' });
-    const go = el('button', { class: 'btn', text: 'Print', onclick: () => { if (!printUnitLabels(pr.internal_code, pr.sku, pr.name, Number(n.value))) return toast('Allow pop-ups to print labels', true); done(true); } });
+    const go = el('button', { class: 'btn', text: 'Print', onclick: () => { if (!printUnitLabels(pr.internal_code, pr.sku, pr.name, Number(n.value), pr.gtin)) return toast('Allow pop-ups to print labels', true); done(true); } });
     body.append(el('p', { class: 'muted', text: 'One sticker per item. The 2ACE code tells the warehouse whose item it is, even when another customer sells the same product.' }), field('How many labels?', n), el('div', { class: 'row end' }, el('button', { class: 'btn ghost', onclick: () => done(null), text: 'Cancel' }), go));
   });
   const addBc = () => modal('Add barcode', (body, done) => {

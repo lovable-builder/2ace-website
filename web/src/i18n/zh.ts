@@ -395,4 +395,5 @@ export const zh: Record<string, string> = {
   "How many labels?": "需要多少张标签?",
   "2ACE labels {sku}": "2ACE 标签 {sku}",
   "Print labels": "打印标签",
+  "2ACE product code": "2ACE 产品码",
 };

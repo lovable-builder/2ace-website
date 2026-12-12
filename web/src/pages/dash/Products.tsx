@@ -87,7 +87,7 @@ export function Products() {
                     <span className="small">{t('Stick one 2ACE label on every item you send us. It tells our warehouse that the item is yours, even when another seller sells the same product.')}</span>
                     <div className="row">
                       <input type="number" min={1} max={500} value={lab.n} aria-label={t('How many labels?')} onChange={(e) => setLab({ id: lab.id, n: e.target.value })} style={{ width: 90 }} />
-                      <button className="btn small" onClick={() => { if (!printUnitLabels({ code: p.internal_code, sku: p.sku, name: p.name }, Number(lab.n), t('2ACE labels {sku}', { sku: p.sku }))) w.setErr(t('Your browser blocked the label window. Allow pop-ups for this page and try again.')); }}>{t('Print labels')}</button>
+                      <button className="btn small" onClick={() => { if (!printUnitLabels({ code: p.internal_code, sku: p.sku, name: p.name, gtin: p.gtin }, Number(lab.n), t('2ACE labels {sku}', { sku: p.sku }))) w.setErr(t('Your browser blocked the label window. Allow pop-ups for this page and try again.')); }}>{t('Print labels')}</button>
                     </div>
                   </div>
                 ) : null}
