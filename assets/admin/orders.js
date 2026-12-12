@@ -22,7 +22,7 @@ export async function render(ctx, root, params) {
     clear(holder).append(table([
       { label: 'Order', render: (o) => el('strong', { text: o.ref }) }, { label: 'Customer', render: (o) => orgName(orgs, o.org_id) }, { label: 'Their ref', render: (o) => o.external_ref || '-' },
       { label: 'Ship to', render: (o) => `${o.ship_name}, ${o.ship_city} ${o.ship_country}` }, { label: 'Units', render: (o) => String(o.order_lines.reduce((s, l) => s + l.qty, 0)) },
-      { label: 'Status', render: (o) => el('div', {}, pill(LABEL[o.status] || o.status, KIND[o.status]), o.status === 'held' && el('small', { class: 'muted', text: ' ' + (o.hold_reason || '') })) },
+      { label: 'Status', render: (o) => el('div', {}, pill(LABEL[o.status] || o.status, KIND[o.status]), o.status === 'held' && el('small', { class: 'muted', text: ' ' + (o.hold_reason || '') }), o.address_issue && !['shipped', 'cancelled'].includes(o.status) && el('div', {}, pill('Address to fix', 'warn'))) },
       { label: 'Created', render: (o) => fmtDate(o.created_at) },
     ], data, (o) => ctx.go('orders/' + o.id)));
   };
@@ -74,6 +74,7 @@ async function detail(ctx, root, id) {
       act && el('div', { class: 'row' }, o.status === 'held' && el('button', { class: 'btn', onclick: reserve, text: 'Try to reserve now' }), cancellable && el('button', { class: 'btn ghost', onclick: cancel, text: 'Cancel order' }))),
     orderStepper(o.status),
     (cr.data || []).length > 0 && el('div', { class: 'note' }, el('b', { text: 'Customer request' }), el('p', {}, 'The customer asked: ' + cr.data[0].summary + '. Decide it under '), el('a', { href: '#approvals', text: 'Approvals' }), '.'),
+    o.address_issue && EDITABLE.includes(o.status) && el('div', { class: 'rule' }, el('b', { text: 'The shop sent this order with delivery details that will not pass a shipping label' }), el('p', { text: o.address_issue }), el('p', { class: 'muted', text: 'Stock is reserved as usual. Fix it with "Edit details" below, or ask the customer to correct it. No label can be bought until it is fixed.' })),
     o.status === 'held' && el('div', { class: 'rule' }, el('b', { text: 'On hold' }), el('p', { text: o.hold_reason || 'Not enough stock.' }), el('p', { class: 'muted', text: 'Nothing is reserved. It reserves itself when stock is put away in a bin, or use "Try to reserve now". If a picker reported a problem, return the picked items from the packing station to the shelf and count the bin first.' })),
     el('div', { class: 'cols' },
       el('section', { class: 'card' }, el('h2', { text: 'Order' }), kv([['Customer', orgName(orgs, o.org_id)], ['Their reference', o.external_ref], ['Channel', o.channel], ['Created', fmtDate(o.created_at)], ['Reserved', o.allocated_at ? fmtDate(o.allocated_at) : null], ['Notes', o.notes]])),
