@@ -1,23 +1,22 @@
 import { code128Svg } from './barcode';
-import { gtinSvg } from './ean';
 
 export type BoxLabel = { code: string; box: number; of: number; units: number; sku: string; name: string; internal: string; gtin: string | null };
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 
 // One label per outer box, 100 x 150 mm, in a window the user prints. `words` carries the translated captions.
-// Three barcodes, top to bottom: the BOX (which box of the delivery and how many pieces are in it), the 2ACE PRODUCT code
-// (whose product this is, the same code that is on every piece) and the GTIN (the standard product barcode).
+// Two barcodes, both made by 2ACE: the BOX (which box of the delivery and how many pieces are in it) and the 2ACE PRODUCT code
+// (whose product this is, the same code that is on every piece, like Amazon's FNSKU). The GTIN is the seller's own code: text only.
 export function labelsHtml(labels: BoxLabel[], words: { box: string; units: string; title: string; product?: string; gtin?: string }): string {
   const W = { product: words.product ?? '2ACE product code', gtin: words.gtin ?? 'GTIN' };
   const page = labels.map((l) => `<section>
 <div class="cap">${esc(words.box)} ${l.box} / ${l.of} · ${esc(words.units)}: ${l.units}</div>${code128Svg(l.code, { module: 2, height: 70 })}<div class="code">${esc(l.code)}</div>
 ${l.internal ? `<div class="cap">${esc(W.product)}</div>${code128Svg(l.internal, { module: 2, height: 50 })}<div class="code">${esc(l.internal)}</div>` : ''}
-${l.gtin ? `<div class="cap">${esc(W.gtin)}</div>${gtinSvg(l.gtin, { module: 2, height: 50 })}<div class="code">${esc(l.gtin)}</div>` : ''}
+${l.gtin ? `<div class="small">${esc(W.gtin)} ${esc(l.gtin)}</div>` : ''}
 <div class="sku">${esc(l.sku)}</div><div class="nm">${esc(l.name)}</div></section>`).join('');
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(words.title)}</title><style>
 @page{size:100mm 150mm;margin:4mm}body{margin:0;font-family:Arial,sans-serif}section{page-break-after:always;padding:2mm 4mm;text-align:center}
 svg{max-width:100%;height:auto;display:block;margin:0 auto}.cap{font-size:15px;font-weight:700;margin-top:3mm;margin-bottom:1mm}.code{font:700 15px monospace;margin-top:.5mm}
-.sku{font-size:16px;font-weight:700;margin-top:3mm}.nm{font-size:12px}
+.sku{font-size:16px;font-weight:700;margin-top:3mm}.nm{font-size:12px}.small{font-size:12px;margin-top:2mm}
 </style></head><body>${page}<script>window.onload=function(){window.print()}</script></body></html>`;
 }
 
