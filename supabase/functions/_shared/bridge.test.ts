@@ -1,5 +1,5 @@
 // deno test supabase/functions/_shared/bridge.test.ts
-import { bearer, errorBody, routePath, statusFor, validSku } from './bridge.ts';
+import { bearer, errorBody, routePath, statusFor, validReturnIdempotencyKey, validSku, validateReturnRequest } from './bridge.ts';
 const assertEquals = (a: unknown, b: unknown) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); };
 
 Deno.test('routePath finds the API path under any prefix', () => {
@@ -28,4 +28,33 @@ Deno.test('validSku accepts URL-safe skus only', () => {
   assertEquals(validSku('../x'), false);
   assertEquals(validSku(''), false);
   assertEquals(validSku('x'.repeat(61)), false);
+});
+
+Deno.test('return API validation accepts the v1.2 payload and exact idempotency key', () => {
+  const parsed = validateReturnRequest({
+    external_ref: 'WD-1234',
+    order_external_ref: 'WC-1801',
+    reason: 'Changed my mind',
+    buyer: { name: 'Jan Nowak', phone: '+48600100200', line1: 'Prosta 1', postal: '00-001', city: 'Warszawa', country: 'PL', email: 'jan@example.pl' },
+    lines: [{ sku: 'ABC-1', qty: 1 }],
+  });
+  assertEquals(parsed.ok, true);
+  assertEquals(parsed.ok && parsed.value.lines, [{ sku: 'ABC-1', qty: 1 }]);
+  assertEquals(validReturnIdempotencyKey('return:WD-1234', 'WD-1234'), true);
+  assertEquals(validReturnIdempotencyKey('return:WD-1235', 'WD-1234'), false);
+  assertEquals(validReturnIdempotencyKey(null, 'WD-1234'), false);
+});
+
+Deno.test('return API validation rejects malformed references and lines', () => {
+  const valid = {
+    external_ref: 'WD-1234',
+    order_external_ref: 'WC-1801',
+    reason: '',
+    buyer: { name: 'Jan Nowak', phone: '+48600100200', line1: 'Prosta 1', postal: '00-001', city: 'Warszawa', country: 'PL' },
+    lines: [{ sku: 'ABC-1', qty: 1 }],
+  };
+  assertEquals(validateReturnRequest({ ...valid, external_ref: '1234' }).ok, false);
+  assertEquals(validateReturnRequest({ ...valid, lines: [{ sku: 'ABC-1', qty: 1.5 }] }).ok, false);
+  assertEquals(validateReturnRequest({ ...valid, lines: [{ sku: 'ABC-1', qty: 1 }, { sku: ' ABC-1 ', qty: 2 }] }).ok, false);
+  assertEquals(validateReturnRequest({ ...valid, buyer: { ...valid.buyer, email: 'not-an-email' } }).ok, false);
 });
