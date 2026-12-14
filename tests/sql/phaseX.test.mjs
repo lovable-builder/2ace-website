@@ -162,6 +162,22 @@ const wrongKey = await service(
 );
 ok('SQL rejects an idempotency key that does not match the return reference', wrongKey.hint === 'validation_failed', wrongKey.err);
 
+const companyName = await makeCall(connA, 'WD-1007', 'WC-1002', [{ sku: 'RETURN-1', qty: 1 }], {
+  ...buyerA, name: 'RIMFYA 1',
+});
+ok('a non-letters-only buyer name still creates an announced return',
+  companyName.rows?.[0]?.value?.status === 'announced' && companyName.rows[0].value.duplicate === false, companyName.err);
+const noHouse = await makeCall(connA, 'WD-1008', 'WC-1002', [{ sku: 'RETURN-1', qty: 1 }], {
+  ...buyerA, line1: 'Prosta',
+});
+ok('a Polish street without a house number still creates an announced return',
+  noHouse.rows?.[0]?.value?.status === 'announced' && noHouse.rows[0].value.duplicate === false, noHouse.err);
+const noHouseReplay = await makeCall(connA, 'WD-1008', 'WC-1002', [{ sku: 'RETURN-1', qty: 1 }], {
+  ...buyerA, line1: ' Prosta ',
+});
+ok('a return with non-standard address replays idempotently',
+  noHouseReplay.rows?.[0]?.value?.duplicate === true && noHouseReplay.rows[0].value.id === noHouse.rows?.[0]?.value?.id, noHouseReplay.err);
+
 const unauthorized = await runAs(userA, 'aal1',
   'select public.bridge_create_return($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb)',
   [connA, 'WD-9999', 'WC-1001', 'return:WD-9999', 'x', JSON.stringify(buyerA), JSON.stringify([{ sku: 'RETURN-1', qty: 1 }])],
@@ -170,7 +186,7 @@ ok('customers cannot execute the service-role-only function', !!unauthorized.err
 
 const rows = await one(`select id, org_id, bridge_connection_id, bridge_request_hash, status from public.returns order by created_at`);
 ok('returns are written only after successful requests and remain tenant-scoped',
-  rows.length === 2 && rows[0].org_id === orgA && rows[1].org_id === orgB
+  rows.length === 4 && rows[0].org_id === orgA && rows[1].org_id === orgB && rows[2].org_id === orgA && rows[3].org_id === orgA
     && rows[0].bridge_connection_id === connA && rows[1].bridge_connection_id === connB
     && /^[0-9a-f]{64}$/.test(rows[0].bridge_request_hash) && rows.every((r) => r.status === 'announced'));
 const audit = JSON.stringify(await one(`select after from public.audit_log where action='bridge.return.announce'`));

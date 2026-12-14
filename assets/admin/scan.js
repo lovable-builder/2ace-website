@@ -1,5 +1,6 @@
 import { el, clear } from './ui.js';
 import { uploadPhotos } from './wms.js';
+import { showWarehouseAnimation } from './warehouse-animation.js?v=3';
 
 // Phone / handheld scanner app for the warehouse: receive deliveries and put goods away. A keyboard-wedge scanner types into the
 // big input and presses Enter; on phones the Camera button reads barcodes with the browser's own reader, or the bundled ZXing library where the browser has none.
@@ -98,11 +99,11 @@ async function autoLabel(orderId) {
     const { data } = await sb.auth.getSession();
     const r = await fetch(SUPABASE_URL + '/functions/v1/admin-api', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: ANON, Authorization: 'Bearer ' + data.session.access_token }, body: JSON.stringify({ action: 'shipping.auto', order_id: orderId }) });
     const out = await r.json().catch(() => ({}));
-    if (!r.ok) return { text: '. No label created automatically: ' + (out.error || 'something went wrong') + '. Create it from the admin panel.', bad: true };
-    if (out.status === 'bought') return { text: '. Label bought: ' + out.service + (out.shipment && out.shipment.tracking_numbers && out.shipment.tracking_numbers.length ? ', tracking ' + out.shipment.tracking_numbers.join(', ') : '') + '. Print it from the admin panel.', bad: false };
-    if (out.status === 'skipped') return { text: out.reason === 'off' ? '. Ready for its label' : out.reason === 'has_label' ? '. The label is already bought (by the customer). Print it and mark the order shipped in the admin panel' : '. ' + out.message, bad: false };
-    return { text: '. No label created automatically: ' + (out.message || 'a person needs to check') + ' Create it from the admin panel.' + (/rejected|receiver|recipient|phone|postal|post code|street|name/i.test(out.message || '') ? ' If the delivery details are wrong, you can edit them there or ask the customer to correct them.' : ''), bad: true };
-  } catch { return { text: '. No label created automatically (no connection). Create it from the admin panel.', bad: true }; }
+    if (!r.ok) return { text: '. No label created automatically: ' + (out.error || 'something went wrong') + '. Create it from the admin panel.', bad: true, labelBought: false };
+    if (out.status === 'bought') return { text: '. Label bought: ' + out.service + (out.shipment && out.shipment.tracking_numbers && out.shipment.tracking_numbers.length ? ', tracking ' + out.shipment.tracking_numbers.join(', ') : '') + '. Print it from the admin panel.', bad: false, labelBought: true };
+    if (out.status === 'skipped') return { text: out.reason === 'off' ? '. Ready for its label' : out.reason === 'has_label' ? '. The label is already bought (by the customer). Print it and mark the order shipped in the admin panel' : '. ' + out.message, bad: false, labelBought: false };
+    return { text: '. No label created automatically: ' + (out.message || 'a person needs to check') + ' Create it from the admin panel.' + (/rejected|receiver|recipient|phone|postal|post code|street|name/i.test(out.message || '') ? ' If the delivery details are wrong, you can edit them there or ask the customer to correct them.' : ''), bad: true, labelBought: false };
+  } catch { return { text: '. No label created automatically (no connection). Create it from the admin panel.', bad: true, labelBought: false }; }
 }
 
 async function notify(bookingId) {
@@ -199,6 +200,7 @@ async function boxFinish(box, counted, note) {
       let over = ''; try { const u = await rpc('storage_usage', { p_org: box.org_id }); if (u && u.over) over = '. ATTENTION: ' + orgName(box.org_id) + ' now stores more than they reserved (' + u.used_m3 + ' m³ of ' + u.reserved_m3 + ' m³). Tell the office.'; } catch { /* the warning is only a help */ }
       say(where + (r.matches ? '' : '. Count differs from the label (' + r.declared + ')') + (r.boxes_left ? '. ' + r.boxes_left + ' box(es) left' : '') + told + over, !r.matches || !!over);
       receiveBox();
+      if (cond === 'good' && r.shelved && r.location) showWarehouseAnimation(app.querySelector('main'), 'putaway', r.location, box.sku);
     } catch (e) { say(e.message, true); }
   };
   const shelfStep = () => {
@@ -224,7 +226,8 @@ async function boxFinish(box, counted, note) {
 function returnsHome() {
   shell('Returns', home, el('div', { class: 'tiles' },
     el('button', { class: 'tile', onclick: () => returnsScan('returns') }, el('b', { text: 'Returned items' }), el('span', { text: 'Sent back by a buyer. Goes to the Returns area' })),
-    el('button', { class: 'tile', onclick: () => returnsScan('damaged') }, el('b', { text: 'Damaged items' }), el('span', { text: 'Broken or not sellable. Goes to Quarantine' }))));
+    el('button', { class: 'tile', onclick: () => returnsScan('damaged') }, el('b', { text: 'Damaged items' }), el('span', { text: 'Broken or not sellable. Goes to Quarantine' })),
+    el('button', { class: 'tile', onclick: () => moveStart() }, el('b', { text: 'Put back on shelf' }), el('span', { text: 'Scan a returned item and scan the shelf it goes on' }))));
 }
 async function returnsScan(area) {
   const seen = [], list = el('div', { class: 'list' });
@@ -233,7 +236,13 @@ async function returnsScan(area) {
   const extraP = prices.pick_extra_item;
   const feeBar = area === 'returns' ? el('div', { class: 'card' }, el('small', { class: 'muted', text: 'Price for each item scanned' }), el('div', { class: 'row2' }, [['', 'No fee'], ['return_basic', 'Basic ' + zl2(prices.return_basic)], ['return_inspect', 'With inspection ' + zl2(prices.return_inspect)]].map(([v, l]) => { const b = el('button', { class: 'btn ' + (v === fee ? '' : 'ghost'), text: l, onclick: () => { fee = v; [...b.parentNode.children].forEach((x) => x.classList.add('ghost')); b.classList.remove('ghost'); } }); return b; }))) : null;
   const nextBtn = area === 'returns' ? el('button', { class: 'btn ghost', text: 'Start the next return', onclick: () => { ret = key(); inReturn = 0; nextBtn.textContent = 'Start the next return'; say('New return started. The next item carries the return price again.'); } }) : null;
-  const draw = () => { clear(list).append(...seen.map((x) => el('div', { class: 'row static done' }, el('b', { text: x.sku }), el('span', { text: x.name + ' · ' + orgName(x.org_id) }), el('small', { text: '+' + x.n + ' this session' })))); };
+  const draw = () => {
+    clear(list).append(...seen.map((x) => el('div', { class: 'row static done' },
+      el('b', { text: x.sku }),
+      el('span', { text: x.name + ' · ' + orgName(x.org_id) }),
+      el('small', { text: '+' + x.n + ' this session' }),
+      area === 'returns' ? el('button', { class: 'btn tiny', text: 'Put on shelf', onclick: () => moveStart({ id: x.product_id, sku: x.sku, name: x.name }) }) : null)));
+  };
   const onCode = async (code) => {
     try {
       const r = await rpc('receive_unit', { p_code: code, p_area: area, p_qty: 1, p_note: null, p_key: key(), p_fee: area === 'returns' && fee ? fee : null, p_return: area === 'returns' && fee ? ret : null });
@@ -327,7 +336,7 @@ async function moveTo(product, row, rows) {
       const r = await rpc('wms_lookup', { p_code: code });
       if (r.type !== 'location') return say('Scan the shelf label', true);
       await rpc('putaway', { p_org: row.org_id, p_product: product.id, p_from: row.location_id, p_to: r.id, p_qty: Number(qty.value), p_lot: row.lot, p_key: key() });
-      say(`Moved ${qty.value} × ${product.sku} to ${r.code}`); moveStart();
+      say(`Moved ${qty.value} × ${product.sku} to ${r.code}`); moveStart(); showWarehouseAnimation(app.querySelector('main'), 'putaway', r.code, product.sku);
     } catch (e) { say(e.message, true); }
   };
   shell('Put away', () => moveStart(), el('div', { class: 'card' }, pic, el('b', { text: product.sku }), el('div', { text: product.name }), el('small', { class: 'muted', text: orgName(row.org_id) + ' · ' + free + ' waiting at ' + row.locations.code }), el('div', { class: 'row2' }, el('span', { text: 'Quantity' }), qty)),
@@ -370,7 +379,7 @@ async function pickOrder(id, stage = 'bin') {
     if (r.type === 'location') return r.id === cur.location_id ? say('Right bin ' + r.code) : say('Wrong bin. This line is at ' + cur.locations.code, true);
     if (r.type === 'product') return r.id === cur.product_id ? say('Right item') : say('Wrong item. This line needs ' + cur.products.sku, true);
     say('Code not recognised', true); } catch (e) { say(e.message, true); } };
-  const confirm = el('button', { class: 'btn big', text: 'Picked ' + cur.qty, onclick: async () => { confirm.disabled = true; try { const r = await rpc('pick_line', { p_allocation: cur.id, p_key: key() }); say(r.remaining ? 'Picked. ' + r.remaining + ' to go' : 'Everything is picked'); pickOrder(id); } catch (e) { confirm.disabled = false; say(e.message, true); } } });
+  const confirm = el('button', { class: 'btn big', text: 'Picked ' + cur.qty, onclick: async () => { confirm.disabled = true; try { const r = await rpc('pick_line', { p_allocation: cur.id, p_key: key() }); say(r.remaining ? 'Picked. ' + r.remaining + ' to go' : 'Everything is picked'); await pickOrder(id); showWarehouseAnimation(app.querySelector('main'), 'pick', cur.locations.code, cur.products.sku); } catch (e) { confirm.disabled = false; say(e.message, true); } } });
   shell(o.ref, pickList, head, confirm, el('p', { class: 'muted', text: 'Take ' + cur.qty + ' from bin ' + cur.locations.code + ', then tap Picked. You can also scan the bin or the item to double-check.' }), scanInput(check, 'Scan to double-check (optional)'), stuck, progress);
 }
 
@@ -428,7 +437,11 @@ async function packOrder(id, counts = {}, parcels = [{ kg: '', l: '', w: '', h: 
       const packed = o.ref + ' packed in ' + r.parcels + ' parcel' + (r.parcels === 1 ? '' : 's');
       say(packed + '. Creating the label…');
       const a = await autoLabel(id);
-      say(packed + a.text, a.bad); packList();
+      say(packed + a.text, a.bad);
+      await packList();
+      const main = app.querySelector('main');
+      await showWarehouseAnimation(main, 'pack', 'Packing station', o.ref);
+      if (a.labelBought && main.isConnected) await showWarehouseAnimation(main, 'label', 'Packing station', o.ref);
     } catch (e) { finish.disabled = false; say(e.message, true); } } });
   shell(o.ref, () => again({}, parcels), to, el('div', { class: 'card' }, el('b', { text: 'Everything is in' }), el('small', { class: 'muted', text: 'Weigh and measure each parcel.' })), chooser, ...fields, el('button', { class: 'btn ghost', text: 'Add another parcel', onclick: () => again(counts, parcels.concat([{ kg: '', l: '', w: '', h: '' }])) }), finish);
 }
