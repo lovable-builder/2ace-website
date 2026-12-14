@@ -39,7 +39,7 @@ DB.__staff = [{ user_id: 'u-admin', email: 'admin@2ace.pl', role: 'admin', activ
 const mount = async (name, role, params) => { document.body.innerHTML = '<div id="root"></div>'; calls.length = 0; const c = mkCtx(role); await mods[name].render(c, root(), params); await tick(); return c; };
 
 // home
-DB.requests_count = 0; await mount('home', 'admin'); ok('home shows stat cards (no domain card)', document.querySelectorAll(".stat").length === 11 && !/Domains to register/.test(text()), text().slice(0, 90));
+DB.requests_count = 0; await mount('home', 'admin'); ok('home shows stat cards (no domain card)', document.querySelectorAll(".stat").length === 12 && !/Domains to register/.test(text()), text().slice(0, 90));
 // customers list
 let c = await mount('customers', 'support'); ok('customers lists both companies', /Acme Sp z oo/.test(text()) && /Beta GmbH/.test(text()));
 const search = root().querySelector('input[type=search]'); search.value = 'bernd'; search.dispatchEvent(new window.Event('input')); await tick();
