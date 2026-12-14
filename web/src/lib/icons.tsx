@@ -8,6 +8,7 @@ const ICONS: Record<string, string> = {
   picking: '<path d="M4 6.5l1.6 1.6L8.4 5M4 12.5l1.6 1.6 2.8-3.1M4 18.5l1.6 1.6 2.8-3.1M11.5 7h9M11.5 13h9M11.5 19h9"/>',
   packed: '<path d="M3 7.5L12 3l9 4.5v9L12 21l-9-4.5zM3 7.5L12 12l9-4.5M12 12v9"/>',
   shipped: '<path d="M4 12h15M13 6l6 6-6 6"/>',
+  returns: '<path d="M9 14l-5-5 5-5"/><path d="M4 9h10a5 5 0 010 10H11"/>',
 };
 export const Icon = ({ k }: { k: string }) => (
   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS[k] }} />

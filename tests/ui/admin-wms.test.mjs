@@ -18,7 +18,7 @@ const mkQuery = (table) => { const f = []; let head = false, one = false;
   return q; };
 const rpcs = []; let rpcFail = null;
 const uploads = []; const removes = []; const storage = { from: () => ({ remove: async (ps) => { removes.push(ps); return { error: null }; }, upload: async (p, b, o) => { uploads.push([p, o]); return { error: null }; }, createSignedUrls: async (ps) => ({ data: ps.map((p) => ({ path: p, signedUrl: 'https://x/' + p })), error: null }) }) };
-const sb = { storage, from: mkQuery, rpc: async (n, a) => { rpcs.push([n, a]); if (rpcFail) return { data: null, error: { message: rpcFail } }; if (n === 'create_shelves') return { data: Array.from({ length: a.p_to - a.p_from + 1 }, (_, i) => a.p_prefix.toUpperCase() + String(a.p_from + i).padStart(2, '0')), error: null }; if (n === 'putaway_to_default') return { data: { location: 'ACME-01', qty: a.p_qty ?? 12 }, error: null }; if (n === 'add_stock') return { data: { location: 'ACME-01', qty: a.p_qty }, error: null }; if (n === 'allocate_order') return { data: DB.__alloc || 'allocated', error: null }; if (n === 'cancel_order') return { data: null, error: null }; if (n === 'create_order') return { data: { id: 'new1', ref: 'ORD-000099', status: DB.__newstatus || 'allocated', duplicate: false }, error: null }; if (n === 'set_product_photos') return { data: a.p_paths.length ? [] : ['o1/p1/a.jpg'], error: null }; if (n === 'create_product') return { data: 'newp', error: null }; if (n === 'wms_orgs') return { data: DB.__orgs, error: null }; if (n === 'receive_line') return { data: { condition: a.p_condition === 'damaged' ? 'damaged' : 'good', receipt_id: 'rl1' }, error: null }; if (n === 'receive_close') return { data: { discrepancies: 2 }, error: null }; return { data: null, error: null }; } };
+const sb = { storage, from: mkQuery, rpc: async (n, a) => { rpcs.push([n, a]); if (rpcFail) return { data: null, error: { message: rpcFail } }; if (n === 'create_shelves') return { data: Array.from({ length: a.p_to - a.p_from + 1 }, (_, i) => a.p_prefix.toUpperCase() + String(a.p_from + i).padStart(2, '0')), error: null }; if (n === 'putaway_to_default') return { data: { location: 'ACME-01', qty: a.p_qty ?? 12 }, error: null }; if (n === 'add_stock') return { data: { location: 'ACME-01', qty: a.p_qty }, error: null }; if (n === 'allocate_order') return { data: DB.__alloc || 'allocated', error: null }; if (n === 'cancel_order') return { data: null, error: null }; if (n === 'create_order') return { data: { id: 'new1', ref: 'ORD-000099', status: DB.__newstatus || 'allocated', duplicate: false }, error: null }; if (n === 'set_product_photos') return { data: a.p_paths.length ? [] : ['o1/p1/a.jpg'], error: null }; if (n === 'create_product') return { data: 'newp', error: null }; if (n === 'wms_orgs') return { data: DB.__orgs, error: null }; if (n === 'receive_line') return { data: { condition: a.p_condition === 'damaged' ? 'damaged' : 'good', receipt_id: 'rl1' }, error: null }; if (n === 'receive_box') return { data: { box: a.p_code, location: a.p_shelf, shelved: !!a.p_shelf, matches: true, declared: a.p_units, boxes_left: 1 }, error: null }; if (n === 'receive_close') return { data: { discrepancies: 2 }, error: null }; return { data: null, error: null }; } };
 const apis = [];
 const mkCtx = (role) => ({ sb, me: { id: 'u1', role, email: role + '@2ace.pl' }, staff: [], session: {}, go: (r) => calls.push(r), api: async (a, p) => { apis.push([a, p]); let r = (DB.__api || {})[a]; if (typeof r === 'function') r = r(p); if (r instanceof Error) throw r; return r ?? {}; } });
 const calls = [];
@@ -107,12 +107,16 @@ ok('closing receiving asks first, then calls the function', rpcs.some(([n, a]) =
 DB.inbound_boxes = [{ booking_id: 'b1', code: 'IN-000001-01', units: 6, box_no: 1, received_units: null, received_at: null }, { booking_id: 'b1', code: 'IN-000001-02', units: 4, box_no: 2, received_units: 4, received_at: '2026-10-02T10:00:00Z' }];
 await mount('inbound', 'warehouse', ['b1']);
 ok('boxes appear with a scan form', /Scan a box/.test(text()) && /IN-000001-02/.test(text()));
-const boxIn = root().querySelector('input[aria-label="Box code"]'), unitsIn = root().querySelector('input[aria-label="Units in the box"]');
+const boxIn = root().querySelector('input[aria-label="Box code"]'), unitsIn = root().querySelector('input[aria-label="Units in the box"]'), shelfIn = root().querySelector('input[aria-label="Shelf code"]');
 set(boxIn, 'in-000001-01');
 ok('the declared units are filled in once the code matches an open box', unitsIn.value === '6');
+set(shelfIn, 'A-01-01'); const condIn = root().querySelector('select[aria-label="Condition"]'); set(condIn, 'damaged');
+ok('damaged boxes cannot be sent directly to a shelf', shelfIn.disabled && shelfIn.value === '');
+set(condIn, 'good'); set(shelfIn, 'A-01-01');
 [...root().querySelectorAll('button')].find((b) => b.textContent === 'Receive box').click(); await tick();
 const rbx = rpcs.find(([n]) => n === 'receive_box');
-ok('scan posts the code, the counted units and the condition', rbx && rbx[1].p_code === 'in-000001-01' && rbx[1].p_units === 6 && rbx[1].p_condition === 'good', JSON.stringify(rbx));
+ok('scan posts the code, counted units, condition and scanned shelf', rbx && rbx[1].p_code === 'in-000001-01' && rbx[1].p_units === 6 && rbx[1].p_condition === 'good' && rbx[1].p_shelf === 'A-01-01', JSON.stringify(rbx));
+ok('successful admin receipt shows the illustrative carton animation and red destination marker', /Carton moving to shelf/.test(text()) && /A-01-01/.test(root().querySelector('.warehouse-animation')?.textContent || '') && !!root().querySelector('.warehouse-animation-arrow'));
 await mount('inbound', 'support', ['b1']);
 ok('support (read-only) gets no scan form', !/Scan a box/.test(text()));
 DB.inbound_boxes = [];
@@ -315,6 +319,7 @@ await modalClick('Cancel'); ok('cancelling the question buys nothing', !apis.som
 [...root().querySelectorAll('button')].filter((b) => b.textContent.trim() === 'Buy label')[0].click(); await modalClick('Buy label'); await tick(60);
 const bb = apis.find(([a]) => a === 'shipping.buy');
 ok('confirming buys that service for that order, without any over-limit flag', bb && bb[1].order_id === 'od4' && bb[1].service_id === 7 && bb[1].confirm_over_limit === false, JSON.stringify(bb));
+ok('buying a carrier label animates it being applied to the parcel', /Shipping label applied/.test(root().querySelector('.warehouse-animation')?.textContent || '') && !!root().querySelector('.warehouse-animation-label') && !!root().querySelector('.warehouse-animation-arrow'));
 // over the limit (the page reloaded after the purchase, so ask for prices again)
 btn('Get shipping prices').click(); await tick(80);
 apis.length = 0; [...root().querySelectorAll('button')].filter((b) => b.textContent.trim() === 'Buy label')[1].click(); await tick(40);
@@ -440,6 +445,7 @@ ok('the PDF opens through a short-lived signed link', /^https:\/\/x\/labels\/o1\
 ok('a packed order with a label offers Mark shipped', !!btn('Mark shipped'));
 btn('Mark shipped').click(); await tick(60);
 ok('Mark shipped calls ship_order for that order', rpcs.some(([n, a]) => n === 'ship_order' && a.p_order === 'od4') && /Marked as shipped/.test(document.body.textContent));
+ok('marking shipped animates the labelled parcel to dispatch and keeps its marker visible', /Parcel moving to dispatch/.test(root().querySelector('.warehouse-animation')?.textContent || '') && !!root().querySelector('.warehouse-animation-label') && !!root().querySelector('.warehouse-animation-arrow'));
 rpcFail = 'This order has no label yet. Buy one, or ask the customer for theirs.'; await mount('orders', 'warehouse', ['od4']); rpcFail = 'This order has no label yet. Buy one, or ask the customer for theirs.'; btn('Mark shipped').click(); await tick(60);
 ok('a refusal is shown and the button works again', /has no label yet/.test(document.body.textContent) && !btn('Mark shipped').disabled); rpcFail = null;
 await mount('orders', 'support', ['od4']); ok('support sees the label but cannot ship or print', /The customer's own label/.test(text()) && !btn('Mark shipped'));
@@ -458,6 +464,7 @@ await mount('orders', 'support', ['od4']); ok('support has neither', !btn('Creat
 DB.__api = { 'shipping.auto': { status: 'bought', service: 'DPD · package', shipment: { carrier: 'dpd', tracking_numbers: ['WB1'] } } };
 await mount('orders', 'warehouse', ['od4']); apis.length = 0; btn('Create the cheapest label').click(); await tick(80);
 ok('it asks the server for that order and confirms the purchase', apis.some(([a, p]) => a === 'shipping.auto' && p.order_id === 'od4') && /Label bought: DPD · package/.test(document.body.textContent));
+ok('a bought shipping label animates onto the parcel', /Shipping label applied/.test(root().querySelector('.warehouse-animation')?.textContent || '') && !!root().querySelector('.warehouse-animation-label') && !!root().querySelector('.warehouse-animation-arrow'));
 DB.__api = { 'shipping.auto': { status: 'skipped', reason: 'off', message: 'Automatic labels are switched off.' } };
 await mount('orders', 'warehouse', ['od4']); btn('Create the cheapest label').click(); await tick(80);
 ok('when the switch is off it says exactly which setting and what to do instead, with no purchase', /SHIPPING_AUTO_LABEL/.test(text()) && /Get shipping prices/.test(text()) && !/Label bought/.test(document.body.textContent));
@@ -470,7 +477,7 @@ DB.__api = {};
 
 // ---- overview ----
 DB.requests = []; DB.domain_orders = []; DB.organizations = [];
-await mount('home', 'warehouse'); ok('warehouse overview shows 4 warehouse cards', document.querySelectorAll('.stat').length === 7 && /Orders on hold/.test(text()) && /Changes to approve/.test(text()) && /Units to put away/.test(text()) && /10/.test(text()));
+await mount('home', 'warehouse'); ok('warehouse overview shows 8 warehouse cards including returns', document.querySelectorAll('.stat').length === 8 && /Orders on hold/.test(text()) && /Changes to approve/.test(text()) && /Units to put away/.test(text()) && /Returns to handle/.test(text()) && /10/.test(text()));
 // ---- fixing delivery details that would not pass the shipping label ----
 {
   const baseRpc = sb.rpc; DB.__problems = [];

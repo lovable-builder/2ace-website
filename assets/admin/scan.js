@@ -230,7 +230,7 @@ function returnsHome() {
     el('button', { class: 'tile', onclick: () => moveStart() }, el('b', { text: 'Put back on shelf' }), el('span', { text: 'Scan a returned item and scan the shelf it goes on' }))));
 }
 async function returnsScan(area) {
-  const seen = [], list = el('div', { class: 'list' });
+  const seen = [], list = el('div', { class: 'list' }), matchesBox = el('div', { class: 'list' });
   let prices = {}; if (area === 'returns') { try { prices = Object.fromEntries(((await rpc('service_catalogue')) || []).map((c) => [c.key, Number(c.net)])); } catch { /* the fee choice just shows no price */ } }
   let fee = '', ret = key(), inReturn = 0;   // everything scanned under one reference is ONE return: the return price once, then the extra-item price per further item
   const extraP = prices.pick_extra_item;
@@ -243,6 +243,25 @@ async function returnsScan(area) {
       el('small', { text: '+' + x.n + ' this session' }),
       area === 'returns' ? el('button', { class: 'btn tiny', text: 'Put on shelf', onclick: () => moveStart({ id: x.product_id, sku: x.sku, name: x.name }) }) : null)));
   };
+  const showMatches = async (r) => {
+    clear(matchesBox);
+    try {
+      const { data } = await sb.from('returns').select('id, ref, status, buyer_name, buyer_city, orders(ref, external_ref), return_lines!inner(product_id, qty)').eq('org_id', r.org_id).in('status', ['announced', 'label_issued', 'received']).eq('return_lines.product_id', r.product_id).order('created_at', { ascending: false }).limit(5);
+      const rows = data || [];
+      if (!rows.length) {
+        matchesBox.append(el('p', { class: 'muted', text: 'No open return request for ' + r.sku + '.' }));
+        return;
+      }
+      matchesBox.append(el('small', { class: 'muted', text: 'Matching open return requests for ' + r.sku }), ...rows.map((rt) => {
+        const ord = rt.orders ? (rt.orders.external_ref || rt.orders.ref) : '';
+        const q = (rt.return_lines || []).reduce((s, l) => s + (Number(l.qty) || 0), 0);
+        return el('div', { class: 'row static' },
+          el('b', { text: rt.ref }),
+          el('span', { text: (ord ? ord + ' · ' : '') + (rt.buyer_name || '') + (rt.buyer_city ? ', ' + rt.buyer_city : '') }),
+          el('small', { text: q + ' expected · ' + rt.status }));
+      }));
+    } catch { /* matching is a convenience */ }
+  };
   const onCode = async (code) => {
     try {
       const r = await rpc('receive_unit', { p_code: code, p_area: area, p_qty: 1, p_note: null, p_key: key(), p_fee: area === 'returns' && fee ? fee : null, p_return: area === 'returns' && fee ? ret : null });
@@ -250,9 +269,10 @@ async function returnsScan(area) {
       let x = seen.find((y) => y.product_id === r.product_id); if (!x) { x = { product_id: r.product_id, org_id: r.org_id, sku: r.sku, name: r.name, n: 0 }; seen.unshift(x); }
       x.n += 1; draw(); if (nextBtn) nextBtn.textContent = 'Finish this return (' + inReturn + ' item' + (inReturn === 1 ? '' : 's') + ') and start the next';
       say('+1 ' + r.sku + ' for ' + orgName(r.org_id) + ' (' + r.here + ' in ' + r.location + ')' + (r.fee ? ', charged ' + zl2(r.fee.net) : ''));
+      showMatches(r);
     } catch (e) { say(e.message, true); }
   };
-  shell(area === 'returns' ? 'Returned items' : 'Damaged items', returnsHome, el('p', { class: 'hint', text: 'Scan the 2ACE label on each item. One scan counts one item.' }), feeBar, area === 'returns' ? el('small', { class: 'muted', text: 'One return = the price above once, then ' + zl2(extraP) + ' for each further item in the same return. Press the button below when the next parcel arrives.' }) : null, scanInput(onCode, 'Scan the item label', { keep: true }), nextBtn, list);
+  shell(area === 'returns' ? 'Returned items' : 'Damaged items', returnsHome, el('p', { class: 'hint', text: 'Scan the 2ACE label on each item. One scan counts one item.' }), feeBar, area === 'returns' ? el('small', { class: 'muted', text: 'One return = the price above once, then ' + zl2(extraP) + ' for each further item in the same return. Press the button below when the next parcel arrives.' }) : null, scanInput(onCode, 'Scan the item label', { keep: true }), nextBtn, matchesBox, list);
 }
 
 // ---------- services ----------

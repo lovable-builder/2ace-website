@@ -5,8 +5,8 @@ import { Icon } from '../../lib/icons';
 import { dateLong, num } from '../../lib/format';
 
 // The journey of the customer's goods, from what is already loaded. Nothing is a number until it has loaded.
-export type Journey = { booked: number; arriving: number; shelf: number; ordered: number; held: number; picking: number; packed: number; shipped: number };
-export function journeyOf(w: Pick<WhData, 'loaded' | 'err' | 'book' | 'inv' | 'orders'>, now = Date.now()): Journey | null {
+export type Journey = { booked: number; arriving: number; shelf: number; ordered: number; held: number; picking: number; packed: number; shipped: number; returns: number };
+export function journeyOf(w: Pick<WhData, 'loaded' | 'err' | 'book' | 'inv' | 'orders' | 'returns'>, now = Date.now()): Journey | null {
   if (!w.loaded || w.err) return null;
   const n = <X extends { status: string }>(arr: X[], st: string) => arr.filter((x) => x.status === st).length;
   const weekAgo = now - 7 * 864e5;
@@ -14,6 +14,7 @@ export function journeyOf(w: Pick<WhData, 'loaded' | 'err' | 'book' | 'inv' | 'o
     booked: n(w.book, 'booked'), arriving: n(w.book, 'receiving'), shelf: w.inv.reduce((t, p) => t + (Number(p.available) || 0), 0),
     ordered: n(w.orders, 'allocated'), held: n(w.orders, 'held'), picking: n(w.orders, 'picking'), packed: n(w.orders, 'packed'),
     shipped: w.orders.filter((o) => o.status === 'shipped' && o.shipped_at && new Date(o.shipped_at).getTime() >= weekAgo).length,
+    returns: (w.returns || []).filter((r) => r.status !== 'cancelled' && r.status !== 'graded').length,
   };
 }
 // i18n
@@ -25,6 +26,7 @@ const STEPS: { k: keyof Journey; title: string; hint: string; tab: string }[] = 
   { k: 'picking', title: 'Picking', hint: 'Being collected from the shelves', tab: 'orders' },
   { k: 'packed', title: 'Packed', hint: 'Boxed, waiting for the courier', tab: 'orders' },
   { k: 'shipped', title: 'Shipped', hint: 'On its way (last 7 days)', tab: 'orders' },
+  { k: 'returns', title: 'Returns', hint: 'On their way or being checked', tab: 'returns' },
 ];
 
 export function journeyNote(j: Journey | null, w: Pick<WhData, 'inv' | 'book'>, t: T) {
