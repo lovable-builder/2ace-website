@@ -1,6 +1,7 @@
 import { el, clear, table, pill, field, modal, toast, kv, fmtDate, confirmBox } from './ui.js';
 import { orderStepper } from './journey.js';
 import { carrierBadge } from './carriers.js';
+import { showWarehouseAnimation } from './warehouse-animation.js';
 import { rpc, canAct, loadOrgs, orgName, orgSelect, guarded } from './wms.js';
 
 // Orders: every customer's orders with what is reserved for them. A held order has reserved nothing and says what is short.
@@ -81,7 +82,7 @@ async function detail(ctx, root, id) {
       shipToCard(ctx, o, (pr && pr.data) || [], (sh.data || []), act, reload)),
     el('section', { class: 'card' }, el('h2', { text: 'Items' }), table([{ label: 'Product', render: (l) => `${l.products.sku} - ${l.products.name}` }, { label: 'Units', render: (l) => String(l.qty) }, { label: 'Reserved at', render: (l) => where(l.id) }], ln.data || [])),
     (pc.data || []).length > 0 && el('section', { class: 'card' }, el('h2', { text: 'Parcels' }), table([{ label: '#', render: (p) => String(p.seq) }, { label: 'Weight', render: (p) => (p.weight_g / 1000).toLocaleString('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 3 }) + ' kg' }, { label: 'Size', render: (p) => `${Number(p.length_cm)} × ${Number(p.width_cm)} × ${Number(p.height_cm)} cm` }, { label: 'Packed', render: (p) => fmtDate(p.packed_at) }], pc.data)),
-    shippingCard(ctx, o, sh.data || [], act, reload, ol.data || null));
+    shippingCard(ctx, o, sh.data || [], act, reload, ol.data || null, root));
 }
 
 
@@ -128,13 +129,13 @@ const askCustomer = (ctx, o, problems, failed, reload) => modal('Ask the custome
 const pln = (n) => Number(n).toFixed(2).replace('.', ',') + ' zł';
 
 // Shipping label: prices from the carriers, buying one, the label file, and the way out of an unconfirmed order.
-function shippingCard(ctx, o, shipments, act, reload, own) {
+function shippingCard(ctx, o, shipments, act, reload, own, root) {
   const live = shipments.find((s) => s.status === 'purchased' || s.status === 'buying'), last = shipments[0];
   const card = el('section', { class: 'card' }, el('h2', { text: 'Shipping label' }));
   // "Mark shipped": the order leaves the building. Goods leave the stock here, for labels that were not bought and shipped in one go.
   const shipBtn = () => el('button', { class: 'btn', text: 'Mark shipped', onclick: async (e) => {
     const b = e.currentTarget; b.disabled = true;
-    try { await rpc(ctx, 'ship_order', { p_order: o.id }); toast('Marked as shipped'); reload(); } catch (err) { toast(err.message, true); b.disabled = false; }
+    try { await rpc(ctx, 'ship_order', { p_order: o.id }); toast('Marked as shipped'); await reload(); showWarehouseAnimation(root, 'ship', 'Dispatch', o.ref); } catch (err) { toast(err.message, true); b.disabled = false; }
   } });
   // The customer brought their own label (a PDF and/or tracking numbers): we print it and stick it. Nothing is bought.
   if (own) {
@@ -189,7 +190,7 @@ function shippingCard(ctx, o, shipments, act, reload, own) {
     autoBtn.disabled = true; err.textContent = '';
     try {
       const r = await ctx.api('shipping.auto', { order_id: o.id });
-      if (r.status === 'bought') { toast('Label bought: ' + r.service); reload(); return; }
+      if (r.status === 'bought') { toast('Label bought: ' + r.service); await reload(); showWarehouseAnimation(root, 'label', 'Packing station', o.ref); return; }
       if (r.status === 'skipped' && r.reason === 'off') { err.textContent = 'Automatic labels are switched off (SHIPPING_AUTO_LABEL). Use "Get shipping prices" instead, or ask an admin to switch it on.'; }
       else err.textContent = r.message || 'It could not create a label.';
     } catch (e) { err.textContent = e.message; } finally { autoBtn.disabled = false; }
@@ -199,7 +200,7 @@ function shippingCard(ctx, o, shipments, act, reload, own) {
     const msg = `${q.name}. We pay ${pln(q.cost_net)} + VAT (${pln(q.cost_gross)}). The customer is charged ${pln(q.bill_net)} + VAT (${r.markup_percent}% markup).` + (r.env === 'sandbox' ? ' This is the test environment: nothing real is charged.' : ' This spends real money from the Furgonetka balance.') + (over ? ` This is above the usual limit of ${pln(r.max_label)} per label.` : '');
     if (!(await confirmBox('Buy this label?', msg, 'Buy label'))) return;
     btn.disabled = true;
-    try { await ctx.api('shipping.buy', { order_id: o.id, service_id: q.service_id, confirm_over_limit: over && ctx.me.role === 'admin' }); toast('Label bought'); reload(); }
+    try { await ctx.api('shipping.buy', { order_id: o.id, service_id: q.service_id, confirm_over_limit: over && ctx.me.role === 'admin' }); toast('Label bought'); await reload(); showWarehouseAnimation(root, 'label', 'Packing station', o.ref); }
     catch (e) { toast(e.message, true); err.textContent = e.message; btn.disabled = false; }
   };
   quoteBtn.onclick = () => guarded(quoteBtn, err, async () => {

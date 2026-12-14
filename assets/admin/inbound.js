@@ -1,5 +1,6 @@
 import { el, clear, table, pill, field, modal, toast, kv, fmtDate, fmtDay, confirmBox } from './ui.js';
 import { rpc, canAct, loadOrgs, orgName, orgSelect, guarded, newKey, uploadPhotos, signedUrls } from './wms.js';
+import { showWarehouseAnimation } from './warehouse-animation.js?v=2';
 
 const OPEN = ['booked', 'receiving'];
 const KIND = { booked: 'warn', receiving: 'warn', received: 'ok', cancelled: 'muted', draft: 'muted' };
@@ -102,13 +103,17 @@ async function detail(ctx, root, id) {
   const scanForm = () => {
     const code = el('input', { placeholder: 'Box code', 'aria-label': 'Box code' }), units = el('input', { type: 'number', min: '1', 'aria-label': 'Units in the box', style: 'width:110px' }), err = el('p', { class: 'err' });
     const cond = el('select', { 'aria-label': 'Condition' }, el('option', { value: 'good', text: 'Good' }), el('option', { value: 'damaged', text: 'Damaged' }));
+    const shelf = el('input', { placeholder: 'Shelf code (optional)', 'aria-label': 'Shelf code' });
+    cond.addEventListener('change', () => { shelf.disabled = cond.value === 'damaged'; if (shelf.disabled) shelf.value = ''; });
     code.addEventListener('input', () => { const bx = boxes.find((x) => x.code === code.value.trim().toUpperCase() && !x.received_at); if (bx && !units.value) units.value = String(bx.units); });
     const go = el('button', { class: 'btn', text: 'Receive box', onclick: () => guarded(go, err, async () => {
-      const r = await rpc(ctx, 'receive_box', { p_code: code.value, p_units: Number(units.value), p_condition: cond.value, p_note: null });
+      const r = await rpc(ctx, 'receive_box', { p_code: code.value, p_units: Number(units.value), p_condition: cond.value, p_note: null, p_shelf: cond.value === 'good' ? shelf.value.trim() || null : null });
       toast(r.matches ? `Box ${r.box} received, ${r.boxes_left} box(es) left` : `Box ${r.box} received, but it held a different number than declared (${r.declared}). It will show as a difference when you close.`, !r.matches);
-      reload(); }) });
-    return el('section', { class: 'card' }, el('h2', { text: 'Scan a box' }), el('div', { class: 'row' }, code, units, cond, go), err,
-      el('p', { class: 'muted', text: 'One box code per outer box. Count what is inside before you confirm; the declared number is filled in as a starting point.' }),
+      await reload();
+      if (cond.value === 'good' && r.shelved && r.location) showWarehouseAnimation(root, 'putaway', r.location, r.box || code.value);
+    }) });
+    return el('section', { class: 'card' }, el('h2', { text: 'Scan a box' }), el('div', { class: 'row' }, code, units, cond, shelf, go), err,
+      el('p', { class: 'muted', text: 'One box code per outer box. Count what is inside before you confirm. Scan a shelf to put good goods away now, or leave it empty to keep them in Receiving.' }),
       table([{ label: 'Box', render: (x) => x.code }, { label: 'Declared', render: (x) => String(x.units) }, { label: 'Received', render: (x) => (x.received_at ? el('b', { class: x.received_units === x.units ? '' : 'warnText', text: String(x.received_units) }) : '-') }], boxes));
   };
   const close = async () => {
