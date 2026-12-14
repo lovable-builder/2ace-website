@@ -1,10 +1,10 @@
 // Bridge API: the door between 2ACE fulfilment and the 2acetech.pl Seller Hub (contract: docs/bridge/contract.md).
 // It has its own authentication (a pairing code once, then a bearer key per seller), so verify_jwt is off. The Supabase service key lives only
 // here, in function secrets. The organization is always taken from the key, never from the request.
-// B1: POST /v1/pair, GET /v1/connection, POST /v1/connection/rotate-key.  B2 (read-only): GET /v1/products, GET /v1/products/{sku}, GET /v1/stock.  L5: GET /v1/listings (approved, ready to publish, photos as short-lived links), POST /v1/listings/{id}/published, POST /v1/listings/{id}/shop-event.  B3: POST /v1/orders, POST /v1/orders/{external_ref}/cancel, GET /v1/orders?external_refs=a,b.
+// B1: POST /v1/pair, GET /v1/connection, POST /v1/connection/rotate-key. B2: read-only products/stock. L5: listings, publish confirmations and shop events. B3: create/cancel/read orders. v1.2: POST /v1/returns creates an idempotent announced draft after shop-admin acceptance.
 import { admin } from '../_shared/auth.ts';
 import { captureException } from '../_shared/monitor.ts';
-import { bearer, errorBody, routePath, statusFor, validSku } from '../_shared/bridge.ts';
+import { bearer, errorBody, routePath, statusFor, validReturnIdempotencyKey, validSku, validateReturnRequest } from '../_shared/bridge.ts';
 
 const out = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extra } });
@@ -108,6 +108,29 @@ Deno.serve(async (req) => {
         fromDb(error);
       }
       return out(data, (data as { duplicate?: boolean }).duplicate ? 200 : 201);
+    }
+    if (req.method === 'POST' && path === '/returns') {
+      const c = await authed(req);
+      let raw: unknown;
+      try { raw = await req.json(); } catch { throw new Fail('bad_json', 'The body is not valid JSON'); }
+      const parsed = validateReturnRequest(raw);
+      if (!parsed.ok) throw new Fail('validation_failed', `Invalid return request (${parsed.field})`);
+      if (!validReturnIdempotencyKey(req.headers.get('Idempotency-Key'), parsed.value.external_ref)) {
+        throw new Fail('validation_failed', 'Idempotency-Key must be return:{external_ref}');
+      }
+      const b = parsed.value;
+      const { data, error } = await admin.rpc('bridge_create_return', {
+        p_conn: c.connection_id,
+        p_external_ref: b.external_ref,
+        p_order_external_ref: b.order_external_ref,
+        p_idempotency_key: req.headers.get('Idempotency-Key'),
+        p_reason: b.reason,
+        p_buyer: b.buyer,
+        p_lines: b.lines,
+      });
+      if (error) fromDb(error);
+      const replayed = (data as { duplicate?: boolean }).duplicate === true;
+      return out(data, replayed ? 200 : 201, replayed ? { 'Idempotency-Replayed': 'true' } : {});
     }
     const oc = /^\/orders\/([^/]{1,64})\/cancel$/.exec(path);
     if (req.method === 'POST' && oc) {

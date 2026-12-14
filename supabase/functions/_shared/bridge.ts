@@ -27,3 +27,78 @@ export function errorBody(code: string, message: string, requestId: string, deta
 
 // Stricter than the database so a sku is URL-safe (contract 3.3).
 export const validSku = (s: string): boolean => /^[0-9A-Za-z._-]{1,60}$/.test(s);
+
+export type ReturnRequest = {
+  external_ref: string;
+  order_external_ref: string;
+  reason: string;
+  buyer: {
+    name: string;
+    phone: string;
+    line1: string;
+    line2?: string;
+    postal: string;
+    city: string;
+    country: string;
+    email?: string;
+  };
+  lines: Array<{ sku: string; qty: number }>;
+};
+
+export function validateReturnRequest(value: unknown): { ok: true; value: ReturnRequest } | { ok: false; field: string } {
+  const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+  if (!record(value)) return { ok: false, field: 'body' };
+  const { external_ref, order_external_ref, reason, buyer, lines } = value;
+  if (typeof external_ref !== 'string' || !/^WD-[A-Za-z0-9._-]{1,61}$/.test(external_ref)) return { ok: false, field: 'external_ref' };
+  if (typeof order_external_ref !== 'string' || !/^WC-[A-Za-z0-9._-]{1,61}$/.test(order_external_ref)) return { ok: false, field: 'order_external_ref' };
+  if (typeof reason !== 'string' || reason.length > 500) return { ok: false, field: 'reason' };
+  if (!record(buyer)) return { ok: false, field: 'buyer' };
+
+  const required = ['name', 'phone', 'line1', 'postal', 'city', 'country'] as const;
+  const limits: Record<(typeof required)[number], number> = { name: 120, phone: 30, line1: 160, postal: 20, city: 100, country: 2 };
+  for (const field of required) {
+    const v = buyer[field];
+    if (typeof v !== 'string' || !v.trim() || v.length > limits[field]) return { ok: false, field: `buyer.${field}` };
+  }
+  if (!/^[A-Za-z]{2}$/.test(buyer.country as string)) return { ok: false, field: 'buyer.country' };
+  for (const field of ['line2', 'email'] as const) {
+    const v = buyer[field];
+    if (v !== undefined && (typeof v !== 'string' || v.length > (field === 'line2' ? 160 : 254))) return { ok: false, field: `buyer.${field}` };
+  }
+  if (buyer.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(buyer.email as string)) return { ok: false, field: 'buyer.email' };
+
+  if (!Array.isArray(lines) || lines.length < 1 || lines.length > 50) return { ok: false, field: 'lines' };
+  const seen = new Set<string>();
+  const normalizedLines: ReturnRequest['lines'] = [];
+  for (const line of lines) {
+    if (!record(line) || typeof line.sku !== 'string' || !validSku(line.sku.trim()) || !Number.isInteger(line.qty) || (line.qty as number) < 1 || (line.qty as number) > 100000) {
+      return { ok: false, field: 'lines' };
+    }
+    const sku = line.sku.trim();
+    if (seen.has(sku)) return { ok: false, field: 'lines' };
+    seen.add(sku);
+    normalizedLines.push({ sku, qty: line.qty as number });
+  }
+
+  return {
+    ok: true,
+    value: {
+      external_ref,
+      order_external_ref,
+      reason,
+      buyer: {
+        name: buyer.name as string,
+        phone: buyer.phone as string,
+        line1: buyer.line1 as string,
+        ...(buyer.line2 === undefined ? {} : { line2: buyer.line2 as string }),
+        postal: buyer.postal as string,
+        city: buyer.city as string,
+        country: buyer.country as string,
+        ...(buyer.email === undefined ? {} : { email: buyer.email as string }),
+      },
+      lines: normalizedLines,
+    },
+  };
+}
+
+export const validReturnIdempotencyKey = (key: string | null, externalRef: string): boolean => key === `return:${externalRef}`;

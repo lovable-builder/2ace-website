@@ -67,6 +67,7 @@ ok('XSS-safe: nothing from data became markup', !document.querySelector('img'));
   rpcs.length = 0; await scan('A-02-03'); const rb = rpcs.find(([n]) => n === 'receive_box');
   ok('scanning the shelf books the box in one call', rb && rb[1].p_code === 'IN-000001-01' && rb[1].p_units === 10 && rb[1].p_condition === 'good' && rb[1].p_shelf === 'A-02-03', JSON.stringify(rb));
   ok('the result says what is where and how many boxes are left', /10 × SKU-1 on shelf A-02-03/.test(text()) && /1 box\(es\) left/.test(text()) && !rpcs.some(([n]) => n === 'receive_close'), text().slice(0, 240));
+  ok('successful box put-away shows the carton and red destination marker', /Carton moving to shelf/.test(document.querySelector('.warehouse-animation')?.textContent || '') && /A-02-03/.test(document.querySelector('.warehouse-animation')?.textContent || '') && !!document.querySelector('.warehouse-animation-arrow'));
   await scan('IN-000001-01'); document.querySelector('input.qty').value = '8'; await click('Good'); rpcs.length = 0; await click('Leave in the receiving area');
   const rb2 = rpcs.find(([n]) => n === 'receive_box');
   ok('skipping the shelf leaves the goods in receiving and flags a count difference', rb2 && rb2[1].p_shelf === null && /Count differs from the label \(10\)/.test(text()) && /put it on a shelf later/i.test(text()), text().slice(0, 240));
@@ -115,7 +116,7 @@ await toHome(); ok('home now has Pick, Pack and Returns tiles too', /Pick/.test(
   await toHome();
   DB.__rpc = { receive_unit: (a) => (a.p_code === '2A-NOPE' ? { __error: 'Unknown 2ACE code. Scan the 2ACE label stuck on the item' } : { product_id: a.p_code === '2A-000002' ? 'p2' : 'p1', org_id: 'o1', sku: a.p_code === '2A-000002' ? 'MUG-RED' : 'SKU-1', name: a.p_code === '2A-000002' ? 'Red mug' : 'Blue mug', location: a.p_area === 'damaged' ? 'QUARANTINE' : 'RETURNS', area: a.p_area, qty: 1, here: ++globalThis.__here }) };
   globalThis.__here = 0;
-  await click('Returns'); ok('Returns offers returned items and damaged items', /Returned items/.test(text()) && /Damaged items/.test(text()));
+  await click('Returns'); ok('Returns offers returned items, damaged items, and put back on shelf', /Returned items/.test(text()) && /Damaged items/.test(text()) && /Put back on shelf/.test(text()));
   await click('Returned items'); ok('the scan screen says one scan counts one item', /One scan counts one item/.test(text()) && !!document.querySelector('input.scan'));
   rpcs.length = 0; await scan('2A-000001');
   const ru = rpcs.find(([n]) => n === 'receive_unit');
@@ -150,6 +151,7 @@ await scan('600'); ok('optional scan: the wrong product is flagged, naming the o
 await scan('590'); ok('optional scan: the right product is confirmed', /Right item/.test(text()));
 await scan('nonsense'); ok('optional scan: an unknown code is reported', /Code not recognised/.test(text()));
 rpcs.length = 0; await click('Picked 4');
+ok('successful pick shows the item and red destination marker', /Item picked from shelf/.test(document.querySelector('.warehouse-animation')?.textContent || '') && /A-01-01/.test(document.querySelector('.warehouse-animation')?.textContent || '') && !!document.querySelector('.warehouse-animation-arrow'));
 const pl = rpcs.find(([n]) => n === 'pick_line'); ok('confirming picks that allocation with a repeat-safe key', pl && pl[1].p_allocation === 'al1' && typeof pl[1].p_key === 'string' && pl[1].p_key.length > 8, JSON.stringify(pl));
 ok('after a pick the screen says how many remain', /Picked. 1 to go/.test(text()));
 // the problem path
@@ -180,6 +182,7 @@ rpcs.length = 0; await click('Finish packing');
 const po = rpcs.find(([n]) => n === 'pack_order');
 ok('finishing sends the order and each parcel with weight in grams and sizes in cm', po && po[1].p_order === 'od2' && po[1].p_parcels.length === 2 && po[1].p_parcels[0].weight_g === 1800 && po[1].p_parcels[0].length_cm === 30 && po[1].p_parcels[1].weight_g === 900 && po[1].p_parcels[1].width_cm === 18 && po[1].p_parcels[1].length_cm === 25.5, JSON.stringify(po));
 ok('the screen confirms the packing', /ORD-000002 packed in 2 parcels/.test(text()));
+ok('successful packing shows the sealed parcel at the packing station with its marker', /Parcel packed at the station/.test(document.querySelector('.warehouse-animation')?.textContent || '') && !!document.querySelector('.warehouse-animation-arrow'));
 { const sp = rpcs.find(([n]) => n === 'set_pack_service'); ok('the packing price is set after packing: the class chosen from the weight and size (2 parcels of 1.8 kg: M), nothing guessed by the server', sp && sp[1].p_order === 'od2' && sp[1].p_choice === 'm' && sp[1].p_heavy === false, JSON.stringify(sp)); }
 DB.__rpc.pack_order = () => ({ __error: 'Parcel 1: enter a weight between 1 g and 70 kg' });
 await toHome(); await click('Pack'); await click('ORD-000002');
@@ -201,6 +204,7 @@ ok('packing asks the server for an automatic label, for that order', fetches.som
 ok('with automatic labels off the screen says what it always said', /ORD-000002 packed in 3 parcel|ORD-000002 packed in 1 parcel/.test(text()) && /Ready for its label/.test(text()) && !/No label created/.test(text()), text().slice(0, 200));
 globalThis.__auto = reply(200, { status: 'bought', service: 'DPD · package', shipment: { carrier: 'dpd', tracking_numbers: ['WB123', 'WB124'], cost_gross: 15.38 } });
 await packOne(); ok('when a label was bought it says which carrier, the tracking, and where to print it', /Label bought: DPD · package, tracking WB123, WB124\. Print it from the admin panel/.test(text()) && !document.querySelector('.msg.bad'), text().slice(0, 250));
+ok('automatic label purchase shows the applied label on the packed parcel', /Shipping label applied/.test(document.querySelector('.warehouse-animation')?.textContent || '') && !!document.querySelector('.warehouse-animation-label') && !!document.querySelector('.warehouse-animation-arrow'));
 globalThis.__auto = reply(200, { status: 'needs_person', message: 'This label costs 95,00 zł, above the 80,00 zł limit per label. An admin has to confirm it.', tried: ['DPD'] });
 await packOne(); ok('when a limit stops it the order is still packed, the reason is shown as a warning, and staff are told what to do', /packed in/.test(text()) && /No label created automatically: This label costs 95,00 zł/.test(text()) && /Create it from the admin panel/.test(text()) && !!document.querySelector('.msg.bad'), text().slice(0, 300));
 globalThis.__auto = reply(200, { status: 'skipped', reason: 'own_label', message: "The customer provided their own label, so none is bought." });

@@ -90,6 +90,7 @@
     const n = new URLSearchParams(location.search).get('next');
     return n && /^\/[a-z0-9_-]+(\/[a-z0-9_-]+)*\/?(\?[a-z0-9=&_-]*)?$/i.test(n) ? n : '/app/dashboard';   // same-site paths only, e.g. /account or /app/dashboard/orders
   })();
+  const ADMIN_LOGIN = NEXT === '/admin' || NEXT.startsWith('/admin/');
   const say = (el, text, kind) => { el.textContent = text; el.className = 'msg ' + (kind || ''); };
   const busy = (form, on) => form.querySelectorAll('button').forEach((b) => { b.disabled = on; });
 
@@ -135,9 +136,14 @@
     if (event === 'PASSWORD_RECOVERY' || (event === 'SIGNED_IN' && INVITED)) { $('v-auth').classList.add('hidden'); $('v-reset').classList.remove('hidden'); }
   });
 
-  // Already signed in (and not mid-recovery): go straight to the dashboard.
+  // Keep the admin login form available so a customer session can be replaced by staff credentials.
   sb.auth.getSession().then(({ data }) => {
-    if (data.session && !INVITED && !RECOVERING) location.href = NEXT;
+    if (!data.session || INVITED || RECOVERING) return;
+    if (ADMIN_LOGIN) {
+      say($('msg'), 'This browser has an active session. Enter your staff credentials to switch to Admin.', 'ok');
+      return;
+    }
+    location.href = NEXT;
   });
 </script>
 </body>
