@@ -110,6 +110,7 @@ export const pl: Record<string, string> = {
   "On hand": "Na stanie",
   "On hold, not enough stock": "Wstrzymane, za mało towaru",
   "On its way (last 7 days)": "W drodze (ostatnie 7 dni)",
+  "On their way or being checked": "W drodze lub w trakcie sprawdzania",
   "On your invoice": "Na Twojej fakturze",
   "On your next invoice": "Na Twojej następnej fakturze",
   "On your shelf": "Na Twojej półce",

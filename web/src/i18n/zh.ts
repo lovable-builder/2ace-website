@@ -110,6 +110,7 @@ export const zh: Record<string, string> = {
   "On hand": "现有",
   "On hold, not enough stock": "暂停，库存不足",
   "On its way (last 7 days)": "运输中（最近 7 天）",
+  "On their way or being checked": "退回途中或正在查验",
   "On your invoice": "已计入发票",
   "On your next invoice": "计入下一张发票",
   "On your shelf": "在货架上",
