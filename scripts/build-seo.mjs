@@ -14,8 +14,8 @@ const pages = [
   { f: 'about.html', url: '/about', title: 'About 2ACE | Warehousing run by operators', desc: 'A team with a long history in manufacturing, sales and operations, working in both China and Poland to run your storage and fulfillment smoothly.' },
   { f: 'book.html', url: '/book', title: 'Book a call | 2ACE', desc: 'Book a call with 2ACE in English, Chinese or Arabic. Pick a time that suits you, no account needed. We confirm by email with a calendar invitation and a meeting link.' },
   { f: 'quote.html', url: '/quote', title: 'Request pricing | 2ACE', desc: 'Request pricing for warehousing and fulfillment in Poland. Tell us about your company, goods and monthly orders, and we reply in writing within one working day.' },
-  { f: 'fulfillment-poland.html', url: '/fulfillment-poland', title: 'Fulfillment in Poland for EU brands | 2ACE', desc: 'Storage, pick and pack, same-day dispatch and returns from a warehouse in Poland. Free receiving, packaging included, an example month and a written quote.' },
-  { f: 'china-to-europe.html', url: '/china-to-europe', title: 'From China to European customers | 2ACE', desc: 'Teams in China and Poland: supplier follow-up, freight and customs into Poland, EU labelling, storage and fulfillment for manufacturers selling in Europe.' },
+  { f: 'fulfillment-poland.html', url: '/fulfillment-poland', title: 'Fulfillment in Poland for online brands | 2ACE', desc: 'Storage, pick and pack, same-day dispatch and returns from a warehouse in Poland. Free receiving, packaging included, an example month and a written quote.' },
+  { f: 'china-to-europe.html', url: '/china-to-europe', title: 'From China to Poland, coming soon | 2ACE', desc: 'Coming soon: teams in China and Poland for supplier follow-up, freight and customs into Poland, EU labelling, storage and fulfillment for manufacturers selling in Poland.' },
   { f: 'sell-in-poland.html', url: '/sell-in-poland', title: 'Start selling in Poland | 2ACE', desc: 'A .pl online store with BLIK, Przelewy24 and InPost, fulfillment from our warehouse, and help with a Polish company, VAT and EPR.' },
   { f: 'calculator.html', url: '/calculator', title: 'Storage calculator | 2ACE', desc: 'Estimate the warehouse space and monthly storage range for your cartons, then request a written quote from 2ACE.' },
   { f: 'terms.html', url: '/terms', title: 'Terms of service | 2ACE', desc: 'The terms of the 2ACE service: services and prices, billing, service levels, insurance, customs and domains.' },
@@ -41,7 +41,7 @@ const graph = (lang) => ({
     { '@type': 'WebSite', '@id': SITE + '/#website', url: SITE, name: '2ACE', inLanguage: 'en', publisher: { '@id': SITE + '/#org' } },
     {
       '@type': 'Service', '@id': SITE + '/#service', name: 'Warehousing and fulfillment in Poland', serviceType: 'Warehousing, e-commerce fulfillment, returns handling, import and customs',
-      provider: { '@id': SITE + '/#org' }, areaServed: [{ '@type': 'Country', name: 'Poland' }, { '@type': 'Place', name: 'European Union' }],
+      provider: { '@id': SITE + '/#org' }, areaServed: [{ '@type': 'Country', name: 'Poland' }],
       description: 'Warehousing and fulfillment from a warehouse in Poland, with the software to follow every order: receiving and storage, pick and pack, shipping, returns handling, import and customs help, company set-up in Poland and a hosted .pl storefront. Pricing on request.',
       hasOfferCatalog: {
         '@type': 'OfferCatalog', name: '2ACE services (pricing on request)',
