@@ -457,5 +457,6 @@ export const pl: Record<string, string> = {
   "{net} + {vat} VAT": "{net} + {vat} VAT",
   "{n} refunds, incl. VAT": "zwroty: {n}, z VAT",
   "Sold lines without a recorded price: {n}. These are orders sent before prices were shared, or added by hand. They count as units sold, not in the sales amount.": "Sprzedane pozycje bez zapisanej ceny: {n}. To zamówienia wysłane, zanim ceny były przekazywane, lub dodane ręcznie. Liczą się do sprzedanych sztuk, nie do kwoty sprzedaży.",
+  "{n} units were sold without a recorded price, so they are not in the amount.": "{n} sztuk sprzedano bez zapisanej ceny, więc nie ma ich w kwocie.",
   "{n} units, incl. VAT": "{n} szt., z VAT",
 };
