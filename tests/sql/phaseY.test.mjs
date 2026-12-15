@@ -227,6 +227,23 @@ ok('closing and reopening are in the audit log', audits.map((x) => x.action).joi
 const closeAll = await runAs(admin, 'aal2', `select public.close_money_month('2026-10-01') v`);
 ok('closing a month for every seller closes each active seller once', closeAll.rows?.[0]?.v?.closed === 2 + (await one(`select count(*)::int n from public.organizations where status='active' and id not in ($1,$2)`, [orgA, orgB]))[0].n, closeAll.err);
 
+// Prices sent late (v1.4): orders sent before the shop shared prices get them, once, and a recorded price never changes.
+await shopOrder('WC-P1', [{ sku: 'MUG-1', qty: 2 }]);
+const setPrices = (order, ls) => service('select public.bridge_set_order_prices($1,$2,$3::jsonb) value', [connA, order, JSON.stringify(ls)]);
+const p1 = await setPrices('WC-P1', [{ sku: 'MUG-1', qty: 2, line_gross: '99.98', tax_percent: '23', currency: 'PLN' }]);
+ok('a late price fills a line that had none', p1.rows?.[0]?.value?.priced === 1, p1.err);
+const lp = (await one(`select l.line_gross::text g, l.line_net::text n from public.order_lines l join public.orders o on o.id=l.order_id where o.external_ref='WC-P1'`))[0];
+ok('the late price is stored with net worked out from VAT', lp.g === '99.98' && lp.n === '81.28', JSON.stringify(lp));
+const p2 = await setPrices('WC-P1', [{ sku: 'MUG-1', qty: 2, line_gross: '1.00', tax_percent: '23' }]);
+const lp2 = (await one(`select l.line_gross::text g from public.order_lines l join public.orders o on o.id=l.order_id where o.external_ref='WC-P1'`))[0];
+ok('a recorded price is never changed', p2.rows?.[0]?.value?.priced === 0 && p2.rows[0].value.already_priced === 1 && lp2.g === '99.98', p2.err);
+const pq = await setPrices('WC-2', [{ sku: 'MUG-1', qty: 5, line_gross: '1.00', tax_percent: '23' }]);
+ok('a late price must be for the whole order line (same quantity)', pq.hint === 'validation_failed', pq.err);
+const pu = await setPrices('WC-404', [{ sku: 'MUG-1', qty: 1, line_gross: '1.00', tax_percent: '23' }]);
+ok('a late price for an unknown order is refused', pu.hint === 'not_found', pu.err);
+const pc = await runAs(owner, 'aal1', `select public.bridge_set_order_prices($1,'WC-P1','[]'::jsonb)`, [connA]);
+ok('only the bridge (service role) can set late prices', !!pc.err);
+
 await db.exec('rollback');
 await db.close();
 console.log(`\n${pass} passed, ${fail} failed`);
