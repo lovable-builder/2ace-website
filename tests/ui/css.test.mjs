@@ -13,5 +13,6 @@ ok('three landing pages share landing.css', uses('landing').length === 3 && uses
 ok('terms and privacy share legal.css', uses('legal').length === 2);
 ok('news index and articles share news.css', uses('news').length === 5, uses('news').join());
 const htaccess = fs.readFileSync(`${ROOT}/.htaccess`, 'utf8');
+ok('admin and scan share the warehouse animation stylesheet', ['admin','scan'].every((p) => fs.readFileSync(`${ROOT}/${p}.html`, 'utf8').includes('/assets/css/warehouse-animation.css')) && fs.existsSync(ROOT + '/assets/css/warehouse-animation.css'));
 ok('stylesheets revalidate like pages and scripts', /FilesMatch "\\\.\(html\|js\|css\)\$"/.test(htaccess));
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

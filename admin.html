@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..900&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/css/warehouse-animation.css">
 <style>
   :root { --ink: #0B0C0E; --paper: #F5F4F1; --amber: #E39A2B; --line: rgba(11,12,14,0.12); --err: #B3392C; --ok: #2F7D55; }
   * { box-sizing: border-box; }
@@ -132,35 +133,6 @@
   .warehouse-animation { position: relative; overflow: hidden; margin: 16px 0; border: 1px solid var(--line); border-radius: 6px; background: #e9e6df; }
   .warehouse-animation-canvas { display: block; width: 100%; height: 300px; }
   .warehouse-animation-fallback { position: relative; height: 300px; overflow: hidden; background: linear-gradient(#e9e6df 0 74%, #b9b7b1 74%); }
-  .warehouse-animation-fallback[hidden] { display: none; }
-  .warehouse-animation-rack { position: absolute; right: 10%; top: 16%; width: 38%; height: 58%; border-top: 6px solid #58616a; border-bottom: 6px solid #58616a; background: repeating-linear-gradient(to bottom, transparent 0 30%, #58616a 31% 34%, transparent 35% 64%); }
-  .warehouse-animation-table { position: absolute; z-index: 1; left: 24%; bottom: 20%; width: 40%; height: 9%; border-radius: 3px; background: #858b8e; box-shadow: 0 18px 0 -12px #58616a; }
-  .warehouse-animation-box { position: absolute; z-index: 2; left: 12%; bottom: 18%; width: 42px; height: 32px; border: 2px solid #7d5732; border-radius: 3px; background: #c28b51; animation: warehouse-move var(--move-duration, 1200ms) cubic-bezier(.2,.7,.25,1) forwards; }
-  .warehouse-animation-label { position: absolute; z-index: 3; left: calc(37% + 11px); bottom: calc(29% + 32px); width: 20px; height: 12px; border: 2px solid #f2ead8; background: repeating-linear-gradient(90deg, #30363a 0 2px, #f2ead8 2px 4px); opacity: 0; transform: translateY(-42px); }
-  .warehouse-animation-arrow { position: absolute; z-index: 4; left: calc(12% + 19px); bottom: calc(18% + 32px); width: 4px; height: 34px; background: #d93025; animation: warehouse-arrow-move var(--move-duration, 1200ms) cubic-bezier(.2,.7,.25,1) forwards; }
-  .warehouse-animation-arrow::after { content: ''; position: absolute; left: -6px; bottom: -1px; border-top: 11px solid #d93025; border-left: 8px solid transparent; border-right: 8px solid transparent; }
-  .warehouse-animation-fallback[data-direction='pick'] .warehouse-animation-box { animation-name: warehouse-pick; }
-  .warehouse-animation-fallback[data-direction='pick'] .warehouse-animation-arrow { animation-name: warehouse-arrow-pick; }
-  .warehouse-animation-fallback[data-direction='pack'] .warehouse-animation-box { animation-name: warehouse-pack; }
-  .warehouse-animation-fallback[data-direction='pack'] .warehouse-animation-arrow { animation-name: warehouse-arrow-pack; }
-  .warehouse-animation-fallback[data-direction='label'] .warehouse-animation-box { animation: none; left: 37%; bottom: 29%; }
-  .warehouse-animation-fallback[data-direction='label'] .warehouse-animation-label { animation: warehouse-label var(--move-duration, 1200ms) cubic-bezier(.2,.7,.25,1) forwards; }
-  .warehouse-animation-fallback[data-direction='label'] .warehouse-animation-arrow { animation: none; left: calc(37% + 19px); bottom: calc(29% + 32px); }
-  .warehouse-animation-fallback[data-direction='ship'] .warehouse-animation-box { animation-name: warehouse-ship; }
-  .warehouse-animation-fallback[data-direction='ship'] .warehouse-animation-label { animation: warehouse-label-ship var(--move-duration, 1200ms) cubic-bezier(.2,.7,.25,1) forwards; }
-  .warehouse-animation-fallback[data-direction='ship'] .warehouse-animation-arrow { animation-name: warehouse-arrow-ship; }
-  @keyframes warehouse-move { to { left: 67%; bottom: 63%; transform: scale(.85); } }
-  @keyframes warehouse-pick { from { left: 67%; bottom: 63%; transform: scale(.85); } to { left: 26%; bottom: 29%; transform: scale(1); } }
-  @keyframes warehouse-arrow-move { to { left: calc(67% + 18px); bottom: calc(63% + 27px); } }
-  @keyframes warehouse-arrow-pick { from { left: calc(67% + 18px); bottom: calc(63% + 27px); } to { left: calc(26% + 19px); bottom: calc(29% + 32px); } }
-  @keyframes warehouse-pack { from { left: 37%; bottom: 24%; transform: scale(.45,.25); } to { left: 37%; bottom: 29%; transform: scale(1); } }
-  @keyframes warehouse-arrow-pack { from { left: calc(37% + 19px); bottom: calc(24% + 32px); } to { left: calc(37% + 19px); bottom: calc(29% + 32px); } }
-  @keyframes warehouse-label { to { opacity: 1; transform: translateY(0); } }
-  @keyframes warehouse-ship { from { left: 37%; bottom: 29%; } to { left: 72%; bottom: 22%; } }
-  @keyframes warehouse-arrow-ship { from { left: calc(37% + 19px); bottom: calc(29% + 32px); } to { left: calc(72% + 19px); bottom: calc(22% + 32px); } }
-  @keyframes warehouse-label-ship { from { left: calc(37% + 11px); bottom: calc(29% + 32px); opacity: 1; transform: none; } to { left: calc(72% + 11px); bottom: calc(22% + 32px); opacity: 1; transform: none; } }
-  .warehouse-animation-caption { display: grid; gap: 2px; padding: 10px 14px; background: #fff; }
-  .warehouse-animation-caption span { font-size: 14px; } .warehouse-animation-caption small { color: rgba(11,12,14,.6); }
 </style>
 </head>
 <body>
