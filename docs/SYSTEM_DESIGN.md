@@ -88,6 +88,7 @@ Migrations are chronological from `20261004000000_core.sql`. Tables created acro
 - **Orders and shipping:** `orders`, `order_lines`, `parcels`, `shipments`, `shipping_charges`, `shipping_tokens` (carrier login cache, no client policies), `org_shipping_settings`, `own_labels`.
 - **Returns:** `returns`, `return_lines`.
 - **Billing/pricing:** `billing_rates`, `handling_tiers`, `service_prices`, `storage_settings`, `webhook_events` (Stripe idempotency).
+- **Seller money (reporting, D22):** `order_lines.line_net/line_gross/tax_percent/currency` (what the buyer paid, optional), `order_refunds` (shop refunds, from `POST /v1/refunds`), `ledger_periods` (closed months with a frozen statement).
 - **Staff workflow:** `audit_log` (append-only), `requests`, `request_messages`, `change_requests`, `customer_approvals`.
 - **Public intake:** `leads`, `appointments`, `booking_settings`, `booking_runs`.
 - **Seller Hub:** `bridge_connections`, `product_listings`, `listing_ai_usage` (service role only).
@@ -130,6 +131,8 @@ Shared helpers (`_shared/`): env (`SITE`, `TEAM_INBOX`), validate (`isUuid`, `be
 **Return.** Shop or customer announces a return (`POST /returns`, idempotent by `external_ref`); it is an announced draft. Warehouse receives by scanning the unit label, inspects and grades; lines go back to stock or quarantine.
 
 **Billing.** Storage is the only fixed price; fulfilment and returns are pay as you go (`handling_tiers`, `billing_rates`). Stripe creates the customer's monthly invoice; on `invoice.created` the webhook calls `usage_prepare_invoice` and adds usage items with idempotency keys. This is gated by `USAGE_BILLING_ENABLED=true`. Staff can also run a billing period from `admin-api`. Payment emails are sent on `invoice.paid` / `invoice.payment_failed`.
+
+**Seller money (statements).** One database function, `money_lines`, lists every amount for a seller and period: sales (from shipped orders, on the day they ship, at the price the shop sent), refunds (shop refunds of shipped orders) and 2ACE fees (`shipping_charges`, not void; waived ones shown as not charged). Months follow Europe/Warsaw time. `money_totals` adds them up; `seller_statement` returns totals and lines to the seller (owner or finance role) and to staff, and a closed month comes back exactly as it was closed. Every screen and file reads that one answer: the customer app's Money tab, the staff Finance screen (`assets/admin/finance.js`, admin and support; label margin and closing months for admin only) and the Excel, CSV and PDF files, made in the browser by `assets/money/statement.js` (PDF with vendored pdf-lib, fontkit and Noto Sans). Sellers never see our label cost or markup. There is no amount owed to the seller: payouts are not decided (D5).
 
 ## 7. Deployment, rollback, backups
 

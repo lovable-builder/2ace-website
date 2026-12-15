@@ -1,4 +1,4 @@
--- Money for each seller: what sold, what was refunded and what 2ACE charged, in one place (bridge decision D13).
+-- Money for each seller: what sold, what was refunded and what 2ACE charged, in one place (bridge decision D22).
 -- * Sale amounts arrive with the order lines (optional fields). They are the shop's own line totals at the moment of sale
 --   (discounts included), so a later price change in the shop never changes a past month and nothing is recalculated.
 --   This is reporting only: no money moves through 2ACE and there is no payout or commission (decision D5 unchanged).
