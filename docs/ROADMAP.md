@@ -49,6 +49,7 @@ Status: **Done**, **Wrong in the audit**, **Open (owner)** = needs something onl
 | Item | Status |
 |---|---|
 | Import tracking, storefront status, team accounts | **Open** (in development). |
-| Marketplace integrations, customer cost reports, automatic alerts | **Open**. |
+| Marketplace integrations, automatic alerts | **Open**. |
+| Seller money reports (sales, refunds, 2ACE fees; Money tab, staff Finance screen, Excel/CSV/PDF, closed months) | **Built 15 Dec 2026** (branch `feature/seller-money`, bridge decision D22). Live once migration `20261215120000_seller_money.sql` and `bridge-api` are deployed and Seller Hub 0.8.0 is on 2acetech.pl. No payout line: how sellers are paid is not decided (D5). |
 | Deploy `admin-api` and the other email functions (reply warning, logo in emails) | **Open**: set `AUTO_DEPLOY_SUPABASE=true` in GitHub, or deploy by hand. |
 | Real `occupied_m3` in the admin Storage card | **Open (owner)**. |

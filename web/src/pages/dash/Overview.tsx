@@ -3,6 +3,10 @@ import { useAccount } from '../../state/account';
 import { useWarehouse, type WhData } from '../../state/warehouse';
 import { Icon } from '../../lib/icons';
 import { dateLong, num } from '../../lib/format';
+import { useEffect, useState } from 'react';
+import { rpc } from '../../lib/api';
+import { zl } from '../../../../assets/money/statement.js';
+import type { Month } from './Money';
 
 // The journey of the customer's goods, from what is already loaded. Nothing is a number until it has loaded.
 export type Journey = { booked: number; arriving: number; shelf: number; ordered: number; held: number; picking: number; packed: number; shipped: number; returns: number };
@@ -50,7 +54,6 @@ export function Overview({ customer, go }: { customer: string; go: (tab: string)
   ];
   steps.push({ title: t('Add your products'), sub: t('Add the products you will store with us.'), done: w.inv.length > 0, cta: t('Open'), to: () => go('products') });
   steps.push({ title: t('Book your first inbound delivery'), sub: t('Tell us what is arriving and when.'), done: w.book.length > 0, cta: t('Open'), to: () => go('inbound') });
-  steps.push({ title: t('Invite your team'), sub: t('Give colleagues their own access.'), done: false, cta: t('Open'), to: () => go('team') });
 
 
   return (
@@ -93,6 +96,7 @@ export function Overview({ customer, go }: { customer: string; go: (tab: string)
         </div>
       ) : null}
       <div className="with-aside" style={{ gap: 20 }}>
+        <MonthCard go={go} />
         <div className="card checklist" style={{ flex: '1 1 420px' }}>
           <span className="h3">{t('Getting started')}</span>
           {steps.map((s, i) => (
@@ -104,6 +108,28 @@ export function Overview({ customer, go }: { customer: string; go: (tab: string)
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+// This month's money at a glance, for the account owner and finance. Opens the Money tab.
+function MonthCard({ go }: { go: (tab: string) => void }) {
+  const { t } = useLang();
+  const a = useAccount();
+  const allowed = a.role === 'owner' || a.role === 'finance';
+  const [m, setM] = useState<Month | null>(null);
+  useEffect(() => {
+    if (!allowed || !a.orgId) return;
+    rpc<Month[]>('seller_money_months', { p_org: a.orgId, p_months: 1 }).then((r) => setM(Array.isArray(r) ? r[r.length - 1] ?? null : null)).catch(() => setM(null));
+  }, [allowed, a.orgId]);
+  if (!allowed || !m) return null;
+  return (
+    <div className="card stack-sm" style={{ flex: '1 1 260px' }}>
+      <span className="h3">{t('This month')}</span>
+      <div className="kv"><span>{t('Sold')}</span><strong>{zl(m.sales_gross)}</strong></div>
+      <div className="kv"><span>{t('Refunded')}</span><span>{zl(m.refunds_gross)}</span></div>
+      <div className="kv"><span>{t('2ACE fees')}</span><span>{zl(m.fees_gross)}</span></div>
+      <button className="btn ghost small" style={{ alignSelf: 'flex-start' }} onClick={() => go('money')}>{t('Open Money')}</button>
     </div>
   );
 }

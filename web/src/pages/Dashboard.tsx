@@ -11,6 +11,7 @@ import { Products } from './dash/Products';
 import { Inbound } from './dash/Inbound';
 import { Orders } from './dash/Orders';
 import { Returns } from './dash/Returns';
+import { Money } from './dash/Money';
 import { Approvals } from './dash/Approvals';
 import { Listings } from './dash/Listings';
 import { Contact, type Topic } from './dash/Contact';
@@ -18,7 +19,7 @@ import { Contact, type Topic } from './dash/Contact';
 // i18n
 export const TABS = [
   ['', 'Overview'], ['inbound', 'Inbound'], ['products', 'Products'], ['listings', 'Listings'], ['inventory', 'Inventory'],
-  ['orders', 'Orders'], ['returns', 'Returns'], ['approvals', 'Approvals'], ['storefront', 'Storefront'], ['team', 'Team'],
+  ['orders', 'Orders'], ['returns', 'Returns'], ['money', 'Money'], ['approvals', 'Approvals'],
 ] as const;
 export type Tab = (typeof TABS)[number][0];
 const WAREHOUSE_TABS = ['inbound', 'products', 'inventory', 'listings'];
@@ -85,11 +86,6 @@ function DashboardInner() {
 
   const go = (k: string) => { setMenu(false); nav('/dashboard' + (k ? '/' + k : '')); scrollTop(); };
 
-  const EMPTY: Partial<Record<Tab, { title: string; text: string; cta: string; go: () => void }>> = {
-    storefront: { title: t('A .pl storefront'), text: t('We can design, host and connect a Polish web store to your stock. Tell us what you need and we quote it for your case.'), cta: t('Contact us'), go: () => setContact('other') },
-    team: { title: t('Your team'), text: t('You are the account owner ({email}). Inviting colleagues with their own roles for operations, finance and marketing is opening soon.', { email: a.email || t('your email') }), cta: t('Ask for team access'), go: () => setContact('team') },
-  };
-  const em = EMPTY[tab];
 
   return (
     <div className="dash">
@@ -112,19 +108,10 @@ function DashboardInner() {
         {tab === 'products' ? <Products /> : null}
         {tab === 'inbound' ? <Inbound /> : null}
         {tab === 'orders' ? <Orders /> : null}
-        {tab === 'returns' ? <Returns /> : null}
+        {tab === 'returns' ? <Returns go={go} /> : null}
+        {tab === 'money' ? <Money /> : null}
         {tab === 'approvals' ? <Approvals /> : null}
         {tab === 'listings' ? <Listings /> : null}
-        {em ? (
-          <div className="stack narrow">
-            <h1 className="h1">{t(tabs.find(([k]) => k === tab)![1])}</h1>
-            <div className="card stack-sm">
-              <span className="h3">{em.title}</span>
-              <p className="sub">{em.text}</p>
-              <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={em.go}>{em.cta}</button>
-            </div>
-          </div>
-        ) : null}
       </main>
       {contact ? <Contact topic={contact} onClose={() => setContact(null)} /> : null}
     </div>

@@ -227,3 +227,18 @@ p { margin: 0; }
 .foot a { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .foot .legal { flex-basis: 100%; font-size: 12px; }
 .center { display: grid; place-items: center; min-height: 50vh; padding: 24px; text-align: center; }
+
+/* Money tab: tiles, the 12-month chart and compact tables */
+.tiles .tile { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; }
+.tile .big { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.table.compact td, .table.compact th { padding: 8px 10px; }
+.table tr.strong td { font-weight: 600; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.mchart { width: 100%; max-width: 760px; height: auto; display: block; }
+.mchart .grid { stroke: var(--line); stroke-width: 1; }
+.mchart .ax { font-size: 11px; fill: var(--muted); font-family: var(--sans); }
+.mchart .hit { fill: transparent; }
+.mchart .mg { cursor: pointer; outline: none; }
+.mchart .mg:hover .hit, .mchart .mg:focus-visible .hit { fill: rgba(11,12,14,0.04); }
+.mchart .mg.on .hit { fill: rgba(227,154,43,0.12); }
+@media (max-width: 560px) { .tile .big { font-size: 20px; } }

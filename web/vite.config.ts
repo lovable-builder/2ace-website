@@ -15,7 +15,7 @@ export default defineConfig({
   server: {
     port: 5173,
     // Locally, the site's own files (config.js, monitor.js, login) come from the dev server in the repo root: `node dev-server.js`.
-    proxy: { '^/(config\\.js|assets/monitor\\.js|login|account|terms|privacy|help)': 'http://localhost:8000' },
+    proxy: { '^/(config\\.js|assets/monitor\\.js|assets/vendor|assets/fonts|login|account|terms|privacy|help)': 'http://localhost:8000' },
   },
   test: {
     environment: 'jsdom',

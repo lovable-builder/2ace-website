@@ -1,6 +1,6 @@
 import { useLang } from '../../i18n';
 import { useWarehouse, type Return } from '../../state/warehouse';
-import { dayMonth, money } from '../../lib/format';
+import { dayMonth } from '../../lib/format';
 import { ErrLine, Note } from '../../ui';
 
 // i18n
@@ -8,13 +8,9 @@ const STATUS: Record<string, [string, string]> = {
   announced: ['Recorded by 2ACE, waiting for the parcel', 'text-warn'], label_issued: ['Label issued, on its way to us', 'text-warn'],
   received: ['Received, being inspected', 'text-warn'], graded: ['Done', 'text-ok'], cancelled: ['Cancelled', 'text-muted'],
 };
-// i18n
-const KIND: Record<string, string> = { label: 'Shipping label', adjustment: 'Shipping adjustment', handling: 'Handling fee', return_handling: 'Return handling fee', return_label: 'Return label', credit: 'Credit' };
-// i18n
-const CHARGE_STATUS: Record<string, string> = { pending: 'On your next invoice', queued: 'On your invoice', invoiced: 'On your invoice', paid: 'Paid', test: 'Test, not billed', void: 'Cancelled' };
 
 // Read-only: buyers send goods back to our warehouse, and 2ACE creates, receives, inspects and restocks every return. The customer follows them here.
-export function Returns() {
+export function Returns({ go }: { go: (tab: string) => void }) {
   const { t, lang } = useLang();
   const w = useWarehouse();
   const grade = (l: NonNullable<Return['return_lines']>[number]) => l.received_qty == null ? '' : Number(l.received_qty) === 0 ? t('nothing came back')
@@ -47,18 +43,7 @@ export function Returns() {
           })}
         </div>
       ) : null}
-      {w.charges.length ? (
-        <div className="card stack-sm">
-          <span className="h3">{t('Usage charges on your account')}</span>
-          <p className="small">{t('Shipping labels, handling fees and return fees are added to your monthly invoice. Amounts exclude VAT.')}</p>
-          {w.charges.slice(0, 30).map((c, i) => (
-            <div className="kv" key={i} style={{ fontFamily: 'var(--sans)' }}>
-              <span>{dayMonth(c.at, lang)} · {t(KIND[c.kind] ?? c.kind)}{c.size_class && c.size_class !== 'oversize' ? ' ' + t('(class {c})', { c: c.size_class }) : ''}{c.note ? ': ' + c.note : ''}{c.order_ref || c.return_ref ? ' · ' + (c.order_ref || c.return_ref) : ''}</span>
-              <span><strong>{t('{price} + VAT', { price: money(c.net) })}</strong> · {t(CHARGE_STATUS[c.status] ?? c.status)}</span>
-            </div>
-          ))}
-        </div>
-      ) : null}
+      <p className="small">{t('Fees for returns, labels and handling, and your invoices, are on the Money tab.')} <button className="linkbtn" onClick={() => go('money')}>{t('Open Money')}</button></p>
     </div>
   );
 }

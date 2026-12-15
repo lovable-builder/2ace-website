@@ -45,13 +45,14 @@ describe('self-service plans switched off', () => {
     expect(screen.queryByRole('link', { name: 'Domain' })).toBeNull();
   });
 
-  it('the storefront tab offers to talk to us, with no price', async () => {
+  it('the storefront and team tabs are not offered until they are live; old links show the overview', async () => {
     signIn();
     mockFetch(baseRoutes({ plan: MANAGED }));
     renderApp('/dashboard/storefront');
-    await until(() => expect(text()).toContain('A .pl storefront'));
-    expect(text()).not.toMatch(/\d\s?zł/);
-    expect(screen.getAllByRole('button', { name: 'Contact us' }).length).toBeGreaterThan(1);   // the menu one and the storefront one
+    await until(() => expect(text()).toContain('Your service is live.'));
+    expect(screen.queryByRole('link', { name: 'Storefront' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Team' })).toBeNull();
+    expect(text()).not.toContain('Invite your team');
   });
 
   it('a link to the domain tab shows the overview instead', async () => {

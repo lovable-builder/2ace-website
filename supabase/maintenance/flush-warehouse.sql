@@ -3,7 +3,7 @@
 --
 -- DELETED   products, barcodes, listings (and AI usage), shop connections, delivery notices and boxes, receipts, discrepancies,
 --           stock and the whole stock history, locations and their assignments, orders (lines, pick/pack, parcels, shipments,
---           labels, shipping charges), returns, customer approvals and change requests.
+--           labels, shipping charges, shop refunds), closed-month statements, returns, customer approvals and change requests.
 -- KEPT      customer accounts (organizations, members, profiles), staff, prices and settings,
 --           carrier connections, leads, appointments, requests, and the audit log.
 -- Photos and label files in storage are NOT touched by SQL; they are removed afterwards through the Storage API.
@@ -24,6 +24,7 @@ alter table public.stock_movements disable trigger stock_movements_no_truncate;
 truncate table
   public.allocations, public.parcels, public.shipping_charges, public.shipments, public.own_labels,
   public.return_lines, public.returns,
+  public.order_refunds, public.ledger_periods,
   public.order_lines, public.orders,
   public.receipt_lines, public.discrepancies,
   public.inbound_boxes, public.inbound_lines, public.inbound_bookings,

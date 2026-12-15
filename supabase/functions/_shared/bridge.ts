@@ -17,7 +17,7 @@ const STATUS: Record<string, number> = {
   bad_json: 400, validation_failed: 400, invalid_code: 400, unauthorized: 401, scope_denied: 403, connection_suspended: 403, org_not_active: 403,
   not_found: 404, idempotency_in_progress: 409, order_not_cancellable: 409, locked_after_stock: 409, inbound_not_cancellable: 409, cursor_expired: 410,
   sku_unknown: 422, product_not_ready: 422, product_inactive: 422, ship_invalid: 422, unsupported_delivery: 422, fulfil_mode_unsupported: 422,
-  return_exceeds_order: 422, order_not_shipped: 422, idempotency_key_reuse: 422, rate_limited: 429,
+  return_exceeds_order: 422, refund_exceeds_order: 422, order_not_shipped: 422, idempotency_key_reuse: 422, rate_limited: 429,
 };
 export function statusFor(code: string): number { return STATUS[code] ?? 500; }
 
@@ -102,3 +102,49 @@ export function validateReturnRequest(value: unknown): { ok: true; value: Return
 }
 
 export const validReturnIdempotencyKey = (key: string | null, externalRef: string): boolean => key === `return:${externalRef}`;
+
+// POST /v1/refunds (contract v1.3): the shop refunded money for some lines of an order. Amounts are the shop's own line totals,
+// positive numbers, in PLN. qty 0 means money only (nothing comes back). Idempotency-Key must be refund:{external_ref}.
+export type RefundRequest = {
+  external_ref: string;
+  order_external_ref: string;
+  refunded_at: string | null;
+  lines: Array<{ sku: string; qty: number; line_gross: number; line_net: number | null; tax_percent: number }>;
+};
+
+const amount = (v: unknown): number | null => {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d{1,7}(\.\d{1,2})?$/.test(v.trim()) ? Number(v) : NaN;
+  return Number.isFinite(n) && n >= 0 && n <= 1000000 && Math.abs(n * 100 - Math.round(n * 100)) < 1e-6 ? n : null;   // at most two decimals
+};
+
+export function validateRefundRequest(value: unknown): { ok: true; value: RefundRequest } | { ok: false; field: string } {
+  const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+  if (!record(value)) return { ok: false, field: 'body' };
+  const { external_ref, order_external_ref, refunded_at, lines, currency } = value;
+  if (typeof external_ref !== 'string' || !/^RF-[A-Za-z0-9._-]{1,61}$/.test(external_ref)) return { ok: false, field: 'external_ref' };
+  if (typeof order_external_ref !== 'string' || !/^WC-[A-Za-z0-9._-]{1,61}$/.test(order_external_ref)) return { ok: false, field: 'order_external_ref' };
+  if (currency !== undefined && currency !== 'PLN') return { ok: false, field: 'currency' };
+  let at: string | null = null;
+  if (refunded_at !== undefined && refunded_at !== null) {
+    if (typeof refunded_at !== 'string' || refunded_at.length > 40 || Number.isNaN(Date.parse(refunded_at))) return { ok: false, field: 'refunded_at' };
+    at = new Date(refunded_at).toISOString();
+  }
+  if (!Array.isArray(lines) || lines.length < 1 || lines.length > 50) return { ok: false, field: 'lines' };
+  const seen = new Set<string>();
+  const out: RefundRequest['lines'] = [];
+  for (const line of lines) {
+    if (!record(line) || typeof line.sku !== 'string' || !validSku(line.sku.trim())) return { ok: false, field: 'lines' };
+    const sku = line.sku.trim();
+    const qty = line.qty === undefined ? 0 : line.qty;
+    if (!Number.isInteger(qty) || (qty as number) < 0 || (qty as number) > 100000) return { ok: false, field: 'lines' };
+    const gross = amount(line.line_gross), tax = amount(line.tax_percent);
+    const net = line.line_net === undefined || line.line_net === null ? null : amount(line.line_net);
+    if (gross === null || tax === null || tax > 100 || (line.line_net !== undefined && line.line_net !== null && (net === null || net > gross))) return { ok: false, field: 'lines' };
+    if (seen.has(sku)) return { ok: false, field: 'lines' };
+    seen.add(sku);
+    out.push({ sku, qty: qty as number, line_gross: gross, line_net: net, tax_percent: tax });
+  }
+  return { ok: true, value: { external_ref, order_external_ref, refunded_at: at, lines: out } };
+}
+
+export const validRefundIdempotencyKey = (key: string | null, externalRef: string): boolean => key === `refund:${externalRef}`;

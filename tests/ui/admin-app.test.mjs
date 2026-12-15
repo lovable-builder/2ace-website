@@ -38,8 +38,8 @@ ok('wrong code is refused with a message', /did not work/.test(s.app()) && !s.lo
 input.value = '123456'; [...document.querySelectorAll('button')].find((b) => b.textContent === 'Continue').click(); await tick(120);
 ok('right code verifies, refreshes the token and loads the panel', s.log.includes('verify:f1:123456') && s.log.includes('refresh') && /boss@2ace\.pl/.test(s.app()), s.log.join(' > '));
 const navTxt = [...document.querySelectorAll('.side a')].map((a) => a.textContent).join('|');
-ok('admin menu has every section', navTxt === 'Overview|Customers|Requests|Appointments|Approvals|Listings|Orders|Returns|Inbound|Stock|Products|Discrepancies|Locations|Billing|Shipping|Shop link|Staff|Audit log|Help|Scan app ↗', navTxt);
-ok('the menu is grouped under headings', [...document.querySelectorAll('.side .grp')].map((x) => x.textContent).join('|') === 'Customers|Warehouse|Settings|More');
+ok('admin menu has every section', navTxt === 'Overview|Customers|Requests|Appointments|Approvals|Listings|Orders|Returns|Inbound|Stock|Products|Discrepancies|Locations|Finance|Billing|Shipping|Shop link|Staff|Audit log|Help|Scan app ↗', navTxt);
+ok('the menu is grouped under headings', [...document.querySelectorAll('.side .grp')].map((x) => x.textContent).join('|') === 'Customers|Warehouse|Money|Settings|More');
 { globalThis.__counts = { inbound_bookings: 2, organizations: 1 }; window.dispatchEvent(new window.Event("hashchange")); await tick(80);
   const dot = (label) => [...document.querySelectorAll('.side a')].find((a) => a.firstChild.textContent === label)?.querySelector('.dot')?.textContent;
   ok('a sent delivery notice puts a red number on Inbound, a new customer on Customers; nothing on Stock', dot('Inbound') === '2' && dot('Customers') === '1' && dot('Stock') === undefined, [dot('Inbound'), dot('Customers')].join());
@@ -71,6 +71,7 @@ ok('half-finished earlier attempts are cleaned up first', s.log.includes('unenro
 document.querySelector('input').value = '123456'; [...document.querySelectorAll('button')].find((b) => b.textContent === 'Finish setup').click(); await tick(120);
 ok('finishing setup lets them in', /sup@2ace\.pl/.test(s.app()));
 ok('support menu has no Staff page', ![...document.querySelectorAll('.side a')].some((a) => a.textContent === 'Staff') && [...document.querySelectorAll('.side a')].some((a) => a.textContent === 'Audit log'));
+ok('support can open Finance but not Billing', [...document.querySelectorAll('.side a')].some((a) => a.textContent === 'Finance') && ![...document.querySelectorAll('.side a')].some((a) => a.textContent === 'Billing'));
 
 // 3. a customer (or deactivated staff) is told there is no access
 s = await scenario('a3', { role: 'x', factors: { totp: [], all: [] }, meResponses: [{ status: 403, body: { error: 'no_staff_access' } }] });
