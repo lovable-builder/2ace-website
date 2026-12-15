@@ -23,6 +23,14 @@ const SHELF_SLOTS = [
     shelfTop: y + 0.035,
   })))),
 ];
+
+export function illustrativeShelfSlotForCode(code) {
+  const value = String(code || '').trim().toUpperCase();
+  let hash = 0;
+  for (let i = 0; i < value.length; i++) hash = (hash * 31 + value.charCodeAt(i)) >>> 0;
+  return SHELF_SLOTS[hash % SHELF_SLOTS.length].index;
+}
+
 function box(scene, size, position, material, options = {}) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
   mesh.position.set(...position);
@@ -307,6 +315,14 @@ export function createWarehousePreview(canvas, fallbackCanvas, onShelfClick = ()
   let lastX = 0;
   let lastY = 0;
   let occupiedShelfSlots = new Set();
+  let animationFrame = null;
+  let animationMesh = null;
+  let animationTape = null;
+  let animationLabel = null;
+  let animationArrow = null;
+  let animationResolve = null;
+  let renderedWidth = 0;
+  let renderedHeight = 0;
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
 
@@ -322,9 +338,13 @@ export function createWarehousePreview(canvas, fallbackCanvas, onShelfClick = ()
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
     if (!width || !height) return;
-    renderer.setSize(width, height, false);
-    camera.aspect = width / height;
-    camera.updateProjectionMatrix();
+    if (width !== renderedWidth || height !== renderedHeight) {
+      renderer.setSize(width, height, false);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderedWidth = width;
+      renderedHeight = height;
+    }
     const distance = Math.max(13, 11 / (2 * Math.tan(38 * Math.PI / 360) * Math.min(camera.aspect, 1.4))) * zoom;
     const horizontal = distance * Math.cos(pitch);
     camera.position.set(Math.sin(yaw) * horizontal, 2.1 + distance * Math.sin(pitch), Math.cos(yaw) * horizontal);
@@ -345,6 +365,127 @@ export function createWarehousePreview(canvas, fallbackCanvas, onShelfClick = ()
     occupiedShelfSlots = addGoods(goods, lines);
     render();
     drawWarehouseFallback(fallbackCanvas, lines);
+  };
+
+  const clearAnimation = () => {
+    if (animationFrame !== null) cancelAnimationFrame(animationFrame);
+    animationFrame = null;
+    const disposeObject = (object) => {
+      if (!object) return;
+      scene.remove(object);
+      object.traverse((node) => {
+        if (node.geometry) node.geometry.dispose();
+        if (node.material) {
+          for (const material of Array.isArray(node.material) ? node.material : [node.material]) material.dispose();
+        }
+      });
+    };
+    if (animationMesh || animationTape || animationLabel || animationArrow) {
+      [animationMesh, animationTape, animationLabel, animationArrow].forEach(disposeObject);
+      animationMesh = null;
+      animationTape = null;
+      animationLabel = null;
+      animationArrow = null;
+      render();
+    }
+    if (animationResolve) {
+      const resolve = animationResolve;
+      animationResolve = null;
+      resolve();
+    }
+  };
+
+  const animateMovement = ({ direction, shelfSlot, duration = 1400 }) => {
+    clearAnimation();
+    const shelfMovement = ['putaway', 'pick'].includes(direction);
+    if (!shelfMovement && !['pack', 'label', 'ship'].includes(direction)) return Promise.resolve();
+    const slot = SHELF_SLOTS[shelfSlot] || SHELF_SLOTS[0];
+    if (shelfMovement && !SHELF_SLOTS[shelfSlot]) return Promise.resolve();
+
+    return new Promise((resolve) => {
+      animationResolve = resolve;
+      const size = shelfMovement ? [0.42, 0.26, 0.36] : [0.55, 0.34, 0.48];
+      const geometry = new THREE.BoxGeometry(...size);
+      const material = new THREE.MeshStandardMaterial({ color: 0xc28b51, roughness: 0.88 });
+      animationMesh = new THREE.Mesh(geometry, material);
+      animationMesh.castShadow = true;
+      animationMesh.receiveShadow = true;
+      scene.add(animationMesh);
+      const packPosition = new THREE.Vector3(0.35, 1.19, 1.78);
+      const dispatchPosition = new THREE.Vector3(2.1, 1.19, 1.78);
+      if (direction === 'pack' || direction === 'label' || direction === 'ship') {
+        animationTape = new THREE.Mesh(
+          new THREE.BoxGeometry(0.07, 0.008, size[2] * 0.96),
+          new THREE.MeshStandardMaterial({ color: 0xa46e38, roughness: 0.9 }),
+        );
+        scene.add(animationTape);
+      }
+      if (direction === 'label' || direction === 'ship') {
+        animationLabel = new THREE.Group();
+        animationLabel.add(new THREE.Mesh(
+          new THREE.BoxGeometry(0.22, 0.008, 0.16),
+          new THREE.MeshStandardMaterial({ color: 0xf2ead8, roughness: 0.75 }),
+        ));
+        const ink = new THREE.MeshStandardMaterial({ color: 0x30363a, roughness: 0.9 });
+        for (let i = 0; i < 4; i++) {
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.003, 0.1), ink);
+          bar.position.set(-0.06 + i * 0.04, 0.006, 0);
+          animationLabel.add(bar);
+        }
+        scene.add(animationLabel);
+      }
+      animationArrow = new THREE.ArrowHelper(
+        new THREE.Vector3(0, -1, 0),
+        new THREE.Vector3(0, 0.78, 0),
+        0.62,
+        0xd93025,
+        0.2,
+        0.14,
+      );
+      scene.add(animationArrow);
+
+      const shelfPosition = new THREE.Vector3(slot.x, slot.shelfTop + 0.14, slot.z);
+      const receivingPosition = new THREE.Vector3(-3.45, 0.25, 1.65);
+      const from = direction === 'putaway' ? receivingPosition : shelfPosition;
+      const to = direction === 'putaway' ? shelfPosition : packPosition;
+      const started = performance.now();
+      const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const time = reducedMotion ? Math.min(duration, 250) : duration;
+
+      const step = (now) => {
+        const progress = Math.min(1, (now - started) / time);
+        const eased = progress * progress * (3 - 2 * progress);
+        if (shelfMovement) {
+          animationMesh.position.copy(from).lerp(to, eased);
+          animationMesh.position.y += Math.sin(Math.PI * eased) * 0.8;
+          animationMesh.rotation.y = Math.sin(Math.PI * eased) * 0.25;
+        } else if (direction === 'pack') {
+          animationMesh.position.copy(packPosition);
+          animationMesh.scale.set(0.55 + eased * 0.45, 0.15 + eased * 0.85, 0.55 + eased * 0.45);
+          animationTape.position.set(packPosition.x, packPosition.y + size[1] / 2 + 0.006, packPosition.z);
+          animationTape.scale.y = Math.max(0.01, (eased - 0.45) * 2);
+        } else if (direction === 'label') {
+          animationMesh.position.copy(packPosition);
+          animationLabel.position.set(packPosition.x, packPosition.y + 0.9 - eased * 0.72, packPosition.z);
+          animationTape.position.set(packPosition.x, packPosition.y + size[1] / 2 + 0.006, packPosition.z);
+        } else {
+          animationMesh.position.copy(packPosition).lerp(dispatchPosition, eased);
+          animationLabel.position.set(animationMesh.position.x, animationMesh.position.y + size[1] / 2 + 0.01, animationMesh.position.z);
+          animationTape.position.set(animationMesh.position.x, animationMesh.position.y + size[1] / 2 + 0.006, animationMesh.position.z);
+        }
+        animationArrow.position.copy(animationMesh.position);
+        animationArrow.position.y += size[1] / 2 + 0.78;
+        render();
+        if (progress < 1) {
+          animationFrame = requestAnimationFrame(step);
+          return;
+        }
+        animationFrame = null;
+        animationResolve = null;
+        resolve();
+      };
+      animationFrame = requestAnimationFrame(step);
+    });
   };
 
   canvas.addEventListener('pointerdown', (event) => {
@@ -388,7 +529,9 @@ export function createWarehousePreview(canvas, fallbackCanvas, onShelfClick = ()
 
   return {
     update,
+    animateMovement,
     dispose() {
+      clearAnimation();
       resizeObserver.disconnect();
       renderer.dispose();
     },
