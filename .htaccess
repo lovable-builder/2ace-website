@@ -2,6 +2,7 @@
 RedirectMatch 404 /\.(?!well-known)
 RedirectMatch 404 ^/(supabase|node_modules|content|scripts|tests|web|docs)(/|$)
 RedirectMatch 404 ^/skills-lock\.json$
+RedirectMatch 404 ^/(dev-server\.js|[^/]+\.code-workspace)$
 
 # Clean URLs: /about instead of /about.html, / instead of /index.html
 RewriteEngine On
@@ -28,6 +29,10 @@ AddType application/manifest+json .webmanifest
 
 # Our pages and scripts change often: always revalidate so visitors never run a stale copy next to new HTML.
 <IfModule mod_headers.c>
+  # Baseline browser protections (no CSP yet: the pages use inline scripts and styles). The camera is not restricted: /scan needs it.
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
   # Pictures rarely change: keep them in the browser for 30 days so repeat visits do not download the scroll frames again.
   <FilesMatch "\.(jpe?g|png|webp|ico|svg)$">
     Header set Cache-Control "public, max-age=2592000"
