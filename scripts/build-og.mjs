@@ -5,9 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { articles } from '../content/news.mjs';
+import { findChrome } from './shared.mjs';
 const root = path.resolve(new URL('..', import.meta.url).pathname);
-const chrome = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
-if (!chrome) { console.error('Chrome not found'); process.exit(1); }
+const chrome = findChrome();
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'og-'));
 const fonts = '<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100,800&family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">';
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

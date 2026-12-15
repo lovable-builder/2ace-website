@@ -7,13 +7,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { variant } from './help-variant.mjs';
+import { LEGAL, todayLong, findChrome } from './shared.mjs';
 const read = (f) => { const t = fs.readFileSync(new URL('../content/help/' + f, import.meta.url), 'utf8'); return f === 'customer.html' ? variant(t) : t; };
 const customerOnly = process.argv.includes('--customer');
 const outArg = process.argv.slice(2).find((a) => !a.startsWith('--'));
 const out = path.resolve(outArg || path.join(os.homedir(), 'Desktop', customerOnly ? '2ACE-Customer-Guide.pdf' : '2ACE-User-Manual.pdf'));
 const css = read('help.css');
-const LEGAL = '2ACE sp. z o.o. · ul. Ostrobramska 101A lok. 301, 04-041 Warszawa · NIP 1133212948 · REGON 545746743 · KRS 0001267111 · hello@2ace.pl · +48 608 180 946';
-const today = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+const today = todayLong();
 const parts = customerOnly
   ? [['', 'Customer guide', 'For companies that store and ship through 2ACE.', read('customer.html')]]
   : [
@@ -53,7 +53,6 @@ ${body}
 </body></html>`;
 const tmp = path.join(os.tmpdir(), 'manual-print.html');
 fs.writeFileSync(tmp, html);
-const chrome = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
-if (!chrome) { console.error('Chrome not found'); process.exit(1); }
+const chrome = findChrome();
 execFileSync(chrome, ['--headless=new', '--disable-gpu', '--no-pdf-header-footer', '--virtual-time-budget=15000', '--run-all-compositor-stages-before-draw', `--print-to-pdf=${out}`, 'file://' + tmp], { stdio: 'ignore' });
 console.log('saved', out, fs.statSync(out).size, 'bytes');

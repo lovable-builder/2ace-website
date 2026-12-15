@@ -5,10 +5,10 @@
 import fs from 'node:fs';
 import { iconTags, socialTags } from './seo-head.mjs';
 import { variant } from './help-variant.mjs';
+import { LEGAL } from './shared.mjs';
 const read = (f) => fs.readFileSync(new URL('../content/help/' + f, import.meta.url), 'utf8');
 const css = read('help.css'), customer = variant(read('customer.html')), staff = read('staff.html'), owner = read('owner.html');
 const SITE = 'https://2ace.pl';
-const LEGAL = '2ACE sp. z o.o. · ul. Ostrobramska 101A lok. 301, 04-041 Warszawa · NIP 1133212948 · REGON 545746743 · KRS 0001267111 · hello@2ace.pl · +48 608 180 946';
 const fonts = `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100,800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">`;
 const extra = `
   body { padding-inline: 0; }

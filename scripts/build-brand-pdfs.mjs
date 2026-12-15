@@ -6,11 +6,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { todayLong, findChrome } from './shared.mjs';
 const dir = new URL('../content/brand/', import.meta.url).pathname;
 const css = fs.readFileSync(dir + 'brand.css', 'utf8');
-const today = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-const chrome = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
-if (!chrome) { console.error('Chrome not found'); process.exit(1); }
+const today = todayLong();
+const chrome = findChrome();
 for (const [src, title, out] of [['system.html', 'The system, explained', '2ACE-System-Overview.pdf'], ['about.html', 'About 2ACE', '2ACE-About-Us.pdf']]) {
   const body = fs.readFileSync(dir + src, 'utf8').replace(/\{\{DATE\}\}/g, today);
   const footer = `@page { @bottom-left { content: '2ACE · ${title}'; font: 8pt 'IBM Plex Mono', monospace; color: #777; } @bottom-right { content: counter(page); font: 8pt 'IBM Plex Mono', monospace; color: #777; } } @page :first { @bottom-left { content: ''; } @bottom-right { content: ''; } }`;
