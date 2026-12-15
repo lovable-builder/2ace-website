@@ -6,7 +6,8 @@ import { dateLong, num } from '../../lib/format';
 import { useEffect, useState } from 'react';
 import { rpc } from '../../lib/api';
 import { zl } from '../../../../assets/money/statement.js';
-import type { Month } from './Money';
+import type { Statement } from '../../../../assets/money/statement.js';
+import { thisMonth, monthRange } from './Money';
 
 // The journey of the customer's goods, from what is already loaded. Nothing is a number until it has loaded.
 export type Journey = { booked: number; arriving: number; shelf: number; ordered: number; held: number; picking: number; packed: number; shipped: number; returns: number };
@@ -112,23 +113,27 @@ export function Overview({ customer, go }: { customer: string; go: (tab: string)
   );
 }
 
-// This month's money at a glance, for the account owner and finance. Opens the Money tab.
+// This month's money at a glance, for the account owner and finance. Same numbers as the Money tab (one database function).
+// Sales sent before prices were shared count as units, not złoty, so the card shows units too and says why an amount is missing.
 function MonthCard({ go }: { go: (tab: string) => void }) {
   const { t } = useLang();
   const a = useAccount();
   const allowed = a.role === 'owner' || a.role === 'finance';
-  const [m, setM] = useState<Month | null>(null);
+  const [tot, setTot] = useState<Statement['totals'] | null>(null);
   useEffect(() => {
     if (!allowed || !a.orgId) return;
-    rpc<Month[]>('seller_money_months', { p_org: a.orgId, p_months: 1 }).then((r) => setM(Array.isArray(r) ? r[r.length - 1] ?? null : null)).catch(() => setM(null));
+    const r = monthRange(thisMonth());
+    rpc<Statement>('seller_statement', { p_org: a.orgId, p_from: r.from, p_to: r.to }).then((st) => setTot(st?.totals ?? null)).catch(() => setTot(null));
   }, [allowed, a.orgId]);
-  if (!allowed || !m) return null;
+  if (!allowed || !tot) return null;
+  const unpriced = Number(tot.unpriced_units) || 0;
   return (
     <div className="card stack-sm" style={{ flex: '1 1 260px' }}>
       <span className="h3">{t('This month')}</span>
-      <div className="kv"><span>{t('Sold')}</span><strong>{zl(m.sales_gross)}</strong></div>
-      <div className="kv"><span>{t('Refunded')}</span><span>{zl(m.refunds_gross)}</span></div>
-      <div className="kv"><span>{t('2ACE fees')}</span><span>{zl(m.fees_gross)}</span></div>
+      <div className="kv"><span>{t('Sold')}</span><strong>{t('{n} units', { n: Number(tot.units_sold) || 0 })} · {zl(tot.sales_gross)}</strong></div>
+      {unpriced > 0 ? <span className="muted small">{t('{n} units were sold without a recorded price, so they are not in the amount.', { n: unpriced })}</span> : null}
+      <div className="kv"><span>{t('Refunded')}</span><span>{zl(tot.refunds_gross)}</span></div>
+      <div className="kv"><span>{t('2ACE fees')}</span><span>{zl(tot.fees_gross)}</span></div>
       <button className="btn ghost small" style={{ alignSelf: 'flex-start' }} onClick={() => go('money')}>{t('Open Money')}</button>
     </div>
   );

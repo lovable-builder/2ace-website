@@ -103,10 +103,13 @@ describe('money tab', () => {
 
   it('the overview shows this month for the owner and opens the Money tab', async () => {
     signIn();
-    mockFetch({ ...baseRoutes(), 'POST /rest/v1/rpc/seller_money_months': () => [MONTHS[11]] });
+    mockFetch({ ...baseRoutes(), 'POST /rest/v1/rpc/seller_statement': (c) => ST({ from: c.body.p_from, to: c.body.p_to }) });
     const { user } = renderApp('/dashboard');
     await until(() => expect(text()).toContain('This month'));
-    expect(text()).toContain('Sold1 100,00 zł');
+    // Same totals as the Money tab: units and złoty, and why some units have no amount.
+    expect(text()).toContain('Sold3 units · 99,98 zł');
+    expect(text()).toContain('1 units were sold without a recorded price, so they are not in the amount.');
+    expect(text()).toContain('49,99 zł');
     await user.click(screen.getByRole('button', { name: 'Open Money' }));
     await until(() => expect(screen.getByRole('heading', { level: 1, name: 'Money' })).toBeInTheDocument());
   });

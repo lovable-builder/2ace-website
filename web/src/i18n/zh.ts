@@ -457,5 +457,6 @@ export const zh: Record<string, string> = {
   "{net} + {vat} VAT": "{net} + {vat} 增值税",
   "{n} refunds, incl. VAT": "{n} 笔退款，含增值税",
   "Sold lines without a recorded price: {n}. These are orders sent before prices were shared, or added by hand. They count as units sold, not in the sales amount.": "未记录价格的销售明细：{n}。这些是在共享价格之前发送或手动添加的订单。它们计入售出件数，不计入销售金额。",
+  "{n} units were sold without a recorded price, so they are not in the amount.": "{n} 件商品售出时没有记录价格，因此未计入金额。",
   "{n} units, incl. VAT": "{n} 件，含增值税",
 };
