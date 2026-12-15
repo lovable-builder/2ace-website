@@ -1,5 +1,5 @@
 // deno test supabase/functions/_shared/bridge.test.ts
-import { bearer, errorBody, routePath, statusFor, validReturnIdempotencyKey, validSku, validateReturnRequest } from './bridge.ts';
+import { bearer, errorBody, routePath, statusFor, validRefundIdempotencyKey, validReturnIdempotencyKey, validSku, validateRefundRequest, validateReturnRequest } from './bridge.ts';
 const assertEquals = (a: unknown, b: unknown) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); };
 
 Deno.test('routePath finds the API path under any prefix', () => {
@@ -57,4 +57,36 @@ Deno.test('return API validation rejects malformed references and lines', () => 
   assertEquals(validateReturnRequest({ ...valid, lines: [{ sku: 'ABC-1', qty: 1.5 }] }).ok, false);
   assertEquals(validateReturnRequest({ ...valid, lines: [{ sku: 'ABC-1', qty: 1 }, { sku: ' ABC-1 ', qty: 2 }] }).ok, false);
   assertEquals(validateReturnRequest({ ...valid, buyer: { ...valid.buyer, email: 'not-an-email' } }).ok, false);
+});
+
+Deno.test('refund API validation accepts the v1.3 payload and the exact idempotency key', () => {
+  const parsed = validateRefundRequest({
+    external_ref: 'RF-77', order_external_ref: 'WC-1801', refunded_at: '2026-12-15T10:00:00+01:00',
+    lines: [{ sku: ' ABC-1 ', qty: 1, line_gross: 49.99, line_net: 40.64, tax_percent: 23 }, { sku: 'ABC-2', line_gross: '5.00', tax_percent: '23' }],
+  });
+  assertEquals(parsed.ok, true);
+  if (parsed.ok) {
+    assertEquals(parsed.value.refunded_at, '2026-12-15T09:00:00.000Z');
+    assertEquals(parsed.value.lines, [{ sku: 'ABC-1', qty: 1, line_gross: 49.99, line_net: 40.64, tax_percent: 23 }, { sku: 'ABC-2', qty: 0, line_gross: 5, line_net: null, tax_percent: 23 }]);
+  }
+  assertEquals(validRefundIdempotencyKey('refund:RF-77', 'RF-77'), true);
+  assertEquals(validRefundIdempotencyKey('return:RF-77', 'RF-77'), false);
+  assertEquals(statusFor('refund_exceeds_order'), 422);
+});
+
+Deno.test('refund API validation rejects bad references, amounts and lines', () => {
+  const valid = { external_ref: 'RF-1', order_external_ref: 'WC-1', lines: [{ sku: 'ABC-1', qty: 1, line_gross: 10, tax_percent: 23 }] };
+  const bad = (patch: Record<string, unknown>) => assertEquals(validateRefundRequest({ ...valid, ...patch }).ok, false);
+  bad({ external_ref: 'WD-1' });
+  bad({ order_external_ref: '1' });
+  bad({ currency: 'EUR' });
+  bad({ refunded_at: 'yesterday' });
+  bad({ lines: [] });
+  bad({ lines: [{ sku: 'ABC-1', qty: 1, line_gross: -1, tax_percent: 23 }] });
+  bad({ lines: [{ sku: 'ABC-1', qty: 1, line_gross: 10.001, tax_percent: 23 }] });
+  bad({ lines: [{ sku: 'ABC-1', qty: 1, line_gross: 10, tax_percent: 123 }] });
+  bad({ lines: [{ sku: 'ABC-1', qty: 1, line_gross: 10, line_net: 11, tax_percent: 23 }] });
+  bad({ lines: [{ sku: 'ABC-1', qty: 1.5, line_gross: 10, tax_percent: 23 }] });
+  bad({ lines: [{ sku: 'ABC-1', qty: 1, tax_percent: 23 }] });
+  bad({ lines: [{ sku: 'ABC-1', qty: 1, line_gross: 1, tax_percent: 23 }, { sku: 'ABC-1', qty: 1, line_gross: 1, tax_percent: 23 }] });
 });

@@ -1,10 +1,10 @@
 // Bridge API: the door between 2ACE fulfilment and the 2acetech.pl Seller Hub (contract: docs/bridge/contract.md).
 // It has its own authentication (a pairing code once, then a bearer key per seller), so verify_jwt is off. The Supabase service key lives only
 // here, in function secrets. The organization is always taken from the key, never from the request.
-// B1: POST /v1/pair, GET /v1/connection, POST /v1/connection/rotate-key. B2: read-only products/stock. L5: listings, publish confirmations and shop events. B3: create/cancel/read orders. v1.2: POST /v1/returns creates an idempotent announced draft after shop-admin acceptance.
+// B1: POST /v1/pair, GET /v1/connection, POST /v1/connection/rotate-key. B2: read-only products/stock. L5: listings, publish confirmations and shop events. B3: create/cancel/read orders. v1.2: POST /v1/returns creates an idempotent announced draft after shop-admin acceptance. v1.3: order lines may carry the shop line totals and POST /v1/refunds records a shop refund (reporting only, no money moves).
 import { admin } from '../_shared/auth.ts';
 import { captureException } from '../_shared/monitor.ts';
-import { bearer, errorBody, routePath, statusFor, validReturnIdempotencyKey, validSku, validateReturnRequest } from '../_shared/bridge.ts';
+import { bearer, errorBody, routePath, statusFor, validRefundIdempotencyKey, validReturnIdempotencyKey, validSku, validateRefundRequest, validateReturnRequest } from '../_shared/bridge.ts';
 
 const out = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extra } });
@@ -128,6 +128,21 @@ Deno.serve(async (req) => {
         p_buyer: b.buyer,
         p_lines: b.lines,
       });
+      if (error) fromDb(error);
+      const replayed = (data as { duplicate?: boolean }).duplicate === true;
+      return out(data, replayed ? 200 : 201, replayed ? { 'Idempotency-Replayed': 'true' } : {});
+    }
+    if (req.method === 'POST' && path === '/refunds') {
+      const c = await authed(req);
+      let raw: unknown;
+      try { raw = await req.json(); } catch { throw new Fail('bad_json', 'The body is not valid JSON'); }
+      const parsed = validateRefundRequest(raw);
+      if (!parsed.ok) throw new Fail('validation_failed', `Invalid refund (${parsed.field})`);
+      if (!validRefundIdempotencyKey(req.headers.get('Idempotency-Key'), parsed.value.external_ref)) {
+        throw new Fail('validation_failed', 'Idempotency-Key must be refund:{external_ref}');
+      }
+      const b = parsed.value;
+      const { data, error } = await admin.rpc('bridge_create_refund', { p_conn: c.connection_id, p_external_ref: b.external_ref, p_order_external_ref: b.order_external_ref, p_refunded_at: b.refunded_at, p_lines: b.lines });
       if (error) fromDb(error);
       const replayed = (data as { duplicate?: boolean }).duplicate === true;
       return out(data, replayed ? 200 : 201, replayed ? { 'Idempotency-Replayed': 'true' } : {});
