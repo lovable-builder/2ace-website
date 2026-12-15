@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { errText, rest, rpc, signUrls } from '../lib/api';
+import { errText, rest, signUrls } from '../lib/api';
 import { useAccount } from './account';
 
 // Everything the dashboard shows about the customer's goods, read with their own token (row-level security filters it).
@@ -13,7 +13,6 @@ export type Order = {
 };
 export type Return = { id: string; ref: string; status: string; fee_mode: string | null; reason: string | null; order_id: string | null; created_at: string; buyer_name: string; buyer_city: string;
   return_lines: { qty: number; received_qty: number | null; grade: string | null; note: string | null; products: { sku: string; name: string } }[] | null };
-export type Charge = { at: string; kind: string; size_class?: string | null; note?: string | null; order_ref?: string | null; return_ref?: string | null; net: number; status: string };
 export type Change = { id?: string; status: 'pending' | 'rejected' | 'done'; summary?: string; decision_note?: string | null };
 
 export type WhData = {
@@ -28,10 +27,9 @@ export type WhData = {
   photoUrls: Record<string, string>;         // product photo path -> signed link
   orders: Order[];
   returns: Return[];
-  charges: Charge[];
 };
 
-const EMPTY: WhData = { loaded: false, err: '', inv: [], codes: {}, book: [], issues: {}, photos: {}, changes: {}, photoUrls: {}, orders: [], returns: [], charges: [] };
+const EMPTY: WhData = { loaded: false, err: '', inv: [], codes: {}, book: [], issues: {}, photos: {}, changes: {}, photoUrls: {}, orders: [], returns: [] };
 
 type Ctx = WhData & {
   reload: () => Promise<void>;
@@ -48,8 +46,8 @@ const WHY: Record<string, (d: { received_qty: number; expected_qty: number }) =>
   damaged: (d) => d.received_qty + ' damaged', unexpected: (d) => d.received_qty + ' not on the booking',
 };
 
-export async function loadWarehouse(orgId: string): Promise<WhData> {
-  const [inv, codes, book, dis, dmg, chg, orders, returns, charges] = await Promise.all([
+export async function loadWarehouse(): Promise<WhData> {
+  const [inv, codes, book, dis, dmg, chg, orders, returns] = await Promise.all([
     rest<InvRow[]>('v_inventory_by_product?select=product_id,sku,name,active,on_hand,available,unplaced,quarantined,incoming,photo_paths,internal_code,gtin&order=sku'),
     rest<{ product_id: string; barcode: string }[]>('product_barcodes?select=product_id,barcode'),
     rest<Booking[]>('inbound_bookings?select=id,ref,status,expected_date,carrier,tracking,notes,created_at,inbound_lines(product_id,expected_qty,products(sku,name)),inbound_boxes(code,units,box_no)&order=created_at.desc&limit=50'),
@@ -58,9 +56,8 @@ export async function loadWarehouse(orgId: string): Promise<WhData> {
     rest<{ id: string; entity_id: string; summary: string; status: string; decision_note: string | null }[]>('change_requests?select=id,entity_id,summary,status,decision_note&order=requested_at.desc&limit=200'),
     // the correction note needs a newer database; without it the orders still load, just without the note
     rest<Order[]>('orders?select=' + ORDER_COLS.replace('hold_reason,', 'hold_reason,details_request_note,') + '&order=created_at.desc&limit=100').catch(() => rest<Order[]>('orders?select=' + ORDER_COLS + '&order=created_at.desc&limit=100')),
-    // returns and charges need a newer database: until then they are simply empty
+    // returns need a newer database: until then they are simply empty
     rest<Return[]>('returns?select=id,ref,status,fee_mode,reason,order_id,created_at,buyer_name,buyer_city,return_lines(qty,received_qty,grade,note,products(sku,name))&order=created_at.desc&limit=100').catch(() => []),
-    rpc<Charge[]>('my_charges', { p_org: orgId }).catch(() => []),
   ]);
   const changes: Record<string, Change> = {};
   for (const c of chg) {   // newest first: keep the newest open or declined request per item
@@ -76,7 +73,7 @@ export async function loadWarehouse(orgId: string): Promise<WhData> {
   const [urls, photoUrls] = await Promise.all([signUrls('receiving', Object.values(byBooking).flat()), signUrls('products', inv.flatMap((p) => p.photo_paths || []))]);
   const photos: Record<string, string[]> = {};
   for (const k of Object.keys(byBooking)) photos[k] = byBooking[k].map((p) => urls[p]).filter(Boolean);
-  return { loaded: true, err: '', inv, codes: codeMap, book, issues, photos, changes, photoUrls, orders, returns: Array.isArray(returns) ? returns : [], charges: Array.isArray(charges) ? charges : [] };
+  return { loaded: true, err: '', inv, codes: codeMap, book, issues, photos, changes, photoUrls, orders, returns: Array.isArray(returns) ? returns : [] };
 }
 
 export function WarehouseProvider({ children }: { children: ReactNode }) {
@@ -88,7 +85,7 @@ export function WarehouseProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(async () => {
     const org = orgRef.current;
     if (!org) return;
-    try { const d = await loadWarehouse(org); if (orgRef.current === org) setData(d); window.dispatchEvent(new Event('warehouse-changed')); }   // the menu dots follow
+    try { const d = await loadWarehouse(); if (orgRef.current === org) setData(d); window.dispatchEvent(new Event('warehouse-changed')); }   // the menu dots follow
     catch (e) { setData((x) => ({ ...x, loaded: true, err: errText(e) })); }
   }, []);
   useEffect(() => {

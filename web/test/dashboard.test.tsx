@@ -219,19 +219,15 @@ describe('orders', () => {
 describe('returns', () => {
   const RET = (o: object) => ({ id: 'r1', ref: 'R-0001', status: 'announced', fee_mode: 'payg', reason: null, order_id: 'or4', created_at: '2026-10-02T10:00:00Z', buyer_name: 'Jan Kowalski', buyer_city: 'Warszawa', return_lines: [{ qty: 1, received_qty: null, grade: null, note: null, products: { sku: 'MUG-BLUE', name: 'Blue mug' } }], ...o });
 
-  it('a graded return says what came back and mentions the fee; charges are listed before VAT with their status', async () => {
-    app('/dashboard/returns', {
+  it('a graded return says what came back and mentions the fee; fees are on the Money tab', async () => {
+    const { user } = app('/dashboard/returns', {
       'GET /rest/v1/returns': () => [RET({ status: 'graded', return_lines: [{ qty: 2, received_qty: 1, grade: 'A', note: null, products: { sku: 'MUG-BLUE', name: 'Blue mug' } }, { qty: 1, received_qty: 1, grade: 'C', note: 'cracked', products: { sku: 'MUG-RED', name: 'Red mug' } }] })],
-      'POST /rest/v1/rpc/my_charges': () => [{ at: '2026-10-03T10:00:00Z', kind: 'return_handling', size_class: 'S', note: null, return_ref: 'R-0001', net: 9, status: 'pending' }, { at: '2026-10-01T10:00:00Z', kind: 'label', size_class: null, note: null, order_ref: 'O-0001', net: 14.5, status: 'paid' }],
     });
     await until(() => expect(text()).toContain('R-0001'));
     expect(text()).toContain('MUG-BLUE: 1 back on your shelf. MUG-RED: 1 set aside (damaged, not sellable): cracked. A handling fee for this return is on your next invoice.');
     for (const b of ['New return', 'Cancel']) expect(screen.queryByRole('button', { name: b })).toBeNull();   // read-only: 2ACE creates and processes returns
-    expect(text()).toContain('Return handling fee (class S) · R-0001');
-    expect(text()).toContain('9,00 zł + VAT · On your next invoice');
-    expect(text()).toContain('Shipping label · O-0001');
-    expect(text()).toMatch(/14,50 zł \+ VAT · Paid/);
-    expect(text().toLowerCase()).not.toMatch(/markup|margin|cost price/);
+    await user.click(screen.getByRole('button', { name: 'Open Money' }));
+    expect(where).toBe('/dashboard/money');
   });
 });
 
@@ -431,13 +427,13 @@ describe('contact and navigation', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('the team tab explains and offers to ask for access; every tab has a link', async () => {
-    const { user } = app('/dashboard/team');
-    await until(() => expect(text()).toContain('You are the account owner (owner@acme.pl).'));
-    await user.click(screen.getByRole('button', { name: 'Ask for team access' }));
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  it('every tab has a link, and Contact us opens the form', async () => {
+    const { user } = app('/dashboard');
+    await until(() => expect(text()).toContain('Acme'));
     const nav = screen.getByRole('navigation', { name: 'Dashboard' });
-    expect(within(nav).getAllByRole('link').map((l) => l.textContent?.replace('New', ''))).toEqual(['Overview', 'Inbound', 'Products', 'Listings', 'Inventory', 'Orders', 'Returns', 'Approvals', 'Storefront', 'Team', 'Help and user guide']);
+    expect(within(nav).getAllByRole('link').map((l) => l.textContent?.replace('New', ''))).toEqual(['Overview', 'Inbound', 'Products', 'Listings', 'Inventory', 'Orders', 'Returns', 'Money', 'Approvals', 'Help and user guide']);
+    await user.click(within(nav).getByRole('button', { name: 'Contact us' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
   it('signed out, the dashboard sends to login and comes back to the same tab', async () => {

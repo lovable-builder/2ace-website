@@ -28,6 +28,9 @@ export function keys() {
       }
     }
   }
+  // the money statement module shared with the staff screens (../assets/money/statement.js): its LABELS list
+  const st = fs.readFileSync(path.join(SRC, '..', '..', 'assets', 'money', 'statement.js'), 'utf8').match(/export const LABELS = \[([\s\S]*?)\];/);
+  if (st) for (const s of st[1].matchAll(/(['"])((?:\\.|(?!\1).)*)\1/g)) out.add(unquote(s[1], s[2]));
   return [...out].filter((k) => k.trim() !== '').sort();
 }
 

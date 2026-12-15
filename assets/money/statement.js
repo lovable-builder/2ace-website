@@ -157,8 +157,10 @@ export function zip(files) {
 // ---------- PDF (A4), with the company header, the summary, fees by type and every line ----------
 // deps (for tests): { PDFLib, fontkit, regular, bold } where regular and bold are the font bytes.
 export async function toPdf(st, t = id, deps = {}) {
-  const PDFLib = deps.PDFLib || (await import(/* @vite-ignore */ '/assets/vendor/pdf-lib.1.17.1.esm.min.js'));
-  if (!deps.fontkit && !globalThis.fontkit) await import(/* @vite-ignore */ '/assets/vendor/fontkit.1.1.1.umd.min.js');
+  // Paths held in variables, so the app's bundler leaves them alone: the browser loads them from the site only when a PDF is made.
+  const PDF_LIB = '/assets/vendor/pdf-lib.1.17.1.esm.min.js', FONTKIT = '/assets/vendor/fontkit.1.1.1.umd.min.js';
+  const PDFLib = deps.PDFLib || (await import(/* @vite-ignore */ PDF_LIB));
+  if (!deps.fontkit && !globalThis.fontkit) await import(/* @vite-ignore */ FONTKIT);
   const fontkit = deps.fontkit || globalThis.fontkit;
   const fetchBytes = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error('Could not load ' + u); return new Uint8Array(await r.arrayBuffer()); };
   const [regBytes, boldBytes] = await Promise.all([deps.regular || fetchBytes('/assets/fonts/NotoSans-Regular.ttf'), deps.bold || fetchBytes('/assets/fonts/NotoSans-Bold.ttf')]);
