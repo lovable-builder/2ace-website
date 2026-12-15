@@ -5,9 +5,13 @@
 // numbered markers, so "Hi <a href=..>there</a>" is the key "Hi <0>there</0>" and its translation can move the link.
 // Blocks containing an element with an id (scripts update those) are translated text node by text node instead.
 // Text that scripts write later is translated as it appears; "{name}" in a key matches any text there.
+// Arabic (right to left) is on only the pages that list it, <html data-i18n-langs="ar">; on the others it stays English.
 // The catalogues are assets/i18n/<lang>.json; scripts/i18n-site.mjs lists every key and tests/ui/i18n.test.mjs checks them.
 (function () {
-  var LANGS = { en: 'English', pl: 'Polski', zh: '中文' };
+  var LANGS = { en: 'English', pl: 'Polski', zh: '中文', ar: 'العربية' };
+  var OPT_IN = { ar: 1 };   // languages that only some pages have (the page lists them in data-i18n-langs)
+  var pageLangs = ((document.documentElement && document.documentElement.getAttribute('data-i18n-langs')) || '').split(/\s+/);
+  var offered = function (l) { return !OPT_IN[l] || pageLangs.indexOf(l) >= 0; };
   var STORE = 'ace_lang';
   var INLINE = /^(A|ABBR|B|BDI|BR|CITE|CODE|DFN|EM|I|IMG|KBD|MARK|Q|S|SAMP|SMALL|SPAN|STRONG|SUB|SUP|TIME|U|VAR|WBR)$/;
   var VOID = /^(BR|IMG|WBR)$/;
@@ -22,11 +26,12 @@
     var s = store(STORE);
     if (s && LANGS[s]) return s;
     var n = String((navigator && navigator.language) || 'en').toLowerCase();
-    return n.indexOf('pl') === 0 ? 'pl' : n.indexOf('zh') === 0 ? 'zh' : 'en';
+    return n.indexOf('pl') === 0 ? 'pl' : n.indexOf('zh') === 0 ? 'zh' : n.indexOf('ar') === 0 ? 'ar' : 'en';
   }
 
   var collecting = !!window.ACE_I18N_COLLECT;   // scripts/i18n-site.mjs: gather the keys instead of translating
   var lang = collecting ? 'en' : pick();
+  if (!offered(lang) && !collecting) lang = 'en';   // the choice is kept (localStorage); this page just has no such language
   var cat = {}, patterns = [], keys = collecting ? {} : null, missing = {};
   var done = new WeakMap();   // element or text node -> the text we last wrote, so our own changes are not looked up again
 
@@ -142,6 +147,7 @@
     if (el.nodeType === 3) { if (el.parentNode && el.parentNode.nodeType === 1 && !skipped(el.parentNode)) doText(el); return; }
     if (el.nodeType !== 1 || el.getAttribute('translate') === 'no' || el.hasAttribute('data-i18n-skip')) return;
     if (el.nodeName === 'SELECT') { doAttrs(el); for (var s = 0; s < el.options.length; s++) doAttrs(el.options[s]); return; }
+    if (el.nodeName === 'TEXTAREA') { doAttrs(el); return; }   // its text is the visitor's; its placeholder is ours
     if (skipped(el)) return;
     doAttrs(el);
     if (el.childNodes.length > 1 && isBlock(el)) {
@@ -176,7 +182,7 @@
     var host = document.querySelector('[data-lang-switch]') || document.querySelector('header nav') || document.querySelector('header .nav') || document.querySelector('header');
     var sel = document.createElement('select');
     sel.className = 'ace-lang'; sel.setAttribute('aria-label', 'Language'); sel.setAttribute('translate', 'no');
-    for (var k in LANGS) { var o = document.createElement('option'); o.value = k; o.text = LANGS[k]; if (k === lang) o.selected = true; sel.appendChild(o); }
+    for (var k in LANGS) { if (!offered(k)) continue; var o = document.createElement('option'); o.value = k; o.text = LANGS[k]; if (k === lang) o.selected = true; sel.appendChild(o); }
     sel.onchange = function () { setLang(sel.value); };
     if (!host) { sel.className += ' ace-lang-float'; document.body.appendChild(sel); }
     else host.appendChild(sel);
@@ -194,6 +200,15 @@
   var css = '.ace-lang{font:inherit;font-size:13px;line-height:1.2;margin-left:14px;padding:4px 6px;border:1px solid rgba(128,128,128,.4);border-radius:4px;background:transparent;color:inherit;cursor:pointer;vertical-align:baseline}'
     + '[data-lang-switch] .ace-lang{margin-left:0}.ace-lang option{color:#0B0C0E;background:#fff}.ace-lang-float{position:fixed;right:12px;bottom:12px;z-index:50;margin:0;background:#F5F4F1;color:#0B0C0E}'
     + 'html.ace-i18n-wait body{visibility:hidden}';
+
+  // Arabic: the right-to-left stylesheet and an Arabic typeface, loaded with the page (not by the catalogue).
+  var rtlReady = Promise.resolve();
+  function rtlAssets() {
+    var h = document.head || document.documentElement;
+    var a = document.createElement('link'); a.rel = 'stylesheet'; a.href = '/assets/css/rtl.css'; h.appendChild(a);
+    rtlReady = new Promise(function (res) { a.onload = a.onerror = res; setTimeout(res, 3000); });
+    var f = document.createElement('link'); f.rel = 'stylesheet'; f.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap'; h.appendChild(f);
+  }
 
   var ready, observer = null;
   function observe() {
@@ -218,12 +233,14 @@
   } else {
     var root = document.documentElement;
     root.lang = lang === 'zh' ? 'zh-Hans' : lang;
+    if (lang === 'ar') { root.dir = 'rtl'; rtlAssets(); }
     root.classList.add('ace-i18n-wait');
     var reveal = function () { root.classList.remove('ace-i18n-wait'); };
     var timer = setTimeout(reveal, 4000);   // a slow or failed download shows the English page rather than nothing
     var load = fetch('/assets/i18n/' + lang + '.json', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
     ready = new Promise(function (resolve) {
       load.then(function (c) { cat = c; compile(); }, function (e) { if (window.aceReport) window.aceReport(e); })
+        .then(function () { return rtlReady; })
         .then(function () { onDom(function () { translateHead(); walk(document.body); labelSwitcher(); showNotes(); observe(); clearTimeout(timer); reveal(); resolve(); }); });
     });
   }

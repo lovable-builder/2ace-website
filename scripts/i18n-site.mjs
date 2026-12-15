@@ -4,6 +4,7 @@
 //
 //   node scripts/i18n-site.mjs              summary: keys, missing and unused translations per language
 //   node scripts/i18n-site.mjs --missing pl the keys Polish still lacks, as JSON (fill them in assets/i18n/pl.json)
+//   node scripts/i18n-site.mjs --merge ar file.json   add translations from a JSON file {english: translation}, checking links and placeholders
 //   node scripts/i18n-site.mjs --sort       rewrite the catalogues sorted by key, without unused entries
 // Needs `npm install` once inside tests/ (for jsdom). After changing a page, run this and translate what is missing.
 import fs from 'node:fs';
@@ -13,18 +14,31 @@ const root = new URL('../', import.meta.url);
 const require = createRequire(new URL('tests/package.json', root));
 const { JSDOM } = require('jsdom');
 
-export const LANGS = ['pl', 'zh'];
+export const LANGS = ['pl', 'zh', 'ar'];
+
+// A language may cover only some pages. Arabic starts with the main sales pages: the pages in SCOPE.ar.pages get an Arabic
+// catalogue and switch to right-to-left (they carry data-i18n-langs="ar" on <html>); the other pages stay English.
+// A language not listed here covers every page.
+export const SCOPE = {
+  ar: {
+    pages: ['index.html', 'fulfillment-poland.html', 'sell-in-poland.html', 'china-to-europe.html', 'calculator.html', 'quote.html', 'about.html'],
+    dynamic: ['index', 'calculator', 'quote', 'menu'],
+  },
+};
 export const PAGES = [
   'index.html', 'about.html', 'calculator.html', 'fulfillment-poland.html', 'china-to-europe.html', 'sell-in-poland.html', 'quote.html', 'help.html', 'privacy.html', 'terms.html', 'login.html', 'account.html',
   ...fs.readdirSync(new URL('news/', root)).filter((f) => f.endsWith('.html')).sort().map((f) => 'news/' + f),
 ];
 
 // Text the pages' scripts write after loading. {name} stands for a value filled in at runtime.
-export const DYNAMIC = [
+export const DYNAMIC_BY = {
+  index: [
   // index.html: loader, signed-in greeting, contact form
   'LOADING {pct}%', 'READY', 'Dashboard', 'Welcome', 'Welcome, {name}',
   'Please add your name and a valid email.', 'Sending...', 'Sent', 'Sent. We reply from hello@2ace.pl within one working day.',
   'Could not send. Please try again or email hello@2ace.pl.',
+  ],
+  login: [
   // login.html
   'Create your account', 'Welcome back', 'One account for your plan, stock, orders and billing.', 'Log in to see your plan, stock and orders.',
   'Wrong email or password.', 'Please confirm your email first. Check your inbox for the link.', 'That email already has an account. Try logging in.',
@@ -33,11 +47,15 @@ export const DYNAMIC = [
   'Select your voivodeship.', 'Creating account...', 'Check your inbox. We sent a confirmation link to {email}.',
   'Type your email above first, then click Forgot password.', 'If that email has an account, a reset link is on its way.',
   'Use at least 8 characters.', 'Password updated. Taking you to your dashboard...',
+  ],
+  countries: [
   // countries.js (login and account): the country list and tax number labels
   'Select country', 'Select voivodeship', 'Tax / VAT number', 'Poland', 'Germany', 'Czechia', 'Slovakia', 'Lithuania', 'Netherlands',
   'France', 'Italy', 'Spain', 'Ukraine', 'Türkiye', 'United Kingdom', 'United States', 'China', 'United Arab Emirates', 'Other country',
   'PVM code (VAT)', 'EDRPOU code', 'Vergi No (tax ID)', 'VAT / Company No.', 'Unified Social Credit Code', 'TRN (tax ID)',
   'Business registration number', 'Registration number',
+  ],
+  account: [
   // account.html
   'Signed in as {email}', 'Company created. You can now upload a logo.', 'Could not create company: {error}', 'Could not load invoices: {error}',
   'Could not process the image', 'Could not remove the logo.', 'Could not save: {error}', 'Could not upload: {error}', 'Enter the company name.',
@@ -49,13 +67,21 @@ export const DYNAMIC = [
   'That file is not a valid image', 'That file is too large. Pick one under 4 MB.', 'Uploading...', 'Use a PNG, JPG or WebP image.',
   'Subscription: {status}', 'Subscription: {status} · renews {date}', 'Subscription: {status} · ends {date}',
   'active', 'trialing', 'past_due', 'canceled', 'unpaid', 'incomplete', 'paid', 'open', 'void', 'View',
+  ],
+  calculator: [
   // calculator.html
   "Calculating…", "Each further item in the same return: +{extra} PLN", "Checking live storage pricing. Net of VAT.", "Contact us for storage planning", "Contact us to plan storage", "Contact us to plan this quantity", "Enter a valid quantity", "Estimated range, net of VAT. Final quote in writing.", "Live estimate unavailable", "The pricing service is not reachable. Request a firm written quote for current pricing.", "Online estimates support up to 100,000 units per line. Use the contact form below for larger quantities.", "This quantity is above the self-service capacity estimate. Use the contact form below and we will help plan the space and timing.", "Use a non-negative whole number for each carton or pallet quantity.", "Sending…", "Sent. We will contact you to plan the storage required.", "Sent. We will reply with a firm quote.", "You use {pct}% of usable storage", "{low}–{high} PLN/month", "from {price} PLN per order", "XS {xs} · S {s} · M {m} · L {l} PLN · +{extra} PLN per extra item", "{price} PLN per unit", "Pallet dispatch {pallet} PLN · heavy items +{heavy} PLN", "{price} PLN per order", "from {price} PLN per return", "{price} PLN with inspection", "{price} PLN per pallet", "{price} PLN per carton", "{price} PLN per hour", "EU pallets · 120 × 80 cm", "Cartons on shelves", "Qty", "Pallet height cm", "L cm", "W cm", "H cm", "Remove line",
+  ],
+  quote: [
   // quote.html
   'Please fill in the fields marked with *.',
+  ],
+  menu: [
   // the language menu
   'Language',
-];
+  ],
+};
+export const DYNAMIC = Object.values(DYNAMIC_BY).flat();
 
 const I18N_JS = fs.readFileSync(new URL('assets/i18n.js', root), 'utf8');
 
@@ -72,10 +98,11 @@ export function pageKeys(file) {
   return keys;
 }
 
-export function allKeys() {
+export function allKeys(lang) {
+  const sc = lang && SCOPE[lang];
   const by = new Map();
-  for (const f of PAGES) for (const k of pageKeys(f)) if (!by.has(k)) by.set(k, f);
-  for (const k of DYNAMIC) if (!by.has(k)) by.set(k, 'script');
+  for (const f of sc ? sc.pages : PAGES) for (const k of pageKeys(f)) if (!by.has(k)) by.set(k, f);
+  for (const g of sc ? sc.dynamic : Object.keys(DYNAMIC_BY)) for (const k of DYNAMIC_BY[g]) if (!by.has(k)) by.set(k, 'script');
   return by;
 }
 
@@ -83,25 +110,35 @@ export const catalogPath = (l) => new URL('assets/i18n/' + l + '.json', root);
 export const readCatalog = (l) => (fs.existsSync(catalogPath(l)) ? JSON.parse(fs.readFileSync(catalogPath(l), 'utf8')) : {});
 
 if (import.meta.url === new URL(process.argv[1], 'file://').href) {
-  const keys = allKeys();
   const arg = process.argv[2];
   if (arg === '--missing') {
-    const cat = readCatalog(process.argv[3]);
+    const cat = readCatalog(process.argv[3]), keys = allKeys(process.argv[3]);
     const out = {};
     for (const [k, f] of keys) if (!cat[k]) (out[f] ??= []).push(k);
     console.log(JSON.stringify(out, null, 1));
   } else if (arg === '--keys') {
-    console.log(JSON.stringify(Object.fromEntries(keys), null, 1));
+    console.log(JSON.stringify(Object.fromEntries(allKeys(process.argv[3])), null, 1));
+  } else if (arg === '--merge') {
+    const l = process.argv[3], add = JSON.parse(fs.readFileSync(process.argv[4], 'utf8')), keys = allKeys(l), cat = readCatalog(l);
+    const marks = (x) => (x.match(/<\/?\d+\/?>|\{\w+\}/g) || []).sort().join(' ');
+    let n = 0; const bad = [];
+    for (const [k, v] of Object.entries(add)) {
+      if (!keys.has(k)) { bad.push('not a key: ' + k); continue; }
+      if (typeof v !== 'string' || !v.trim() || marks(k) !== marks(v)) { bad.push('links/placeholders differ: ' + k); continue; }
+      cat[k] = v; n++;
+    }
+    fs.writeFileSync(catalogPath(l), JSON.stringify(cat, null, 1) + '\n');
+    console.log('merged ' + n + ', rejected ' + bad.length); bad.forEach((b) => console.log('  ' + b));
   } else if (arg === '--sort') {
     for (const l of LANGS) {
       const cat = readCatalog(l), out = {};
-      for (const k of [...keys.keys()].sort()) if (cat[k]) out[k] = cat[k];
+      for (const k of [...allKeys(l).keys()].sort()) if (cat[k]) out[k] = cat[k];
       fs.writeFileSync(catalogPath(l), JSON.stringify(out, null, 1) + '\n');
     }
   } else {
-    console.log(keys.size + ' keys on ' + PAGES.length + ' pages');
+    console.log(allKeys().size + ' keys on ' + PAGES.length + ' pages');
     for (const l of LANGS) {
-      const cat = readCatalog(l);
+      const keys = allKeys(l), cat = readCatalog(l);
       const missing = [...keys.keys()].filter((k) => !cat[k]), unused = Object.keys(cat).filter((k) => !keys.has(k));
       console.log(l + ': ' + missing.length + ' missing, ' + unused.length + ' unused');
     }

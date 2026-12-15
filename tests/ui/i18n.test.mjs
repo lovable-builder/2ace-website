@@ -14,7 +14,7 @@ const keys = allKeys();
 ok('the pages have text to translate', keys.size > 500, String(keys.size));
 const marks = (s) => (s.match(/<\/?\d+\/?>|\{\w+\}/g) || []).sort().join(' ');
 for (const l of LANGS) {
-  const cat = readCatalog(l);
+  const cat = readCatalog(l), keys = allKeys(l);   // Arabic covers only the sales pages (SCOPE in scripts/i18n-site.mjs)
   const missing = [...keys.keys()].filter((k) => typeof cat[k] !== 'string' || !cat[k].trim());
   ok(l + ': every text is translated (node scripts/i18n-site.mjs --missing ' + l + ')', missing.length === 0, missing.length + ' missing, e.g. ' + JSON.stringify(missing.slice(0, 3)));
   const unused = Object.keys(cat).filter((k) => !keys.has(k));
@@ -80,10 +80,30 @@ const tick = (w) => new Promise((r) => w.setTimeout(r, 0));
   ok('a failed download shows the English page instead of a blank one', w.document.querySelector('h1').textContent === 'Hello' && !w.document.documentElement.classList.contains('ace-i18n-wait'));
 }
 
+// ---- Arabic: right to left, only on the pages that list it ----
+{
+  const body = '<header><nav><a href="/">Home</a></nav></header><h1>Hello</h1>';
+  const AR = { Hello: 'مرحبا', Language: 'اللغة' };
+  const mk = async (htmlAttr) => {
+    const dom = new JSDOM('<!DOCTYPE html><html lang="en"' + htmlAttr + '><head><title>Test page</title></head><body>' + body + '</body></html>', { url: 'https://2ace.pl/x', runScripts: 'outside-only' });
+    const w = dom.window, fetched = [];
+    w.localStorage.setItem('ace_lang', 'ar');
+    w.fetch = (u) => { fetched.push(u); return Promise.resolve({ ok: true, json: () => Promise.resolve(AR) }); };
+    w.eval(src); await w.aceI18n.ready;
+    return { w, d: w.document, fetched };
+  };
+  const on = await mk(' data-i18n-langs="ar"');
+  ok('arabic: a page that lists it is translated, right to left, with lang="ar"', on.d.querySelector('h1').textContent === 'مرحبا' && on.d.documentElement.dir === 'rtl' && on.d.documentElement.lang === 'ar', on.d.documentElement.dir);
+  ok('arabic: loads its own stylesheet and offers the language in the menu', !!on.d.querySelector('link[href="/assets/css/rtl.css"]') && [...on.d.querySelectorAll('select.ace-lang option')].some((o) => o.value === 'ar'));
+  const off = await mk('');
+  ok('arabic: a page that does not list it stays English and left to right, and does not offer it', off.d.querySelector('h1').textContent === 'Hello' && !off.d.documentElement.dir && off.fetched.length === 0 && ![...off.d.querySelectorAll('select.ace-lang option')].some((o) => o.value === 'ar'), String(off.fetched));
+  ok('arabic: the choice is kept for the pages that have it', off.w.localStorage.getItem('ace_lang') === 'ar');
+}
+
 // ---- real pages with the real catalogues ----
 for (const l of LANGS) {
-  const cat = readCatalog(l);
-  for (const f of ['about.html', 'privacy.html', 'news/index.html']) {
+  const cat = readCatalog(l), keys = allKeys(l);
+  for (const f of l === 'ar' ? ['about.html', 'fulfillment-poland.html', 'quote.html'] : ['about.html', 'privacy.html', 'news/index.html', 'quote.html']) {
     const html = fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/<script\b[\s\S]*?<\/script>/g, '');
     const dom = new JSDOM(html, { url: 'https://2ace.pl/' + f, runScripts: 'outside-only' });
     const w = dom.window; w.localStorage.setItem('ace_lang', l);

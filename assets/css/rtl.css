@@ -1,0 +1,14 @@
+/* Arabic (right to left). Loaded by assets/i18n.js on the pages that offer Arabic, together with the Noto Sans Arabic font.
+   The page layouts are flex and grid, so they mirror by themselves once <html dir="rtl"> is set; this file only fixes what
+   does not: the typeface, letter-spacing (it breaks Arabic joining), text that is always left to right, and a few offsets. */
+html[dir="rtl"] body, html[dir="rtl"] body * { font-family: "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif !important; letter-spacing: 0 !important; }
+html[dir="rtl"] body { text-transform: none; }
+html[dir="rtl"] body * { text-transform: none !important; }
+/* phone numbers, e-mail addresses, tax numbers and prices keep their left-to-right order inside an Arabic line */
+html[dir="rtl"] a[href^="tel:"], html[dir="rtl"] a[href^="mailto:"], html[dir="rtl"] input[type="email"], html[dir="rtl"] input[type="tel"], html[dir="rtl"] input[type="url"] { direction: ltr; unicode-bidi: isolate; }
+html[dir="rtl"] input[type="email"], html[dir="rtl"] input[type="tel"], html[dir="rtl"] input[type="url"] { text-align: right; }
+html[dir="rtl"] .ace-lang { margin-left: 0; margin-right: 14px; }
+/* header links must not wrap word by word (the Arabic labels are longer than the English ones) */
+html[dir="rtl"] header nav a, html[dir="rtl"] header a { white-space: nowrap; }
+html[dir="rtl"] header nav { flex-shrink: 0; gap: 18px; }
+html[dir="rtl"] input[placeholder^="http"], html[dir="rtl"] input[placeholder^="+"] { direction: ltr; text-align: right; }
