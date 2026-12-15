@@ -1,17 +1,10 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { withMonitoring } from '../_shared/monitor.ts';
 import { corsHeaders, json } from '../_shared/cors.ts';
+import { makeLimiter } from '../_shared/rateLimit.ts';
 import { calculateStorage, type BoxLine, type StorageSettings } from '../_shared/storagePricing.ts';
 
-// Best-effort per-instance limit: 60 estimates a minute per client address.
-const hits = new Map<string, { n: number; t: number }>();
-function limited(req: Request) {
-  const ip = (req.headers.get('x-forwarded-for') ?? '').split(',')[0].trim() || 'unknown', now = Date.now();
-  if (hits.size > 5000) for (const [k, v] of hits) if (now - v.t > 60000) hits.delete(k);
-  const h = hits.get(ip);
-  if (!h || now - h.t > 60000) { hits.set(ip, { n: 1, t: now }); return false; }
-  return ++h.n > 60;
-}
+const limited = makeLimiter(60); // 60 estimates a minute per client address
 
 Deno.serve(withMonitoring('storage-quote', async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(req) });
