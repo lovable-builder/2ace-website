@@ -1,4 +1,4 @@
-import { el, clear, table, pill, modal, toast, kv, fmtDate, field } from './ui.js';
+import { el, clear, table, pill, modal, toast, kv, fmtDate, field, loading, failure } from './ui.js';
 import { rpc, canAct, loadOrgs, orgName, orgSelect, guarded } from './wms.js';
 
 // Returns: goods coming back to the warehouse. The customer announces a return and issues the label; here the parcel is received (weight and longest side
@@ -38,11 +38,11 @@ function newReturn(ctx, orgs, after) {
 
 export async function render(ctx, root, params) {
   if (params && params[0]) return detail(ctx, root, params[0]);
-  clear(root).append(el('h1', { text: 'Returns' }), el('p', { class: 'muted', text: 'Loading…' }));
+  clear(root).append(el('h1', { text: 'Returns' }), loading());
   const orgs = await loadOrgs(ctx);
   let tab = 'todo'; const holder = el('div'), tabs = el('div', { class: 'row' });
   const { data, error } = await ctx.sb.from('returns').select('*, return_lines(qty, products(sku))').order('created_at', { ascending: false }).limit(300);
-  if (error) return clear(root).append(el('h1', { text: 'Returns' }), el('p', { class: 'err', text: error.message }));
+  if (error) return clear(root).append(el('h1', { text: 'Returns' }), failure(error));
   const all = data || [];
   const sets = { todo: (r) => ['announced', 'label_issued', 'received'].includes(r.status), done: (r) => r.status === 'graded', cancelled: (r) => r.status === 'cancelled' };
   const show = () => {
@@ -58,7 +58,7 @@ export async function render(ctx, root, params) {
 }
 
 async function detail(ctx, root, id) {
-  clear(root).append(el('p', { class: 'muted', text: 'Loading…' }));
+  clear(root).append(loading());
   const orgs = await loadOrgs(ctx);
   const [rt, ln, sh, ch] = await Promise.all([
     ctx.sb.from('returns').select('*').eq('id', id).maybeSingle(),

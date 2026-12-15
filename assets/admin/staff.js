@@ -1,8 +1,8 @@
-import { el, clear, table, statusPill, pill, field, fmtDate, toast, confirmBox } from './ui.js';
+import { el, clear, table, statusPill, pill, field, fmtDate, toast, confirmBox, loading } from './ui.js';
 
 const ROLE_HELP = { admin: 'Everything, including staff and billing changes', support: 'Customers and requests', warehouse: 'Stock, inbound, orders, returns (tools arrive in phase B)' };
 export async function render(ctx, root) {
-  clear(root).append(el('h1', { text: 'Staff' }), el('p', { class: 'muted', text: 'Loading…' }));
+  clear(root).append(el('h1', { text: 'Staff' }), loading());
   let staff;
   try { staff = (await ctx.api('staff.list')).staff; } catch (e) { return clear(root).append(el('h1', { text: 'Staff' }), el('p', { class: 'err', text: e.message })); }
   const email = el('input', { type: 'email', placeholder: 'colleague@company.com', class: 'grow' });

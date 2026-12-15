@@ -13,6 +13,9 @@ export function el(tag, attrs, ...kids) {
   return e;
 }
 export const clear = (n) => { while (n.firstChild) n.removeChild(n.firstChild); return n; };
+// The two lines every screen shows while it loads and when a read fails.
+export const loading = () => el('p', { class: 'muted', text: 'Loading…' });
+export const failure = (error) => el('p', { class: 'err', text: error.message });
 export const fmtDate = (d) => (d ? new Date(d).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-');
 export const fmtDay = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '-');
 export const zl = (n) => (n == null ? '-' : String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' zł');

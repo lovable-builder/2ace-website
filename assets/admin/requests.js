@@ -1,9 +1,9 @@
-import { el, clear, table, statusPill, pill, fmtDate, field, toast } from './ui.js';
+import { el, clear, table, statusPill, pill, fmtDate, field, toast, loading } from './ui.js';
 
 const STATUSES = ['new', 'open', 'waiting', 'resolved'];
 export async function render(ctx, root, params) {
   if (params && params[0]) return detail(ctx, root, params[0]);
-  clear(root).append(el('h1', { text: 'Requests' }), el('p', { class: 'muted', text: 'Loading…' }));
+  clear(root).append(el('h1', { text: 'Requests' }), loading());
   const { data, error } = await ctx.sb.from('requests').select('id, subject, requester_name, requester_email, source, status, priority, assignee, last_message_at, organizations(name)').order('last_message_at', { ascending: false }).limit(500);
   if (error) return clear(root).append(el('h1', { text: 'Requests' }), el('p', { class: 'err', text: 'Could not load: ' + error.message }));
   const who = (id) => (ctx.staff.find((s) => s.user_id === id) || {}).email || '';
@@ -26,7 +26,7 @@ export async function render(ctx, root, params) {
 }
 
 async function detail(ctx, root, id) {
-  clear(root).append(el('p', { class: 'muted', text: 'Loading…' }));
+  clear(root).append(loading());
   const [r, m] = await Promise.all([
     ctx.sb.from('requests').select('*, organizations(id, name)').eq('id', id).maybeSingle(),
     ctx.sb.from('request_messages').select('*').eq('request_id', id).order('created_at'),

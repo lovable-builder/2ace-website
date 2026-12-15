@@ -1,4 +1,4 @@
-import { el, clear, table, pill, field, modal, toast, kv, fmtDate, confirmBox } from './ui.js';
+import { el, clear, table, pill, field, modal, toast, kv, fmtDate, confirmBox, loading, failure } from './ui.js';
 import { orderStepper } from './journey.js';
 import { carrierBadge } from './carriers.js';
 import { showWarehouseAnimation } from './warehouse-animation.js';
@@ -11,7 +11,7 @@ const OPEN = ['new', 'held', 'allocated', 'picking', 'packed'];
 
 export async function render(ctx, root, params) {
   if (params && params[0]) return detail(ctx, root, params[0]);
-  clear(root).append(el('h1', { text: 'Orders' }), el('p', { class: 'muted', text: 'Loading…' }));
+  clear(root).append(el('h1', { text: 'Orders' }), loading());
   const orgs = await loadOrgs(ctx);
   const st = el('select', {}, el('option', { value: 'open', text: 'Open orders' }), el('option', { value: 'held', text: 'On hold' }), el('option', { value: '', text: 'All' }), ['allocated', 'picking', 'packed', 'shipped', 'cancelled'].map((s) => el('option', { value: s, text: LABEL[s] })));
   const cust = orgSelect(orgs, '', 'All customers'), holder = el('div');
@@ -19,7 +19,7 @@ export async function render(ctx, root, params) {
     let q = ctx.sb.from('orders').select('*, order_lines(qty)').order('created_at', { ascending: false }).limit(300);
     if (st.value === 'open') q = q.in('status', OPEN); else if (st.value) q = q.eq('status', st.value);
     if (cust.value) q = q.eq('org_id', cust.value);
-    const { data, error } = await q; if (error) return clear(holder).append(el('p', { class: 'err', text: error.message }));
+    const { data, error } = await q; if (error) return clear(holder).append(failure(error));
     clear(holder).append(table([
       { label: 'Order', render: (o) => el('strong', { text: o.ref }) }, { label: 'Customer', render: (o) => orgName(orgs, o.org_id) }, { label: 'Their ref', render: (o) => o.external_ref || '-' },
       { label: 'Ship to', render: (o) => `${o.ship_name}, ${o.ship_city} ${o.ship_country}` }, { label: 'Units', render: (o) => String(o.order_lines.reduce((s, l) => s + l.qty, 0)) },
@@ -52,7 +52,7 @@ export async function render(ctx, root, params) {
 }
 
 async function detail(ctx, root, id) {
-  clear(root).append(el('p', { class: 'muted', text: 'Loading…' }));
+  clear(root).append(loading());
   const orgs = await loadOrgs(ctx);
   const o = (await ctx.sb.from('orders').select('*').eq('id', id).maybeSingle()).data;
   if (!o) return clear(root).append(el('p', { class: 'err', text: 'Order not found.' }), el('button', { class: 'btn ghost', onclick: () => ctx.go('orders'), text: 'Back' }));

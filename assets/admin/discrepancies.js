@@ -1,10 +1,10 @@
-import { el, clear, table, pill, modal, toast, fmtDate, field } from './ui.js';
+import { el, clear, table, pill, modal, toast, fmtDate, field, loading, failure } from './ui.js';
 import { rpc, canAct, loadOrgs, orgName, orgSelect, guarded } from './wms.js';
 
 const WHY = { short: 'Fewer arrived than booked', over: 'More arrived than booked', damaged: 'Arrived damaged', unexpected: 'Not on the booking' };
 
 export async function render(ctx, root) {
-  clear(root).append(el('h1', { text: 'Discrepancies' }), el('p', { class: 'muted', text: 'Loading…' }));
+  clear(root).append(el('h1', { text: 'Discrepancies' }), loading());
   const orgs = await loadOrgs(ctx);
   const st = el('select', {}, el('option', { value: 'open', text: 'Open' }), el('option', { value: 'resolved', text: 'Resolved' }), el('option', { value: '', text: 'All' }));
   const holder = el('div');
@@ -13,7 +13,7 @@ export async function render(ctx, root) {
     asked = Object.fromEntries(((await ctx.sb.from('customer_approvals').select('id, ref_id, status').eq('ref_type', 'discrepancy').eq('status', 'pending')).data || []).map((a) => [a.ref_id, a]));
     let q = ctx.sb.from('discrepancies').select('*, products(sku, name), inbound_bookings(ref)').order('created_at', { ascending: false }).limit(200);
     if (st.value) q = q.eq('status', st.value);
-    const { data, error } = await q; if (error) return clear(holder).append(el('p', { class: 'err', text: error.message }));
+    const { data, error } = await q; if (error) return clear(holder).append(failure(error));
     clear(holder).append(table([
       { label: 'Delivery', render: (d) => el('a', { href: '#inbound/' + d.booking_id, text: d.inbound_bookings.ref }) }, { label: 'Customer', render: (d) => orgName(orgs, d.org_id) },
       { label: 'Product', render: (d) => `${d.products.sku} - ${d.products.name}` }, { label: 'Issue', render: (d) => el('div', {}, pill(d.kind, d.status === 'open' ? 'warn' : 'muted'), el('small', { class: 'muted', text: ' ' + WHY[d.kind] })) },

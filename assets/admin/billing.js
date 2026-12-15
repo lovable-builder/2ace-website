@@ -1,4 +1,4 @@
-import { el, clear, table, statusPill, fmtDay, field, kv, modal, toast } from './ui.js';
+import { el, clear, table, statusPill, fmtDay, field, kv, modal, toast, loading, failure } from './ui.js';
 import { guarded, rpc } from './wms.js';
 
 // Billing on the customer page, matched to the storage calculator:
@@ -21,7 +21,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 export function storageCard(ctx, orgId) {
   const isAdmin = ctx.me.role === 'admin', body = el('div'), card = el('section', { class: 'card', id: 'storage-card' }, el('h2', { text: 'Storage reservation' }), body);
   const draw = async () => {
-    clear(body).append(el('p', { class: 'muted', text: 'Loading…' }));
+    clear(body).append(loading());
     const [res, use] = await Promise.all([
       ctx.sb.from('storage_reservations').select('*').eq('org_id', orgId).order('starts_on', { ascending: false }).limit(6),
       ctx.sb.rpc('storage_usage', { p_org: orgId }),
@@ -87,9 +87,9 @@ export function storageCard(ctx, orgId) {
 export function chargesCard(ctx, orgId) {
   const isAdmin = ctx.me.role === 'admin', body = el('div'), card = el('section', { class: 'card', id: 'charges-card' }, el('h2', { text: 'Charges and invoice' }), body);
   const draw = async () => {
-    clear(body).append(el('p', { class: 'muted', text: 'Loading…' }));
+    clear(body).append(loading());
     const { data, error } = await ctx.sb.from('shipping_charges').select('id, kind, net, status, env, service_key, qty, note, created_at, period').eq('org_id', orgId).in('status', ['pending', 'waived']).order('created_at', { ascending: false }).limit(200);
-    if (error) return clear(body).append(el('p', { class: 'err', text: error.message }));
+    if (error) return clear(body).append(failure(error));
     const live = (data || []).filter((c) => c.status === 'pending'), test = (data || []).filter((c) => c.status === 'waived');
     const sum = (a) => a.reduce((t, c) => t + Number(c.net), 0), by = {};
     live.forEach((c) => { const k = KIND[c.kind] || c.kind; (by[k] ||= { n: 0, net: 0 }); by[k].n += c.kind === 'service' ? Number(c.qty) : 1; by[k].net += Number(c.net); });

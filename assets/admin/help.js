@@ -1,4 +1,4 @@
-import { el, clear } from './ui.js';
+import { el, clear, loading } from './ui.js';
 
 // The staff manual. The text comes from admin-api (signed-in staff only) and is shown in a sandboxed frame, so its styles stay apart from the panel.
 export async function render(ctx, root, params) {
@@ -6,7 +6,7 @@ export async function render(ctx, root, params) {
   const tabs = el('div', { class: 'row tabs' },
     el('a', { class: 'btn tiny ' + (which === 'staff' ? '' : 'ghost'), href: '#help', text: 'Staff guide' }),
     ctx.me.role === 'admin' && el('a', { class: 'btn tiny ' + (which === 'owner' ? '' : 'ghost'), href: '#help/owner', text: 'Setup and maintenance' }));
-  const holder = el('div', {}, el('p', { class: 'muted', text: 'Loading…' }));
+  const holder = el('div', {}, loading());
   clear(root).append(el('h1', { text: 'Help' }), tabs, holder);
   try {
     ctx.session.help = ctx.session.help || {};

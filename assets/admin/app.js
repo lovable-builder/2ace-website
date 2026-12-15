@@ -1,4 +1,4 @@
-import { el, clear, toast, field } from './ui.js';
+import { el, clear, toast, field, failure } from './ui.js';
 
 // Admin shell: sign-in check, second factor, role-based navigation, hash router. Real authorization is in the database and
 // admin-api; hiding menu entries here is only convenience.
@@ -66,7 +66,7 @@ async function secondFactor() {
   // First time: remove half-finished attempts, then enroll a new authenticator.
   for (const u of (f?.all || []).filter((x) => x.status === 'unverified')) await sb.auth.mfa.unenroll({ factorId: u.id });
   const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: '2ACE admin ' + new Date().toISOString().slice(0, 10) });
-  if (error) { screen([el('h1', { text: 'Could not start setup' }), el('p', { class: 'err', text: error.message }), signOutLink()]); return new Promise(() => {}); }
+  if (error) { screen([el('h1', { text: 'Could not start setup' }), failure(error), signOutLink()]); return new Promise(() => {}); }
   return new Promise((resolve) => {
     const go = async () => {
       const { error: e2 } = await sb.auth.mfa.challengeAndVerify({ factorId: data.id, code: code.value.trim() });

@@ -1,18 +1,18 @@
-import { el, clear, table, pill, field, modal, toast, kv, fmtDate, fmtDay } from './ui.js';
+import { el, clear, table, pill, field, modal, toast, kv, fmtDate, fmtDay, loading, failure } from './ui.js';
 import { canAct, loadOrgs, orgName, guarded } from './wms.js';
 
 // Customer edits and deletes wait here. Approving applies the change; declining needs a reason the customer sees.
 const KIND = { pending: 'warn', approved: 'ok', rejected: 'bad', cancelled: 'muted' };
 
 export async function render(ctx, root) {
-  clear(root).append(el('h1', { text: 'Approvals' }), el('p', { class: 'muted', text: 'Loading…' }));
+  clear(root).append(el('h1', { text: 'Approvals' }), loading());
   const orgs = await loadOrgs(ctx);
   const st = el('select', {}, el('option', { value: 'pending', text: 'Waiting for a decision' }), el('option', { value: '', text: 'All' }), ['approved', 'rejected', 'cancelled'].map((s) => el('option', { value: s, text: s })));
   const holder = el('div');
   const load = async () => {
     let q = ctx.sb.from('change_requests').select('*').order('requested_at', { ascending: false }).limit(200);
     if (st.value) q = q.eq('status', st.value);
-    const { data, error } = await q; if (error) return clear(holder).append(el('p', { class: 'err', text: error.message }));
+    const { data, error } = await q; if (error) return clear(holder).append(failure(error));
     clear(holder).append(table([
       { label: 'Customer', render: (c) => orgName(orgs, c.org_id) }, { label: 'Request', render: (c) => el('strong', { text: c.summary }) },
       { label: 'Asked', render: (c) => fmtDate(c.requested_at) }, { label: 'Status', render: (c) => pill(c.status, KIND[c.status]) },

@@ -1,11 +1,11 @@
-import { el, clear, table, pill, field, modal, toast, kv, fmtDate, confirmBox } from './ui.js';
+import { el, clear, table, pill, field, modal, toast, kv, fmtDate, confirmBox, loading } from './ui.js';
 import { rpc, canAct, loadOrgs, orgName, orgSelect, guarded, uploadProductPhotos, signedUrls, setProductPhotos, thumb, printUnitLabels } from './wms.js';
 
 const num = (v) => (v === '' || v == null ? null : Number(v));
 
 export async function render(ctx, root, params) {
   if (params && params[0]) return detail(ctx, root, params[0]);
-  clear(root).append(el('h1', { text: 'Products' }), el('p', { class: 'muted', text: 'Loading…' }));
+  clear(root).append(el('h1', { text: 'Products' }), loading());
   const orgs = await loadOrgs(ctx);
   const [inv, bc] = await Promise.all([ctx.sb.from('v_inventory_by_product').select('*').order('sku'), ctx.sb.from('product_barcodes').select('product_id, barcode')]);
   if (inv.error) return clear(root).append(el('h1', { text: 'Products' }), el('p', { class: 'err', text: inv.error.message }));
@@ -37,7 +37,7 @@ export async function render(ctx, root, params) {
 }
 
 async function detail(ctx, root, id) {
-  clear(root).append(el('p', { class: 'muted', text: 'Loading…' }));
+  clear(root).append(loading());
   const orgs = await loadOrgs(ctx);
   const [p, bc, lv, mv] = await Promise.all([
     ctx.sb.from('products').select('*').eq('id', id).maybeSingle(),

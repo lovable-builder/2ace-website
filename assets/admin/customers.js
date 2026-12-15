@@ -1,10 +1,10 @@
 import { storageCard, chargesCard, deleteDraft } from './billing.js';
-import { el, clear, table, statusPill, fmtDate, fmtDay, field, kv, askReason, modal, toast } from './ui.js';
+import { el, clear, table, statusPill, fmtDate, fmtDay, field, kv, askReason, modal, toast, loading } from './ui.js';
 
 const REASONS = ['Support request', 'Billing check', 'Onboarding help', 'Data correction', 'Other'];
 export async function render(ctx, root, params) {
   if (params && params[0]) return detail(ctx, root, params[0]);
-  clear(root).append(el('h1', { text: 'Customers' }), el('p', { class: 'muted', text: 'Loading…' }));
+  clear(root).append(el('h1', { text: 'Customers' }), loading());
   const { data, error } = await ctx.sb.rpc('admin_customers');
   if (error) return clear(root).append(el('h1', { text: 'Customers' }), el('p', { class: 'err', text: 'Could not load: ' + error.message }));
   const q = el('input', { type: 'search', placeholder: 'Search company, owner or email', class: 'grow' });
@@ -46,7 +46,7 @@ function addCustomer(ctx) {
 }
 
 async function detail(ctx, root, orgId) {
-  clear(root).append(el('p', { class: 'muted', text: 'Loading…' }));
+  clear(root).append(loading());
   // Opening a customer is audited with a reason (once per customer per browser session).
   const key = 'opened:' + orgId;
   if (!ctx.session[key]) {

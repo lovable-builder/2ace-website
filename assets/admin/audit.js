@@ -1,7 +1,7 @@
-import { el, clear, table, fmtDate } from './ui.js';
+import { el, clear, table, fmtDate, loading } from './ui.js';
 
 export async function render(ctx, root) {
-  clear(root).append(el('h1', { text: 'Audit log' }), el('p', { class: 'muted', text: 'Loading…' }));
+  clear(root).append(el('h1', { text: 'Audit log' }), loading());
   const { data, error } = await ctx.sb.from('audit_log').select('*').order('at', { ascending: false }).limit(300);
   if (error) return clear(root).append(el('h1', { text: 'Audit log' }), el('p', { class: 'err', text: 'Could not load: ' + error.message }));
   const who = (id) => (ctx.staff.find((s) => s.user_id === id) || {}).email || (id ? id.slice(0, 8) : '-');

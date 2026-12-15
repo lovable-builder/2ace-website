@@ -1,4 +1,4 @@
-import { el, clear, table, pill, field, modal, toast, kv, fmtDate, fmtDay, confirmBox } from './ui.js';
+import { el, clear, table, pill, field, modal, toast, kv, fmtDate, fmtDay, confirmBox, loading, failure } from './ui.js';
 import { rpc, canAct, loadOrgs, orgName, orgSelect, guarded, newKey, uploadPhotos, signedUrls } from './wms.js';
 import { showWarehouseAnimation } from './warehouse-animation.js?v=2';
 
@@ -7,14 +7,14 @@ const KIND = { booked: 'warn', receiving: 'warn', received: 'ok', cancelled: 'mu
 
 export async function render(ctx, root, params) {
   if (params && params[0]) return detail(ctx, root, params[0]);
-  clear(root).append(el('h1', { text: 'Inbound' }), el('p', { class: 'muted', text: 'Loading…' }));
+  clear(root).append(el('h1', { text: 'Inbound' }), loading());
   const orgs = await loadOrgs(ctx);
   const st = el('select', {}, el('option', { value: 'open', text: 'Expected and receiving' }), el('option', { value: 'received', text: 'Received' }), el('option', { value: 'cancelled', text: 'Cancelled' }), el('option', { value: '', text: 'All' }));
   const holder = el('div');
   const load = async () => {
     let q = ctx.sb.from('inbound_bookings').select('*, inbound_lines(expected_qty)').order('expected_date', { ascending: true, nullsFirst: false }).limit(300);
     if (st.value === 'open') q = q.in('status', OPEN); else if (st.value) q = q.eq('status', st.value);
-    const { data, error } = await q; if (error) return clear(holder).append(el('p', { class: 'err', text: error.message }));
+    const { data, error } = await q; if (error) return clear(holder).append(failure(error));
     clear(holder).append(table([
       { label: 'Ref', render: (b) => el('strong', { text: b.ref }) }, { label: 'Customer', render: (b) => orgName(orgs, b.org_id) },
       { label: 'Expected', render: (b) => fmtDay(b.expected_date) }, { label: 'Carrier', render: (b) => [b.carrier, b.tracking].filter(Boolean).join(' · ') || '-' },
@@ -65,7 +65,7 @@ export function deliveryDialog(ctx, orgs, existing) {
 }
 
 async function detail(ctx, root, id) {
-  clear(root).append(el('p', { class: 'muted', text: 'Loading…' }));
+  clear(root).append(loading());
   const orgs = await loadOrgs(ctx);
   const b = (await ctx.sb.from('inbound_bookings').select('*').eq('id', id).maybeSingle()).data;
   if (!b) return clear(root).append(el('p', { class: 'err', text: 'Delivery not found.' }), el('button', { class: 'btn ghost', onclick: () => ctx.go('inbound'), text: 'Back' }));

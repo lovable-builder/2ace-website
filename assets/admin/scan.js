@@ -1,4 +1,4 @@
-import { el, clear } from './ui.js';
+import { el, clear, loading } from './ui.js';
 import { uploadPhotos } from './wms.js';
 import { showWarehouseAnimation } from './warehouse-animation.js?v=3';
 
@@ -278,7 +278,7 @@ async function returnsScan(area) {
 // ---------- services ----------
 // Priced work that is not an order or a return: relabelling, pallet dispatch, packaging materials, consultation. Staff pick the customer and the service from the price list.
 async function servicesStart() {
-  shell('Services', home, el('p', { class: 'muted', text: 'Loading…' }));
+  shell('Services', home, loading());
   let cat = []; try { cat = (await rpc('service_catalogue')) || []; } catch (e) { return say(e.message, true); }
   const cust = el('select', { 'aria-label': 'Customer' }, el('option', { value: '', text: 'Choose the customer' }), orgs.map((o) => el('option', { value: o.id, text: o.name })));
   const svc = el('select', { 'aria-label': 'Service' }, cat.map((c) => el('option', { value: c.key, text: c.label + ' · ' + zl2(c.net) + ' ' + c.unit })));

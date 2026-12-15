@@ -1,9 +1,9 @@
-import { el, clear } from './ui.js';
+import { el, clear, loading } from './ui.js';
 import { journeyStrip } from './journey.js';
 
 // Landing screen: what needs attention right now.
 export async function render(ctx, root) {
-  clear(root).append(el('h1', { text: 'Overview' }), el('p', { class: 'muted', text: 'Loading…' }));
+  clear(root).append(el('h1', { text: 'Overview' }), loading());
   const sum = async () => { const { data } = await ctx.sb.from('v_inventory_by_product').select('unplaced'); return (data || []).reduce((s, r) => s + r.unplaced, 0); };
   const warehouseCards = async () => {
     const [hold, toPick, apr, exp, rcv, unplaced, disc, ret] = await Promise.all([

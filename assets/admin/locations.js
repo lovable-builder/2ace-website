@@ -1,4 +1,4 @@
-import { el, clear, table, pill, field, modal, toast, confirmBox } from './ui.js';
+import { el, clear, table, pill, field, modal, toast, confirmBox, loading } from './ui.js';
 import { rpc, canAct, loadOrgs, orgName, guarded } from './wms.js';
 
 // Locations are just labelled places. A shelf holds any customer's goods: the 2ACE code on the box and on every unit says whose they are.
@@ -15,7 +15,7 @@ function printLabels(sel) {
 
 
 export async function render(ctx, root) {
-  clear(root).append(el('h1', { text: 'Locations' }), el('p', { class: 'muted', text: 'Loading…' }));
+  clear(root).append(el('h1', { text: 'Locations' }), loading());
   const orgs = await loadOrgs(ctx);
   const [locs, lv] = await Promise.all([ctx.sb.from('locations').select('*').order('code'), ctx.sb.from('stock_levels').select('location_id, org_id, on_hand')]);
   if (locs.error) return clear(root).append(el('h1', { text: 'Locations' }), el('p', { class: 'err', text: locs.error.message }));

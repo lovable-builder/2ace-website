@@ -1,13 +1,13 @@
-import { el, clear, table, pill, modal, toast, fmtDate, field } from './ui.js';
+import { el, clear, table, pill, modal, toast, fmtDate, field, loading, failure } from './ui.js';
 import { rpc } from './wms.js';
 
 // Shop listings written by sellers. Staff read them, correct the price if needed, and approve or reject with a reason.
 const KIND = { submitted: 'warn', approved: 'ok', rejected: 'bad', published: 'ok', draft: 'muted', withdrawn: 'muted', removed: 'bad', superseded: 'muted' };
 
 export async function render(ctx, root) {
-  clear(root).append(el('h1', { text: 'Listings' }), el('p', { class: 'muted', text: 'Loading…' }));
+  clear(root).append(el('h1', { text: 'Listings' }), loading());
   const { data, error } = await ctx.sb.from('v_listings').select('*').order('submitted_at', { ascending: false, nullsFirst: false }).limit(200);
-  if (error) return clear(root).append(el('h1', { text: 'Listings' }), el('p', { class: 'err', text: error.message }));
+  if (error) return clear(root).append(el('h1', { text: 'Listings' }), failure(error));
   const orgs = {}; (await ctx.sb.from('organizations').select('id,name')).data?.forEach((o) => { orgs[o.id] = o.name; });
   const canReview = ['admin', 'support'].includes(ctx.me.role);
 

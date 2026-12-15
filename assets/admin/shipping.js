@@ -1,4 +1,4 @@
-import { el, clear, kv, pill, toast, field } from './ui.js';
+import { el, clear, kv, pill, toast, field, loading, failure } from './ui.js';
 import { guarded, rpc } from './wms.js';
 
 const balanceText = (b) => { const n = b && typeof b.balance === 'number' ? b.balance : null; return n === null ? 'Not shown by Furgonetka' : n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + (b.currency || 'PLN'); };
@@ -32,7 +32,7 @@ export async function render(ctx, root) {
   // The one price list, shared with the storage calculator: pick and pack, returns, relabelling, pallets, materials, consultation.
   const prices = el('section', { class: 'card' });
   const drawPrices = async () => {
-    clear(prices).append(el('h2', { text: 'Service price list' }), el('p', { class: 'muted', text: 'Loading…' }));
+    clear(prices).append(el('h2', { text: 'Service price list' }), loading());
     let cat = []; try { cat = (await rpc(ctx, 'service_catalogue')) || []; } catch (e) { return clear(prices).append(el('h2', { text: 'Service price list' }), el('p', { class: 'err', text: e.message })); }
     const inputs = {}, err = el('p', { class: 'err' });
     const rowsEl = cat.map((c) => { const i = el('input', { type: 'number', min: '0', step: '0.01', value: String(c.net), style: 'width:96px', disabled: !isAdmin }); inputs[c.key] = i; return el('tr', {}, el('td', { 'data-label': 'Service' }, c.label), el('td', { 'data-label': 'Price (zł net)' }, i), el('td', { 'data-label': 'Per' }, c.unit)); });
@@ -49,7 +49,7 @@ export async function render(ctx, root) {
   // The handling fee tariff: what packing one order costs, by the size of the parcel (like Allegro). Everyone on staff reads it, only admins change it.
   const tariff = el('section', { class: 'card' }), isAdmin = ctx.me.role === 'admin';
   const drawTariff = async () => {
-    clear(tariff).append(el('h2', { text: 'Parcel classes' }), el('p', { class: 'muted', text: 'Loading…' }));
+    clear(tariff).append(el('h2', { text: 'Parcel classes' }), loading());
     const [t, r] = await Promise.all([ctx.sb.from('handling_tiers').select('*').order('sort'), ctx.sb.from('billing_rates').select('*')]);
     if (t.error) return clear(tariff).append(el('h2', { text: 'Parcel classes' }), el('p', { class: 'err', text: t.error.message }));
     const rates = Object.fromEntries((r.data || []).map((x) => [x.key, Number(x.value)]));
@@ -79,7 +79,7 @@ export async function render(ctx, root) {
   (async () => {
     clear(profit).append(el('h2', { text: 'Storage profit guard' }), el('p', { class: 'muted', text: 'Loading settings…' }));
     const { data, error } = await ctx.sb.from('storage_settings').select('*').eq('id', true).single();
-    if (error) return clear(profit).append(el('h2', { text: 'Storage profit guard' }), el('p', { class: 'err', text: error.message }));
+    if (error) return clear(profit).append(el('h2', { text: 'Storage profit guard' }), failure(error));
     const keys = [
       ['rent','Rent / month'],['other_fixed','Other fixed costs / month'],['sellable_share','Sellable share'],
       ['target_occupancy','Target occupancy'],['margin','Target gross margin'],['floor_multiplier','Hard-floor multiplier'],

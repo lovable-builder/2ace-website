@@ -1,4 +1,4 @@
-import { el, clear, table, pill, modal, toast, kv, fmtDate, field, askReason } from './ui.js';
+import { el, clear, table, pill, modal, toast, kv, fmtDate, field, askReason, loading } from './ui.js';
 import { guarded } from './wms.js';
 
 // Appointments: calls booked on 2ace.pl/book by customers and guests. Staff add the meeting link and send it, cancel, and close meetings.
@@ -14,7 +14,7 @@ export const parseDay = (txt) => String(txt || '').split(',').map((x) => x.trim(
 export const dayText = (windows, dow) => (windows || []).filter((w) => w.dow === dow).map((w) => w.from + '-' + w.to).join(', ');
 
 export async function render(ctx, root) {
-  clear(root).append(el('h1', { text: 'Appointments' }), el('p', { class: 'muted', text: 'Loading…' }));
+  clear(root).append(el('h1', { text: 'Appointments' }), loading());
   const [ap, st, run] = await Promise.all([
     ctx.sb.from('appointments').select(COLS).order('starts_at', { ascending: true }).limit(500),
     ctx.sb.from('booking_settings').select('*'),

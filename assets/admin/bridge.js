@@ -1,4 +1,4 @@
-import { el, clear, table, pill, modal, toast, fmtDate } from './ui.js';
+import { el, clear, table, pill, modal, toast, fmtDate, loading, failure } from './ui.js';
 import { rpc, loadOrgs, orgSelect, guarded } from './wms.js';
 
 // The link between a customer and the 2acetech.pl shop. Admin only (with the second factor). The pairing code is shown once.
@@ -6,10 +6,10 @@ const KIND = { pending: 'warn', active: 'ok', expired: 'muted', revoked: 'muted'
 const LABEL = { pending: 'waiting for the shop to pair', active: 'connected', expired: 'code expired', revoked: 'revoked' };
 
 export async function render(ctx, root) {
-  clear(root).append(el('h1', { text: 'Shop link' }), el('p', { class: 'muted', text: 'Loading…' }));
+  clear(root).append(el('h1', { text: 'Shop link' }), loading());
   const orgs = await loadOrgs(ctx);
   const { data, error } = await ctx.sb.rpc('bridge_list_connections');
-  if (error) return clear(root).append(el('h1', { text: 'Shop link' }), el('p', { class: 'err', text: error.message }));
+  if (error) return clear(root).append(el('h1', { text: 'Shop link' }), failure(error));
   const isAdmin = ctx.me.role === 'admin';
 
   const create = () => modal('Create a pairing code', (body, done) => {

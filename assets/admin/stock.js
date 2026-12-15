@@ -1,11 +1,11 @@
-import { el, clear, table, pill, field, modal, toast, fmtDate } from './ui.js';
+import { el, clear, table, pill, field, modal, toast, fmtDate, loading, failure } from './ui.js';
 import { rpc, canAct, loadOrgs, orgName, orgSelect, guarded, newKey, signedUrls, thumb } from './wms.js';
 
 export async function render(ctx, root, params) {
   const tab = (params && params[0]) || 'all';
   const orgs = await loadOrgs(ctx), act = canAct(ctx);
   const tabs = el('div', { class: 'row tabs' }, [['all', 'All stock'], ['putaway', 'To put away'], ['ledger', 'Ledger']].map(([k, l]) => el('a', { class: 'btn tiny ' + (tab === k ? '' : 'ghost'), href: '#stock/' + k, text: l })));
-  const holder = el('div', {}, el('p', { class: 'muted', text: 'Loading…' }));
+  const holder = el('div', {}, loading());
   const reload = () => render(ctx, root, params);
   // One form to put units on the shelf: opening stock, a recount, or test stock. No delivery to book, nothing to put away.
   const addStock = async () => {
@@ -32,14 +32,14 @@ export async function render(ctx, root, params) {
 
   if (tab === 'ledger') {
     const { data, error } = await ctx.sb.from('stock_movements').select('id, at, org_id, qty, reason, note, products(sku, name), locations(code)').order('id', { ascending: false }).limit(200);
-    if (error) return clear(holder).append(el('p', { class: 'err', text: error.message }));
+    if (error) return clear(holder).append(failure(error));
     return clear(holder).append(el('p', { class: 'muted', text: 'Every change in stock, newest first. Rows are never edited or deleted.' }), table([
       { label: 'When', render: (m) => fmtDate(m.at) }, { label: 'Customer', render: (m) => orgName(orgs, m.org_id) }, { label: 'Product', render: (m) => m.products.sku }, { label: 'Location', render: (m) => m.locations.code },
       { label: 'Change', render: (m) => el('b', { text: (m.qty > 0 ? '+' : '') + m.qty }) }, { label: 'Reason', key: 'reason' }, { label: 'Note', render: (m) => m.note || '' }], data));
   }
 
   const { data, error } = await ctx.sb.from('stock_levels').select('org_id, product_id, location_id, lot, on_hand, reserved, products(sku, name, photo_paths), locations(code, kind)').gt('on_hand', 0).order('org_id').limit(2000);
-  if (error) return clear(holder).append(el('p', { class: 'err', text: error.message }));
+  if (error) return clear(holder).append(failure(error));
 
   const purls = await signedUrls(ctx, data.map((r) => (r.products.photo_paths || [])[0]).filter(Boolean), 'products');
   const putaway = async (r) => {
