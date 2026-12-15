@@ -1,10 +1,10 @@
 import { corsHeaders, json } from '../_shared/cors.ts';
+import { TEAM_INBOX } from '../_shared/env.ts';
 import { withMonitoring, captureException } from '../_shared/monitor.ts';
 import { admin, caller } from '../_shared/auth.ts';
 import { sendEmail, layout, esc } from '../_shared/email.ts';
 
 // A logged-in customer sends a request from the dashboard. The topic comes from a fixed list.
-const NOTIFY = Deno.env.get('LEAD_NOTIFY_TO') ?? 'hello@2ace.pl';
 const SUBJECTS: Record<string, string> = {
   inbound: 'Book an inbound delivery', products: 'Add my products', imports: 'Import and customs quote',
   team: 'Add team members', billing: 'Billing and invoices', other: 'Something else',
@@ -44,7 +44,7 @@ Deno.serve(withMonitoring('request-help', async (req) => {
   const row = (k: string, v: string) => `<tr><td style="padding:4px 14px 4px 0;color:#666">${esc(k)}</td><td>${esc(v || '-')}</td></tr>`;
   await Promise.all([
     sendEmail({
-      to: NOTIFY, replyTo: email || undefined, subject: `${label}: ${company || name}`,
+      to: TEAM_INBOX, replyTo: email || undefined, subject: `${label}: ${company || name}`,
       html: layout(label, `<table style="font-size:14px;border-collapse:collapse">${row('Company', company)}${row('Customer', name)}${row('Email', email)}</table><p style="white-space:pre-wrap;margin-top:16px">${esc(message)}</p>`),
     }),
     email ? sendEmail({ to: email, subject: `We got your request: ${label}`, html: layout('We got your request', `<p>Thanks, ${esc(name.split(' ')[0])}. We received your request about <b>${esc(label)}</b> and reply within one working day.</p>`) }) : Promise.resolve(false),

@@ -1,6 +1,7 @@
 // Returns, from the customer's side: price and buy the return label (the buyer is the sender, our warehouse the receiver), and download it.
 // Same guards, caps and words as outgoing labels (customerBuy.ts); the return itself is announced through the create_return database function.
-import { CsError, isUuid } from './customerShipping.ts';
+import { CsError } from './customerShipping.ts';
+import { isUuid } from './validate.ts';
 import { purchase, ready, problemText, cleanParcels, type CsBuyDeps } from './customerBuy.ts';
 import { buildReturnPackage, parseQuotes, customerNet, customerGross, carriersFrom, type ReturnShip, type ParcelRow } from './shipping.ts';
 

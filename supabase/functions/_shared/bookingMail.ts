@@ -1,6 +1,7 @@
 // Emails for booked calls, in English, Chinese and Arabic (Arabic is laid out right to left), plus the calendar file (.ics) and the
 // "add to Google Calendar" link. Pure functions: they build the message, other code sends it (bookingOps.ts).
 import { esc, brandFrame, emailButton, emailRow } from './email.ts';
+import { SITE } from './env.ts';
 import type { Lang } from './booking.ts';
 
 export type Appt = {
@@ -39,7 +40,6 @@ const T = {
   },
 } as const;
 
-export const SITE = (typeof Deno !== 'undefined' ? Deno.env.get('SITE_URL') : undefined) ?? 'https://2ace.pl';
 export const manageUrl = (a: Pick<Appt, 'manage_token'>) => `${SITE}/book?t=${a.manage_token}`;
 
 // "Tuesday, 14 October 2026, 10:00 to 10:30 (Europe/Warsaw)" in the reader's language and time zone.

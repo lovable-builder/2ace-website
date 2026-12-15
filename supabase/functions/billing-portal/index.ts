@@ -1,10 +1,10 @@
 import Stripe from 'npm:stripe';
 import { withMonitoring } from '../_shared/monitor.ts';
 import { corsHeaders, json } from '../_shared/cors.ts';
+import { SITE } from '../_shared/env.ts';
 import { caller } from '../_shared/auth.ts';
 
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY')!);
-const SITE = Deno.env.get('SITE_URL') ?? 'https://2ace.pl';
 
 Deno.serve(withMonitoring('billing-portal', async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(req) });

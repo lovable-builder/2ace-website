@@ -1,10 +1,11 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { bearer } from './validate.ts';
 
 export const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
 // Resolve the caller from their JWT, then their company and Stripe customer.
 export async function caller(req: Request) {
-  const token = (req.headers.get('authorization') ?? '').replace(/^Bearer /i, '');
+  const token = bearer(req);
   const { data: u } = await admin.auth.getUser(token);
   const user = u?.user;
   if (!user) return null;
@@ -29,7 +30,7 @@ function claims(token: string): Record<string, unknown> {
 // Verifies the JWT, then checks staff_users (active + allowed role) and, for admin/support, a second factor (aal2).
 // Staff are never resolved through caller(): the target org is always explicit in the request.
 export async function staffCaller(req: Request, roles?: StaffRole[]): Promise<StaffCtx | { error: string; status: number }> {
-  const token = (req.headers.get('authorization') ?? '').replace(/^Bearer /i, '');
+  const token = bearer(req);
   if (!token) return { error: 'unauthorized', status: 401 };
   const { data: u } = await admin.auth.getUser(token);
   const user = u?.user;

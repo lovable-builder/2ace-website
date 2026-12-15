@@ -1,8 +1,7 @@
 import { admin } from './auth.ts';
+import { SITE, TEAM_INBOX } from './env.ts';
 import { sendEmail, layout, esc } from './email.ts';
 
-const SITE = Deno.env.get('SITE_URL') ?? 'https://2ace.pl';
-const TEAM_INBOX = Deno.env.get('LEAD_NOTIFY_TO') ?? 'hello@2ace.pl';
 
 // Tell the customer (and our inbox) once that an order is on hold because stock is short. The flag is claimed first, so a retry never emails twice.
 export async function notifyHeld(orderIds: string[]): Promise<number> {

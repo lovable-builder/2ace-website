@@ -1,4 +1,6 @@
 import { corsHeaders, json } from '../_shared/cors.ts';
+import { SITE, TEAM_INBOX } from '../_shared/env.ts';
+import { bearer, isUuid } from '../_shared/validate.ts';
 import { withMonitoring } from '../_shared/monitor.ts';
 import { admin, caller, userClient } from '../_shared/auth.ts';
 import { sendEmail, layout, esc } from '../_shared/email.ts';
@@ -7,16 +9,13 @@ import { notifyHeld } from '../_shared/orderNotice.ts';
 // A customer asks to edit or delete one of their deliveries or products. The request goes into the approval queue;
 // nothing changes until a warehouse or admin user approves it. The database function does the checking, this one carries the
 // customer's own identity to it and tells the team.
-const SITE = Deno.env.get('SITE_URL') ?? 'https://2ace.pl';
-const TEAM_INBOX = Deno.env.get('LEAD_NOTIFY_TO') ?? 'hello@2ace.pl';
-const isUuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v);
 
 Deno.serve(withMonitoring('change-request', async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(req) });
   if (req.method !== 'POST') return json(req, { error: 'method' }, 405);
   const me = await caller(req);
   if (!me || !me.orgId) return json(req, { error: 'unauthorized' }, 401);
-  const token = (req.headers.get('authorization') ?? '').replace(/^Bearer /i, '');
+  const token = bearer(req);
   let b: { action?: string; entity?: string; id?: string; kind?: string; payload?: Record<string, unknown>; order_ids?: string[] };
   try { b = await req.json(); } catch { return json(req, { error: 'bad json' }, 400); }
   const db = userClient(token);

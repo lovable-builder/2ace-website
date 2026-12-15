@@ -3,6 +3,7 @@
 //   fresh price for exactly this service -> balance / limits / kill switch -> 'buying' row -> Furgonetka dry run -> create (no charge)
 //   -> order (THE CHARGE) -> tracking -> 'purchased' row, stock out, order shipped.
 import { FurgonetkaError, OrderPending, fieldErrors } from './furgonetka.ts';
+import { esc } from './email.ts';
 import { buildPackage, parseQuotes, spendCheck, extractTracking, type OrderShip, type ParcelRow, type Quote } from './shipping.ts';
 
 export class ShipError extends Error { constructor(m: string, public status = 400) { super(m); } }
@@ -30,7 +31,6 @@ export interface BuyDeps {
 export type BuyInput = { order: OrderShip; parcels: ParcelRow[]; serviceId: number; role: string; confirmOverLimit: boolean; build?: (parcels: ParcelRow[], serviceId?: number) => unknown };
 
 const withDetail = (e: FurgonetkaError) => { const d = fieldErrors(e.payload); return `${e.message}${d.length ? ' (' + d.slice(0, 4).join('; ') + ')' : ''}`; };
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 export async function buyLabel(d: BuyDeps, i: BuyInput) {
   // 1. the price, asked again for exactly this service (the browser's price is never trusted)

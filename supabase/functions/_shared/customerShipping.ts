@@ -1,3 +1,4 @@
+import { isUuid } from './validate.ts';
 // What a customer may do about shipping their own orders. Everything the outside world hands us is checked here, before the database is asked.
 // Dependencies are passed in, so every branch can be tested without a network. The database functions it calls are callable only by this
 // function (service role): a customer can never reach them directly, so they cannot skip the checks below.
@@ -5,7 +6,6 @@ export class CsError extends Error { constructor(m: string, public status = 400)
 
 export const OWN_LABEL_MAX_BYTES = 2 * 1024 * 1024;
 export const CAN_PREPARE_ROLES = ['owner', 'operations', 'staff'];
-export const isUuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v);
 // A real PDF starts with "%PDF-". The browser's own idea of the file type is never trusted.
 export const isPdf = (b: Uint8Array) => b.length >= 5 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46 && b[4] === 0x2d;
 

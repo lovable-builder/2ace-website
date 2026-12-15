@@ -1,12 +1,11 @@
 import Stripe from 'npm:stripe';
 import { withMonitoring } from '../_shared/monitor.ts';
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { admin as db } from '../_shared/auth.ts';
 import { sendEmail, layout, esc } from '../_shared/email.ts';
 import { onInvoiceCreated, onInvoiceEvent, type UsageDeps } from '../_shared/usageBilling.ts';
 
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY')!);
 const secret = Deno.env.get('STRIPE_WEBHOOK_SECRET')!;
-const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
 // Usage charges (labels, handling fees, returns) join the customer's monthly invoice. Off until USAGE_BILLING_ENABLED=true.
 const usage: UsageDeps = {

@@ -1,13 +1,12 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
 import { withMonitoring, captureException } from '../_shared/monitor.ts';
+import { admin as db } from '../_shared/auth.ts';
 import { corsHeaders, json } from '../_shared/cors.ts';
+import { TEAM_INBOX } from '../_shared/env.ts';
 import { sendEmail, layout, esc } from '../_shared/email.ts';
 import { makeLimiter } from '../_shared/rateLimit.ts';
 
 // Each lead sends two emails (one to the sender's address), so cap it: 10 a minute per client address.
 const limited = makeLimiter(10);
-
-const NOTIFY = Deno.env.get('LEAD_NOTIFY_TO') ?? 'hello@2ace.pl';
 
 // The pricing request form (/quote). Only these answers are kept, each cut to a safe length; anything else sent is ignored.
 const TEXT_FIELDS: Record<string, [string, number]> = {
@@ -71,7 +70,6 @@ Deno.serve(withMonitoring('lead', async (req) => {
   const details = parseDetails(b.details);
   if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json(req, { error: 'invalid' }, 400);
 
-  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   const { data: lead, error } = await db.from('leads').insert({ name, email, message, details }).select('id').single();
   if (error) { await captureException(error, { fn: 'lead' }); return json(req, { error: 'server' }, 500); }
   // Also open an inbox request for staff (best effort: the lead is already saved).
@@ -80,7 +78,7 @@ Deno.serve(withMonitoring('lead', async (req) => {
   if (rq && body) await db.from('request_messages').insert({ request_id: rq.id, direction: 'in', body });
   // Email is best effort: a mail failure must not lose the lead (it is already saved).
   await Promise.all([
-    sendEmail({ to: NOTIFY, replyTo: email, subject: `New ${Object.keys(details).length ? 'pricing request' : 'lead'}: ${name}${details.company ? ' (' + details.company + ')' : ''}`, html: layout('New lead from 2ace.pl', `<p><b>${esc(name)}</b> (${esc(email)})</p>${Object.keys(details).length ? `<table style="border-collapse:collapse;font-size:14px">${asRows(details)}</table>` : ''}<p style="white-space:pre-wrap">${esc(message || '(no message)')}</p>`) }),
+    sendEmail({ to: TEAM_INBOX, replyTo: email, subject: `New ${Object.keys(details).length ? 'pricing request' : 'lead'}: ${name}${details.company ? ' (' + details.company + ')' : ''}`, html: layout('New lead from 2ace.pl', `<p><b>${esc(name)}</b> (${esc(email)})</p>${Object.keys(details).length ? `<table style="border-collapse:collapse;font-size:14px">${asRows(details)}</table>` : ''}<p style="white-space:pre-wrap">${esc(message || '(no message)')}</p>`) }),
     sendEmail({ to: email, subject: 'We got your message', html: layout(`Thanks, ${name.split(' ')[0]}`, `<p>We received your message. A person from our team replies within one working day.</p>${message ? `<p style="color:#666666;font-size:13px;margin:18px 0 4px">What you sent us</p><p style="white-space:pre-wrap;margin:0;padding:12px 14px;background:#F5F4F1;border-radius:3px">${esc(message)}</p>` : ''}`) }),
   ]);
   return json(req, { ok: true });

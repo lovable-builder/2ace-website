@@ -1,4 +1,5 @@
 import { corsHeaders, json } from '../_shared/cors.ts';
+import { TEAM_INBOX } from '../_shared/env.ts';
 import { withMonitoring, captureException } from '../_shared/monitor.ts';
 import { admin, caller } from '../_shared/auth.ts';
 import { CsError, attachOwnLabel, removeOwnLabel, status } from '../_shared/customerShipping.ts';
@@ -11,7 +12,6 @@ import { warsawDayStart, type OrderShip } from '../_shared/shipping.ts';
 // Shipping, from the customer's side. Every action is for the signed-in customer's own company and own orders.
 // Buying a label (suggest, quote, buy, label) stays closed until CUSTOMER_LABELS_ENABLED=true and it is switched on for that customer.
 const env = (k: string) => Deno.env.get(k);
-const TEAM_INBOX = env('LEAD_NOTIFY_TO') ?? 'hello@2ace.pl';
 const tokenStore: TokenStore = {
   async get(key) { const { data } = await admin.from('shipping_tokens').select('access_token, refresh_token, expires_at').eq('key', key).maybeSingle(); return data ? { access_token: data.access_token as string, refresh_token: data.refresh_token as string | null, expires_at: Number(data.expires_at) } : null; },
   async set(key, t) { const { error } = await admin.from('shipping_tokens').upsert({ key, access_token: t.access_token, refresh_token: t.refresh_token ?? null, expires_at: t.expires_at, updated_at: new Date().toISOString() }); if (error) console.error('token cache', error.message); },

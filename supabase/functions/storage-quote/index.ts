@@ -1,5 +1,5 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
 import { withMonitoring } from '../_shared/monitor.ts';
+import { admin as db } from '../_shared/auth.ts';
 import { corsHeaders, json } from '../_shared/cors.ts';
 import { makeLimiter } from '../_shared/rateLimit.ts';
 import { calculateStorage, type BoxLine, type StorageSettings } from '../_shared/storagePricing.ts';
@@ -13,7 +13,6 @@ Deno.serve(withMonitoring('storage-quote', async (req) => {
   let b: Record<string, unknown>;
   try { b = await req.json(); } catch { return json(req, { error: 'bad json' }, 400); }
   if (String(b.website ?? '').trim()) return json(req, { ok: true, rangeLow: 150, rangeHigh: 150 });
-  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
   const { data: s, error } = await db.from('storage_settings').select('*').eq('id', true).single();
   if (error || !s) return json(req, { error: 'settings unavailable' }, 503);
   const settings: StorageSettings = {

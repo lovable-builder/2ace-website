@@ -1,7 +1,8 @@
 // Fulfilment as you go: a customer prices and buys a shipping label for their own order.
 // Everything that can touch money is checked here AND again in the database (cs_begin_shipment, under a lock). Customers only ever see the price they
 // pay (carrier price plus the markup, before VAT): never our cost, the markup, our balance or our limits. Dependencies are passed in so every branch is tested without a network.
-import { CsError, CAN_PREPARE_ROLES, capabilities as baseCapabilities, isUuid, type CsDeps } from './customerShipping.ts';
+import { CsError, CAN_PREPARE_ROLES, capabilities as baseCapabilities, type CsDeps } from './customerShipping.ts';
+import { isUuid } from './validate.ts';
 import { ShipError, buyLabel, type BuyDeps } from './shipBuy.ts';
 import { FurgonetkaError, fieldErrors } from './furgonetka.ts';
 import { buildPackage, parseQuotes, markupFor, customerNet, customerGross, carriersFrom, settingNum, round2, type OrderShip, type ParcelRow } from './shipping.ts';

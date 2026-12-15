@@ -1,10 +1,10 @@
 // Booking operations that touch the database and send mail. Used by the public `booking` function, the reminder job and the admin panel.
 import { admin } from './auth.ts';
 import { sendEmail } from './email.ts';
+import { TEAM_INBOX } from './env.ts';
 import { customerEmail, hostEmail, type Appt, type HostKind, type Kind } from './bookingMail.ts';
 import { isLang, type Lang, type Settings } from './booking.ts';
 
-export const TEAM_INBOX = Deno.env.get('LEAD_NOTIFY_TO') ?? 'hello@2ace.pl';
 export const APPT_COLS = 'id, ref, lang, ui_lang, starts_at, ends_at, status, name, email, phone, company, topic, customer_tz, meeting_link, manage_token, cancel_reason, confirmation_sent_at, link_sent_at, reminder_24h_sent_at, reminder_1h_sent_at, created_at, cancelled_at, cancelled_by, staff_notes, reschedule_count';
 
 export async function loadSettings(lang: Lang): Promise<Settings | null> {

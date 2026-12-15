@@ -1,5 +1,6 @@
 // Drafts a Polish shop listing from a few facts the seller typed. The seller reviews and edits; the same rules are checked again by the database on submit.
 import { corsHeaders, json } from '../_shared/cors.ts';
+import { isUuid } from '../_shared/validate.ts';
 import { withMonitoring, captureException } from '../_shared/monitor.ts';
 import { admin, caller } from '../_shared/auth.ts';
 import { accessToken, credentials } from '../_shared/googleAuth.ts';
@@ -10,7 +11,6 @@ const DAILY_LIMIT = Number(Deno.env.get('LISTING_AI_DAILY_LIMIT') ?? 30);
 const MODELS = [Deno.env.get('LISTING_AI_MODEL'), 'gemini-3-flash', 'gemini-3-flash-preview', 'gemini-3-pro', 'gemini-3-pro-preview', 'gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'].filter((m): m is string => !!m);
 let working: string | null = null;
 const LOCATION = Deno.env.get('LISTING_AI_LOCATION') ?? 'global';
-const isUuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v);
 
 async function askModel(model: string, sa: { project_id: string }, token: string, user: string): Promise<{ status: number; text: string; why: string; finish: string }> {
   const host = LOCATION === 'global' ? 'aiplatform.googleapis.com' : `${LOCATION}-aiplatform.googleapis.com`;

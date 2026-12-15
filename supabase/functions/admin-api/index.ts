@@ -1,4 +1,6 @@
 import { corsHeaders, json } from '../_shared/cors.ts';
+import { SITE, TEAM_INBOX } from '../_shared/env.ts';
+import { isUuid } from '../_shared/validate.ts';
 import { withMonitoring, captureException } from '../_shared/monitor.ts';
 import { admin, staffCaller, audit, userClient, type StaffCtx, type StaffRole } from '../_shared/auth.ts';
 import { sendEmail, layout, esc } from '../_shared/email.ts';
@@ -18,13 +20,10 @@ const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY')!);
 
 // One endpoint for every staff action. Reads happen in the browser under RLS; everything that CHANGES data goes through here:
 // role-checked, validated, and written to the audit log before we answer.
-const SITE = Deno.env.get('SITE_URL') ?? 'https://2ace.pl';
-const TEAM_INBOX = Deno.env.get('LEAD_NOTIFY_TO') ?? 'hello@2ace.pl';
 const ORG_STATUS = ['pending', 'active', 'past_due', 'canceled'];
 const REQ_STATUS = ['new', 'open', 'waiting', 'resolved'];
 const PRIORITY = ['low', 'normal', 'high'];
 const ROLES: StaffRole[] = ['admin', 'support', 'warehouse'];
-const isUuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v);
 const text = (v: unknown, max = 4000) => String(v ?? '').trim().slice(0, max);
 // The one cached Furgonetka login lives in a table only the server can read.
 const tokenStore: TokenStore = {
