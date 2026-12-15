@@ -1,6 +1,6 @@
-import { assertEquals } from 'jsr:@std/assert@1';
 import { makeLimiter } from './rateLimit.ts';
 
+const assertEquals = (a: unknown, b: unknown) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`got ${JSON.stringify(a)}, want ${JSON.stringify(b)}`); };
 const req = (ip: string) => new Request('https://x.test/', { headers: { 'x-forwarded-for': ip } });
 
 Deno.test('allows up to max calls a minute per address, then blocks', () => {
