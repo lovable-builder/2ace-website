@@ -1,5 +1,5 @@
 // deno test supabase/functions/_shared/bridge.test.ts
-import { bearer, errorBody, routePath, statusFor, validRefundIdempotencyKey, validReturnIdempotencyKey, validSku, validateRefundRequest, validateReturnRequest } from './bridge.ts';
+import { bearer, errorBody, routePath, statusFor, validRefundIdempotencyKey, validReturnIdempotencyKey, validSku, validateOrderPricesRequest, validateRefundRequest, validateReturnRequest } from './bridge.ts';
 const assertEquals = (a: unknown, b: unknown) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); };
 
 Deno.test('routePath finds the API path under any prefix', () => {
@@ -89,4 +89,18 @@ Deno.test('refund API validation rejects bad references, amounts and lines', () 
   bad({ lines: [{ sku: 'ABC-1', qty: 1.5, line_gross: 10, tax_percent: 23 }] });
   bad({ lines: [{ sku: 'ABC-1', qty: 1, tax_percent: 23 }] });
   bad({ lines: [{ sku: 'ABC-1', qty: 1, line_gross: 1, tax_percent: 23 }, { sku: 'ABC-1', qty: 1, line_gross: 1, tax_percent: 23 }] });
+});
+
+Deno.test('late order prices: whole lines with gross and VAT, in PLN', () => {
+  const ok = validateOrderPricesRequest({ currency: 'PLN', lines: [{ sku: ' ABC-1 ', qty: 2, line_gross: '99.98', tax_percent: '23', currency: 'PLN' }] });
+  assertEquals(ok.ok, true);
+  if (ok.ok) assertEquals(ok.value.lines, [{ sku: 'ABC-1', qty: 2, line_gross: 99.98, line_net: null, tax_percent: 23 }]);
+  const bad = (lines: unknown[], extra: Record<string, unknown> = {}) => assertEquals(validateOrderPricesRequest({ lines, ...extra }).ok, false);
+  bad([]);
+  bad([{ sku: 'ABC-1', qty: 0, line_gross: 1, tax_percent: 23 }]);
+  bad([{ sku: 'ABC-1', qty: 1, tax_percent: 23 }]);
+  bad([{ sku: 'ABC-1', qty: 1, line_gross: 1, tax_percent: 23, currency: 'EUR' }]);
+  bad([{ sku: 'ABC-1', qty: 1, line_gross: 1, line_net: 2, tax_percent: 23 }]);
+  bad([{ sku: 'ABC-1', qty: 1, line_gross: 1, tax_percent: 23 }, { sku: 'ABC-1', qty: 1, line_gross: 1, tax_percent: 23 }]);
+  bad([{ sku: 'ABC-1', qty: 1, line_gross: 1, tax_percent: 23 }], { currency: 'EUR' });
 });

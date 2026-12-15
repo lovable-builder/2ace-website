@@ -1,10 +1,10 @@
 // Bridge API: the door between 2ACE fulfilment and the 2acetech.pl Seller Hub (contract: docs/bridge/contract.md).
 // It has its own authentication (a pairing code once, then a bearer key per seller), so verify_jwt is off. The Supabase service key lives only
 // here, in function secrets. The organization is always taken from the key, never from the request.
-// B1: POST /v1/pair, GET /v1/connection, POST /v1/connection/rotate-key. B2: read-only products/stock. L5: listings, publish confirmations and shop events. B3: create/cancel/read orders. v1.2: POST /v1/returns creates an idempotent announced draft after shop-admin acceptance. v1.3: order lines may carry the shop line totals and POST /v1/refunds records a shop refund (reporting only, no money moves).
+// B1: POST /v1/pair, GET /v1/connection, POST /v1/connection/rotate-key. B2: read-only products/stock. L5: listings, publish confirmations and shop events. B3: create/cancel/read orders. v1.2: POST /v1/returns creates an idempotent announced draft after shop-admin acceptance. v1.3: order lines may carry the shop line totals and POST /v1/refunds records a shop refund (reporting only, no money moves). v1.4: POST /v1/orders/{ref}/prices fills prices of orders sent before prices were shared.
 import { admin } from '../_shared/auth.ts';
 import { captureException } from '../_shared/monitor.ts';
-import { bearer, errorBody, routePath, statusFor, validRefundIdempotencyKey, validReturnIdempotencyKey, validSku, validateRefundRequest, validateReturnRequest } from '../_shared/bridge.ts';
+import { bearer, errorBody, routePath, statusFor, validRefundIdempotencyKey, validReturnIdempotencyKey, validSku, validateOrderPricesRequest, validateRefundRequest, validateReturnRequest } from '../_shared/bridge.ts';
 
 const out = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extra } });
@@ -146,6 +146,17 @@ Deno.serve(async (req) => {
       if (error) fromDb(error);
       const replayed = (data as { duplicate?: boolean }).duplicate === true;
       return out(data, replayed ? 200 : 201, replayed ? { 'Idempotency-Replayed': 'true' } : {});
+    }
+    const op = /^\/orders\/([^/]{1,64})\/prices$/.exec(path);
+    if (req.method === 'POST' && op) {
+      const c = await authed(req);
+      let raw: unknown;
+      try { raw = await req.json(); } catch { throw new Fail('bad_json', 'The body is not valid JSON'); }
+      const parsed = validateOrderPricesRequest(raw);
+      if (!parsed.ok) throw new Fail('validation_failed', `Invalid prices (${parsed.field})`);
+      const { data, error } = await admin.rpc('bridge_set_order_prices', { p_conn: c.connection_id, p_order_external_ref: decodeURIComponent(op[1]), p_lines: parsed.value.lines });
+      if (error) fromDb(error);
+      return out(data);
     }
     const oc = /^\/orders\/([^/]{1,64})\/cancel$/.exec(path);
     if (req.method === 'POST' && oc) {
