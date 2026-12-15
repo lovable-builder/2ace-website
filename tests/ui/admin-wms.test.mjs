@@ -86,7 +86,8 @@ ok('product page shows the 2ACE code and a print button', /2A-000001/.test(text(
   [...root().querySelectorAll('button')].find((b) => b.textContent === 'Print 2ACE labels').click(); await tick();
   const m = document.querySelector('.modal'); m.querySelector('input').value = '25'; [...m.querySelectorAll('button')].find((b) => b.textContent === 'Print').click(); await tick();
   ok('printing opens a 50 x 25 mm sheet with the code and the number of copies', writes.length === 1 && /size:50mm 25mm/.test(writes[0]) && /"c":"2A-000001"/.test(writes[0]) && /"k":25/.test(writes[0]), writes[0]?.slice(0, 200));
-  ok('the product text cannot break out of the page', !/<img src=x/.test(writes[0] || '')); delete window.open; }
+  ok('the product text cannot break out of the page', !/<img src=x/.test(writes[0] || ''));
+  ok('label sheet loads the barcode script from our own site, not a third-party CDN', /src="[^"]*\/assets\/vendor\/JsBarcode\.all\.min\.js"/.test(writes[0] || '') && !/cdnjs|jsdelivr|unpkg/.test(writes[0] || '')); delete window.open; }
 await mount('products', 'support', ['p1']); ok('support sees no print button', !/Print 2ACE labels/.test(text()));
 await mount('products', 'warehouse', ['p1']);
 [...root().querySelectorAll('button')].find((b) => b.textContent === 'Edit').click(); await modalClick('Save', (m) => { m.querySelector('input').value = 'Blue mug v2'; });

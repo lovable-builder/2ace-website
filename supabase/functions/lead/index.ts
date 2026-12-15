@@ -2,6 +2,10 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { withMonitoring, captureException } from '../_shared/monitor.ts';
 import { corsHeaders, json } from '../_shared/cors.ts';
 import { sendEmail, layout, esc } from '../_shared/email.ts';
+import { makeLimiter } from '../_shared/rateLimit.ts';
+
+// Each lead sends two emails (one to the sender's address), so cap it: 10 a minute per client address.
+const limited = makeLimiter(10);
 
 const NOTIFY = Deno.env.get('LEAD_NOTIFY_TO') ?? 'hello@2ace.pl';
 
@@ -55,6 +59,7 @@ const asRows = (d: Record<string, string | string[]>) => Object.entries(d).map((
 Deno.serve(withMonitoring('lead', async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(req) });
   if (req.method !== 'POST') return json(req, { error: 'method' }, 405);
+  if (limited(req)) return json(req, { error: 'Too many requests. Please wait a minute.' }, 429);
 
   let b: Record<string, unknown>;
   try { b = await req.json(); } catch { return json(req, { error: 'bad json' }, 400); }
