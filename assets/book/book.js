@@ -5,7 +5,7 @@ import { I18N, LOCALE, NATIVE } from './i18n.js';
 const API = window.ACE_CONFIG.supabaseUrl + '/functions/v1/booking';
 const LANGS = ['en', 'pl', 'zh', 'ar'];
 const EMAIL_LANGS = ['en', 'zh', 'ar'];   // confirmation emails (bookingMail.ts); a Polish page gets them in English
-const SITE_LANGS = ['en', 'pl', 'zh'];   // the languages of the rest of the site, remembered as ace_lang (assets/i18n.js)
+const SITE_LANGS = ['en', 'pl', 'zh', 'ar'];   // the languages of the rest of the site, remembered as ace_lang (assets/i18n.js)
 
 const el = (tag, attrs, ...kids) => {
   const e = document.createElement(tag);
@@ -30,7 +30,7 @@ export async function start(root, opts = {}) {
   const q = new URLSearchParams(opts.search ?? location.search);
   const detectTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Warsaw'; } catch { return 'Europe/Warsaw'; } };
   const guess = () => { const l = String((typeof navigator !== 'undefined' && navigator.language) || 'en').toLowerCase(); return l.startsWith('pl') ? 'pl' : l.startsWith('zh') ? 'zh' : l.startsWith('ar') ? 'ar' : 'en'; };
-  const S = { ui: LANGS.includes(q.get('lang')) ? q.get('lang') : LANGS.includes(store.get('2ace-book-ui')) ? store.get('2ace-book-ui') : SITE_LANGS.includes(store.get('ace_lang')) ? store.get('ace_lang') : guess(), uiChosen: false,
+  const S = { ui: LANGS.includes(q.get('lang')) ? q.get('lang') : SITE_LANGS.includes(store.get('ace_lang')) ? store.get('ace_lang') : guess(), uiChosen: false,
     tz: detectTz(), langs: [], lang: null, minutes: 30, slots: [], day: null, start: null, token: q.get('t') || '', booking: null, mode: 'book', busy: false, err: '', loading: true, form: { name: '', email: '', phone: '', company: '', topic: '' }, done: null, note: '' };
   const t = () => I18N[S.ui];
   const loc = () => LOCALE[S.ui];
@@ -46,8 +46,7 @@ export async function start(root, opts = {}) {
   const applyLang = () => {
     document.documentElement.lang = S.ui; document.documentElement.dir = S.ui === 'ar' ? 'rtl' : 'ltr'; document.title = t().pageTitle;
   };
-  const setUi = (l) => { S.ui = l; S.uiChosen = true; store.set('2ace-book-ui', l); if (SITE_LANGS.includes(l)) store.set('ace_lang', l); render(); };
-  const say = (msg) => { S.err = msg; render(); };
+    const say = (msg) => { S.err = msg; render(); };
   const errText = (e) => (e && e.status === 409 ? t().taken : e && e.message && !/^(error|Failed|NetworkError|Load failed)/i.test(e.message) && e.status && e.status < 500 ? e.message : t().error);
 
   // ---- calendar links (the emails carry the same) ----
@@ -69,7 +68,7 @@ export async function start(root, opts = {}) {
         S.mode = 'manage';
         try {
           const r = await api('get', { token: S.token }); S.booking = r.booking; S.canChange = r.can_change; S.minutes = r.minutes;
-          if (!q.get('lang') && !store.get('2ace-book-ui')) S.ui = r.booking.ui_lang;
+          if (!q.get('lang') && !SITE_LANGS.includes(store.get('ace_lang'))) S.ui = r.booking.ui_lang;   // no site language chosen: the language it was booked in
         } catch (e) { S.notFound = true; }
       } else {
         const c = await api('config'); S.langs = c.languages.map((x) => x.lang);
@@ -106,13 +105,12 @@ export async function start(root, opts = {}) {
   }
 
   // ---- pieces ----
-  // The same header as the rest of the site: the logo, the same links, and the language buttons for this page.
+  // The same header as the rest of the site: the logo and the same links. The page speaks the language the visitor chose on the site (ace_lang); it has no language buttons of its own.
   const header = () => el('header', { class: 'top' },
     el('a', { class: 'mark', href: '/', 'aria-label': '2ACE' }, el('img', { src: '/assets/logo-black.png', alt: '2ACE', width: '107', height: '26', style: 'display:block;height:26px;width:auto' })),
     el('nav', { class: 'site', 'aria-label': 'Site' },
       el('a', { href: '/about', text: t().navAbout }), el('a', { href: '/calculator', text: t().navCalc }), el('a', { href: '/book', class: 'on', 'aria-current': 'page', text: t().navBook }),
-      el('a', { href: '/news', text: t().navNews }), el('a', { href: '/quote', text: t().navPricing })),
-    el('nav', { class: 'langs', 'aria-label': t().language }, LANGS.map((l) => el('button', { type: 'button', class: 'lang' + (S.ui === l ? ' on' : ''), lang: l, 'aria-pressed': S.ui === l ? 'true' : 'false', onclick: () => setUi(l), text: NATIVE[l] }))));
+      el('a', { href: '/news', text: t().navNews }), el('a', { href: '/quote', text: t().navPricing })));
   const tzPicker = () => {
     let zones = [S.tz]; try { if (Intl.supportedValuesOf) zones = Intl.supportedValuesOf('timeZone'); } catch { /* old browser */ }
     if (!zones.includes(S.tz)) zones = [S.tz, ...zones];

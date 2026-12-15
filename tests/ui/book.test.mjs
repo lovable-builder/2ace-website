@@ -61,11 +61,15 @@ await start(root(), { search: '' }); await tick(80); await click('.time'); typeI
 H.book = () => ({ status: 409, body: { error: 'That time was just taken. Please choose another.' } }); const before = calls.filter((c) => c.action === 'slots').length;
 await click('#submit'); await tick(60); ok('a taken time says so and refreshes the free times', /just taken/.test(text()) && calls.filter((c) => c.action === 'slots').length > before && !document.querySelector('#submit'));
 
-// ---- languages of the page itself ----
-await click(btn('العربية')); ok('Arabic switches the whole page to right to left', document.documentElement.dir === 'rtl' && document.documentElement.lang === 'ar' && /احجز مكالمة/.test(text()) && /لا حاجة إلى حساب/.test(text()));
-await click(btn('中文')); ok('Chinese switches the words and keeps left to right', document.documentElement.dir === 'ltr' && document.documentElement.lang === 'zh' && /预约与 2ACE 通话/.test(text()) && /无需注册账号/.test(text()));
-await click(btn('English')); ok('English comes back', document.documentElement.dir === 'ltr' && /Book a call with 2ACE/.test(text()));
-ok('the chosen page language is remembered for the next visit', dom.window.localStorage.getItem('2ace-book-ui') === 'en');
+// ---- language of the page itself: the visitor's choice on the site (ace_lang), no buttons of its own ----
+ok('the page has no language buttons of its own', !document.querySelector('.langs, .lang'));
+localStorage.setItem('ace_lang', 'ar'); await start(root()); await tick(80);
+ok('a visitor who chose Arabic on the site gets Arabic, right to left', document.documentElement.dir === 'rtl' && document.documentElement.lang === 'ar' && /احجز مكالمة/.test(text()) && /لا حاجة إلى حساب/.test(text()));
+localStorage.setItem('ace_lang', 'zh'); await start(root()); await tick(80);
+ok('Chinese keeps left to right', document.documentElement.dir === 'ltr' && document.documentElement.lang === 'zh' && /预约与 2ACE 通话/.test(text()));
+await start(root(), { search: '?lang=en' }); await tick(80);
+ok('a ?lang= in the link wins', document.documentElement.dir === 'ltr' && /Book a call with 2ACE/.test(text()));
+localStorage.setItem('ace_lang', 'en'); localStorage.removeItem('2ace-book-ui');
 
 // ---- managing a booking from the email link ----
 const bkg = (over = {}) => ({ ref: 'APT-000012', lang: 'zh', ui_lang: 'zh', status: 'confirmed', starts_at: new Date(Date.now() + 3 * 86400000).toISOString(), ends_at: new Date(Date.now() + 3 * 86400000 + 1800000).toISOString(), name: 'Li Wei', tz: 'Asia/Shanghai', meeting_link: 'https://meet.example.com/abc', reschedule_count: 0, ...over });

@@ -113,7 +113,7 @@ const header = `<header><a class="mark" href="/" aria-label="2ACE"><img src="/as
 const footer = `<footer><span>2ACE · Warehousing and fulfillment in Poland</span><span><a href="/">Home</a> · <a href="/about">About</a> · <a href="/book">Book a call</a> · <a href="/news">News</a> · <a href="${CTA.href}">${CTA.label}</a> · <a href="/help">Help</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="#cookie-settings" data-cookie-settings data-cc-label data-i18n-skip>Cookie settings</a> · <a href="mailto:hello@2ace.pl">Contact</a></span><span style="flex-basis:100%;font-size:13px">2ACE sp. z o.o. · ul. Ostrobramska 101A lok. 301, 04-041 Warszawa · NIP 1133212948 · REGON 545746743 · KRS 0001267111 · tel. +48 608 180 946</span></footer>`;
 // `image` is the 1200x630 link-preview picture (assets/og/...); pages without their own use the default card.
 const head = (title, desc, url, image, extra = '') => `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="en" data-i18n-langs="ar"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}">${iconTags()}
 ${socialTags({ title, desc, url, image: image || DEFAULT_OG, type: extra ? 'article' : 'website' })}${extra}
 <script src="/assets/i18n.js"></script><script src="/assets/consent.js" defer></script>

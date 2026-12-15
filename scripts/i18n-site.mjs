@@ -22,6 +22,7 @@ export const LANGS = ['pl', 'zh', 'ar'];
 export const SCOPE = {
   ar: {
     pages: ['index.html', 'fulfillment-poland.html', 'sell-in-poland.html', 'china-to-europe.html', 'calculator.html', 'quote.html', 'about.html'],
+    news: true,   // and the news pages (news/*.html)
     dynamic: ['index', 'calculator', 'quote', 'menu'],
   },
 };
@@ -101,7 +102,7 @@ export function pageKeys(file) {
 export function allKeys(lang) {
   const sc = lang && SCOPE[lang];
   const by = new Map();
-  for (const f of sc ? sc.pages : PAGES) for (const k of pageKeys(f)) if (!by.has(k)) by.set(k, f);
+  for (const f of sc ? [...sc.pages, ...(sc.news ? PAGES.filter((x) => x.startsWith('news/')) : [])] : PAGES) for (const k of pageKeys(f)) if (!by.has(k)) by.set(k, f);
   for (const g of sc ? sc.dynamic : Object.keys(DYNAMIC_BY)) for (const k of DYNAMIC_BY[g]) if (!by.has(k)) by.set(k, 'script');
   return by;
 }
