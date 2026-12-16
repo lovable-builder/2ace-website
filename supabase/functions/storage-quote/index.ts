@@ -2,7 +2,7 @@ import { withMonitoring } from '../_shared/monitor.ts';
 import { admin as db } from '../_shared/auth.ts';
 import { corsHeaders, json } from '../_shared/cors.ts';
 import { makeLimiter } from '../_shared/rateLimit.ts';
-import { calculateStorage, type BoxLine, type StorageSettings } from '../_shared/storagePricing.ts';
+import { calculateStorage, settingsFromRow, type BoxLine } from '../_shared/storagePricing.ts';
 
 const limited = makeLimiter(60); // 60 estimates a minute per client address
 
@@ -15,12 +15,7 @@ Deno.serve(withMonitoring('storage-quote', async (req) => {
   if (String(b.website ?? '').trim()) return json(req, { ok: true, rangeLow: 150, rangeHigh: 150 });
   const { data: s, error } = await db.from('storage_settings').select('*').eq('id', true).single();
   if (error || !s) return json(req, { error: 'settings unavailable' }, 503);
-  const settings: StorageSettings = {
-    rent: Number(s.rent), fixed: Number(s.other_fixed), sellableShare: Number(s.sellable_share),
-    targetOccupancy: Number(s.target_occupancy), margin: Number(s.margin),
-    floorMultiplier: Number(s.floor_multiplier), minimumMonthly: Number(s.minimum_monthly),
-    minimumVolume: Number(s.minimum_volume),
-  };
+  const settings = settingsFromRow(s); // every price input comes from the admin's storage settings
   const lines = (Array.isArray(b.lines) ? b.lines : []).slice(0, 20).map((x: any) => ({
     length: Math.min(240, Math.max(1, Number(x.length) || 1)),
     width: Math.min(240, Math.max(1, Number(x.width) || 1)),

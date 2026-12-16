@@ -1176,5 +1176,10 @@
  "{price} PLN per order": "每单 {price} 兹罗提",
  "{price} PLN per pallet": "每托盘 {price} 兹罗提",
  "{price} PLN per unit": "每件 {price} 兹罗提",
- "{price} PLN with inspection": "含检查 {price} 兹罗提"
+ "{price} PLN with inspection": "含检查 {price} 兹罗提",
+ "Free storage": "免费仓储",
+ "Limited time": "限时",
+ "Ends in {d}d {h}h {m}m {s}s": "剩余 {d} 天 {h} 小时 {m} 分 {s} 秒",
+ "Free during the promotion": "促销期间免费",
+ "Then {low}–{high} PLN/month. Net of VAT. Final quote in writing.": "之后为每月 {low}–{high} 兹罗提。不含增值税。最终报价以书面为准。"
 }

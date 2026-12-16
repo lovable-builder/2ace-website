@@ -1176,5 +1176,10 @@
  "{price} PLN per order": "{price} PLN لكل طلب",
  "{price} PLN per pallet": "{price} PLN لكل منصة",
  "{price} PLN per unit": "{price} PLN لكل وحدة",
- "{price} PLN with inspection": "{price} PLN مع الفحص"
+ "{price} PLN with inspection": "{price} PLN مع الفحص",
+ "Free storage": "تخزين مجاني",
+ "Limited time": "لفترة محدودة",
+ "Ends in {d}d {h}h {m}m {s}s": "ينتهي خلال {d} يوم {h} ساعة {m} دقيقة {s} ثانية",
+ "Free during the promotion": "مجانًا خلال فترة العرض",
+ "Then {low}–{high} PLN/month. Net of VAT. Final quote in writing.": "بعدها {low}–{high} زلوتي شهريًا، دون ضريبة القيمة المضافة. العرض النهائي يكون كتابيًا."
 }

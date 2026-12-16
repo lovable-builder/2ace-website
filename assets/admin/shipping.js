@@ -73,6 +73,26 @@ export async function render(ctx, root) {
       el('p', { class: 'muted small', text: 'Prices exclude VAT. A new tariff applies to orders that ship after you save it. A discount or surcharge for one customer is set under Customers.' }));
   };
   drawTariff();
+  // Free-storage promotion: a switch and an optional end. While on, the public calculator shows a "free, limited time" sticker
+  // with a countdown. It changes what the calculator shows only; what a customer pays is set on their storage reservation.
+  const promoBox = (data) => {
+    const pad = (n) => String(n).padStart(2, '0');
+    const local = (iso) => { if (!iso) return ''; const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+    const live = !!data.promo_free && (!data.promo_until || Date.parse(data.promo_until) > Date.now());
+    const on = el('input', { type: 'checkbox', checked: live, disabled: !isStorageAdmin, 'aria-label': 'Free storage promotion' });
+    const until = el('input', { type: 'datetime-local', value: live ? local(data.promo_until) : '', disabled: !isStorageAdmin, 'aria-label': 'Promotion ends' });
+    const perr = el('p', { class: 'err' });
+    const status = el('p', { class: 'muted', text: live ? (data.promo_until ? 'ON until ' + new Date(data.promo_until).toLocaleString('pl-PL') : 'ON, no end date') : 'Off' });
+    const psave = el('button', { class: 'btn', text: 'Save the promotion', onclick: () => guarded(psave, perr, async () => {
+      const end = on.checked && until.value ? new Date(until.value).toISOString() : null;
+      await rpc(ctx, 'set_storage_promo', { p_on: on.checked, p_until: end });
+      status.textContent = on.checked ? (end ? 'ON until ' + new Date(end).toLocaleString('pl-PL') : 'ON, no end date') : 'Off';
+      toast(on.checked ? 'Promotion is on' : 'Promotion is off');
+    }) });
+    return el('div', { class: 'ex', style: 'margin-top:16px' }, el('b', { text: 'Free storage promotion' }),
+      el('p', { class: 'muted', text: 'Switch it on to show a "Free storage · Limited time" sticker on the public calculator, with a countdown if you set an end. It turns itself off at the end. It changes only what the calculator shows: what a customer pays is set on their storage reservation.' }),
+      el('div', { class: 'row' }, el('label', {}, on, ' Promotion on'), field('Ends (optional)', until)), status, perr, isStorageAdmin && psave);
+  };
   // Storage tuning and the contribution-margin guard.
   const profit = el('section', { class: 'card' });
   const isStorageAdmin = ctx.me.role === 'admin';
@@ -83,7 +103,10 @@ export async function render(ctx, root) {
     const keys = [
       ['rent','Rent / month'],['other_fixed','Other fixed costs / month'],['sellable_share','Sellable share'],
       ['target_occupancy','Target occupancy'],['margin','Target gross margin'],['floor_multiplier','Hard-floor multiplier'],
-      ['minimum_monthly','Monthly minimum'],['minimum_volume','Minimum volume'],['occupied_m3','Billed m³ of current customers']
+      ['minimum_monthly','Monthly minimum'],['minimum_volume','Minimum volume'],['occupied_m3','Billed m³ of current customers'],
+      ['tier1_from_m3','First volume discount from (m³)'],['tier1_discount','First volume discount (0.08 = 8%)'],
+      ['tier2_from_m3','Second volume discount from (m³)'],['tier2_discount','Second volume discount (0.15 = 15%)'],
+      ['range_percent','Calculator range ± (0.08 = 8%)']
     ];
     const inputs = Object.fromEntries(keys.map(([k]) => [k, el('input', { type:'number', step:'any', value:String(data[k]), disabled:!isStorageAdmin })]));
     const err = el('p', { class: 'err' });
@@ -97,10 +120,11 @@ export async function render(ctx, root) {
     }) });
     clear(profit).append(
       el('h2', { text:'Storage profit guard' }),
-      el('p', { class:'muted', text:'Public quotes use these values on the server. Never set a discount below the hard floor.' }),
+      el('p', { class:'muted', text:'The public storage calculator prices storage from these values, on the server, the moment you save. Its add-ons (pick and pack, returns, ship in original box, relabelling) use the service price list above. A volume discount never takes the price below the hard floor.' }),
       el('div', { class:'row' }, ...keys.map(([k,l])=>field(l, inputs[k]))),
       el('div', { class:'ex' }, el('b', { text:'Derived check' }), el('p', { text:`Sellable capacity ${sellable.toFixed(1)} m³ · target billable ${billable.toFixed(1)} m³ · cost ${cost.toFixed(0)} PLN/m³ · list ${list.toFixed(0)} PLN/m³ · hard floor ${(cost*Number(data.floor_multiplier)).toFixed(0)} PLN/m³` })),
-      err, isStorageAdmin && save
+      err, isStorageAdmin && save,
+      promoBox(data)
     );
   })();
   clear(root).append(el('h1', { text: 'Shipping' }),

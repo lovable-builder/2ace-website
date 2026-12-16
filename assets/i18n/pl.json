@@ -1176,5 +1176,10 @@
  "{price} PLN per order": "{price} PLN za zamówienie",
  "{price} PLN per pallet": "{price} PLN za paletę",
  "{price} PLN per unit": "{price} PLN za sztukę",
- "{price} PLN with inspection": "{price} PLN z kontrolą"
+ "{price} PLN with inspection": "{price} PLN z kontrolą",
+ "Free storage": "Darmowe magazynowanie",
+ "Limited time": "Przez ograniczony czas",
+ "Ends in {d}d {h}h {m}m {s}s": "Koniec za {d} d {h} h {m} min {s} s",
+ "Free during the promotion": "Za darmo w czasie promocji",
+ "Then {low}–{high} PLN/month. Net of VAT. Final quote in writing.": "Potem {low}–{high} PLN/miesiąc. Kwoty netto. Ostateczna wycena na piśmie."
 }
