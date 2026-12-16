@@ -37,17 +37,27 @@ export function storageCard(ctx, orgId) {
         ['Shelf bays', String(cur.shelf_bays)], ['Billed volume', Number(cur.chargeable_m3) + ' m³'],
         ['Calculator price', money(cur.list_monthly_net) + ' / month'],
         ['Agreed price', el('b', { text: money(cur.monthly_net) + ' / month' }), Number(cur.monthly_net) !== Number(cur.list_monthly_net) && el('small', { class: 'muted', text: '  (differs from the calculator)' })],
-        ['Since', fmtDay(cur.starts_on)], ['Note', cur.note || '-'],
+        ['Since', fmtDay(cur.starts_on)],
+        ['Promotion', cur.free_until ? (new Date(cur.free_until) > new Date() ? 'Free storage until ' : 'Free storage ended ') + fmtDay(cur.free_until) + (cur.free_max_m3 ? ' (up to ' + Number(cur.free_max_m3) + ' m³; the rest is billed)' : '') : 'None'],
+        ['Note', cur.note || '-'],
         ['In use now', el('span', { class: Number(u.over) ? 'err' : '', text: (u.used_m3 ?? 0) + ' m³ of ' + Number(cur.chargeable_m3) + ' m³ (' + pct + '%)' + (u.unknown_products ? ' · ' + u.unknown_products + ' product(s) without sizes not counted' : '') + (u.over ? ' · OVER the reserved space' : '') })]]));
       if (u.over) body.append(el('p', { class: 'err', text: 'This customer stores more than they reserved. Agree a bigger reservation with them; nothing extra is billed automatically.' }));
     }
     body.append(el('div', { class: 'row' },
       isAdmin && el('button', { class: 'btn ghost tiny', text: cur ? 'Change the reservation' : 'Set the reservation', onclick: () => edit(cur) }),
+      isAdmin && cur && el('button', { class: 'btn ghost tiny', text: 'Free period', onclick: () => free(cur) }),
       isAdmin && cur && el('button', { class: 'btn ghost tiny', text: 'End it', onclick: () => end() })));
     if ((res.data || []).length > 1) body.append(el('details', {}, el('summary', { text: 'History (' + res.data.length + ')' }), table([
       { label: 'From', render: (r) => fmtDay(r.starts_on) }, { label: 'To', render: (r) => (r.ends_on ? fmtDay(r.ends_on) : 'open') }, { label: 'Cartons', key: 'cartons' },
       { label: 'Bays', key: 'shelf_bays' }, { label: 'Price', render: (r) => money(r.monthly_net) }, { label: 'Status', render: (r) => statusPill(r.status) }], res.data)));
   };
+  // Give or take back free storage for this one customer (the storage promotion sets it by itself for new customers).
+  const free = (cur) => modal('Free storage period', (b, done) => {
+    const until = el('input', { type: 'date', value: cur.free_until || '' }), max = el('input', { type: 'number', min: '0', step: '0.5', placeholder: 'No limit', value: cur.free_max_m3 ? String(cur.free_max_m3) : '' }), err = el('p', { class: 'err' });
+    const go = el('button', { class: 'btn', text: 'Save', onclick: () => guarded(go, err, async () => { await rpc(ctx, 'set_reservation_free', { p_org: orgId, p_until: until.value || null, p_max_m3: max.value === '' ? null : Number(max.value) }); done(true); }) });
+    b.append(el('p', { class: 'muted', text: 'Storage is free before this day (the day itself is billed). Leave the day empty to take the free period away. With a volume, only the part above it is billed during the free period. Months already billed do not change.' }),
+      field('Free until', until), field('Free up to (m³, optional)', max), err, el('div', { class: 'row end' }, el('button', { class: 'btn ghost', text: 'Cancel', onclick: () => done(null) }), go));
+  }).then((ok) => { if (ok) { toast('Free period saved'); draw(); } });
   const end = () => modal('End the reservation', (b, done) => {
     const on = el('input', { type: 'date', value: today() }), err = el('p', { class: 'err' });
     const go = el('button', { class: 'btn', text: 'End it', onclick: () => guarded(go, err, async () => { await ctx.api('storage.end', { org_id: orgId, ends_on: on.value }); done(true); }) });

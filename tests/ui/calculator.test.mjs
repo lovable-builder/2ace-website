@@ -42,3 +42,10 @@ assert.match(page, /Contact us to plan storage/);
 assert.match(page, /planningRequired:needsCapacityPlanning\|\|exceedsCalculatorLimit/);
 
 console.log('20 passed, 0 failed');
+
+// Promotions: the sticker names the free months and the volume, and add-ons on sale show a SALE tag and the crossed-out normal price.
+assert.match(page, /id="promo-title"/);
+assert.match(page, /T\('First \{n\} months free'/);
+assert.match(page, /T\('Free up to \{m3\} m³ during the offer/);
+assert.match(page, /was\.className='was'/);
+assert.doesNotMatch(page, /Free during the promotion/);

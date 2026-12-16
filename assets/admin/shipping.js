@@ -34,16 +34,25 @@ export async function render(ctx, root) {
   const drawPrices = async () => {
     clear(prices).append(el('h2', { text: 'Service price list' }), loading());
     let cat = []; try { cat = (await rpc(ctx, 'service_catalogue')) || []; } catch (e) { return clear(prices).append(el('h2', { text: 'Service price list' }), el('p', { class: 'err', text: e.message })); }
+    const pad = (n) => String(n).padStart(2, '0');
+    const local = (iso) => { if (!iso) return ''; const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
     const inputs = {}, err = el('p', { class: 'err' });
-    const rowsEl = cat.map((c) => { const i = el('input', { type: 'number', min: '0', step: '0.01', value: String(c.net), style: 'width:96px', disabled: !isAdmin }); inputs[c.key] = i; return el('tr', {}, el('td', { 'data-label': 'Service' }, c.label), el('td', { 'data-label': 'Price (zł net)' }, i), el('td', { 'data-label': 'Per' }, c.unit)); });
+    const rowsEl = cat.map((c) => {
+      const onSale = c.regular_net !== null && c.regular_net !== undefined;
+      const price = el('input', { type: 'number', min: '0', step: '0.01', value: String(onSale ? c.regular_net : c.net), style: 'width:90px', disabled: !isAdmin, 'aria-label': 'Normal price' });
+      const sale = el('input', { type: 'number', min: '0', step: '0.01', placeholder: 'No sale', value: onSale ? String(c.net) : '', style: 'width:90px', disabled: !isAdmin, 'aria-label': 'Sale price' });
+      const until = el('input', { type: 'datetime-local', value: onSale ? local(c.sale_until) : '', disabled: !isAdmin, 'aria-label': 'Sale ends' });
+      inputs[c.key] = { price, sale, until };
+      return el('tr', {}, el('td', { 'data-label': 'Service' }, c.label, onSale && el('span', { class: 'pill', style: 'margin-left:6px', text: 'SALE' })), el('td', { 'data-label': 'Normal price (zł net)' }, price), el('td', { 'data-label': 'Sale price' }, sale), el('td', { 'data-label': 'Sale ends' }, until), el('td', { 'data-label': 'Per' }, c.unit));
+    });
     const save = el('button', { class: 'btn', text: 'Save the price list', onclick: () => guarded(save, err, async () => {
-      const patch = {}; for (const c of cat) if (Number(inputs[c.key].value) !== Number(c.net)) patch[c.key] = Number(inputs[c.key].value);
-      if (!Object.keys(patch).length) throw new Error('Nothing changed.');
-      await rpc(ctx, 'set_service_prices', { p_patch: patch }); toast('Price list saved'); drawPrices(); }) });
+      const rows = cat.map((c) => { const i = inputs[c.key]; return { key: c.key, price: Number(i.price.value), sale: i.sale.value === '' ? null : Number(i.sale.value), sale_until: i.sale.value !== '' && i.until.value ? new Date(i.until.value).toISOString() : null }; });
+      for (const r of rows) if (r.sale !== null && r.sale >= r.price) throw new Error('A sale price must be lower than the normal price (' + cat.find((c) => c.key === r.key).label + ').');
+      await rpc(ctx, 'set_price_list', { p_rows: rows }); toast('Price list saved'); drawPrices(); }) });
     clear(prices).append(el('h2', { text: 'Service price list' }),
-      el('p', { class: 'muted', text: 'These are the prices the storage calculator shows to customers, and the prices staff choose from when packing, handling returns or adding services. Storage itself is priced per reserved volume (see a customer\'s Storage reservation). A new price applies to work done after you save; charges already recorded keep the price they had.' }),
-      el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, ['Service', 'Price (zł net)', 'Per'].map((h) => el('th', { text: h })))), el('tbody', {}, rowsEl))),
-      err, isAdmin && el('div', { class: 'row' }, save), el('p', { class: 'muted small', text: 'Prices exclude VAT. Receiving is included in storage and has no separate price. Parcels above the largest class are quoted.' }));
+      el('p', { class: 'muted', text: 'These are the prices the storage calculator shows to customers, and the prices staff choose from when packing, handling returns or adding services. To run a sale, enter a sale price (and when it ends): while it runs, the sale price is what customers are charged and the calculator shows the normal price crossed out. When the sale ends, the normal price comes back by itself. Clear the sale price to end a sale now. A new price applies to work done after you save; charges already recorded keep the price they had.' }),
+      el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, ['Service', 'Normal price (zł net)', 'Sale price', 'Sale ends (optional)', 'Per'].map((h) => el('th', { text: h })))), el('tbody', {}, rowsEl))),
+      err, isAdmin && el('div', { class: 'row' }, save), el('p', { class: 'muted small', text: 'Prices exclude VAT. Receiving is included in storage and has no separate price. Parcels above the largest class are quoted. Pick and pack prices are the same as in the handling fee tariff below: a change in either place changes both.' }));
   };
   drawPrices();
   // The handling fee tariff: what packing one order costs, by the size of the parcel (like Allegro). Everyone on staff reads it, only admins change it.
@@ -73,25 +82,29 @@ export async function render(ctx, root) {
       el('p', { class: 'muted small', text: 'Prices exclude VAT. A new tariff applies to orders that ship after you save it. A discount or surcharge for one customer is set under Customers.' }));
   };
   drawTariff();
-  // Free-storage promotion: a switch and an optional end. While on, the public calculator shows a "free, limited time" sticker
-  // with a countdown. It changes what the calculator shows only; what a customer pays is set on their storage reservation.
+  // Storage promotion: new customers get their first 1, 2 or 3 months free, optionally only up to a volume. The offer is
+  // written on each new customer's reservation when an admin sets it, and the monthly storage bill really charges nothing for
+  // those months. Customers who already store with us are not eligible. The calculator shows it with a countdown to the end.
   const promoBox = (data) => {
     const pad = (n) => String(n).padStart(2, '0');
     const local = (iso) => { if (!iso) return ''; const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
     const live = !!data.promo_free && (!data.promo_until || Date.parse(data.promo_until) > Date.now());
-    const on = el('input', { type: 'checkbox', checked: live, disabled: !isStorageAdmin, 'aria-label': 'Free storage promotion' });
-    const until = el('input', { type: 'datetime-local', value: live ? local(data.promo_until) : '', disabled: !isStorageAdmin, 'aria-label': 'Promotion ends' });
+    const on = el('input', { type: 'checkbox', checked: live, disabled: !isStorageAdmin, 'aria-label': 'Storage promotion' });
+    const months = el('select', { disabled: !isStorageAdmin, 'aria-label': 'Free months' }, [1, 2, 3].map((n) => el('option', { value: String(n), text: n === 1 ? 'First month free' : 'First ' + n + ' months free', ...(Number(data.promo_free_months || 1) === n ? { selected: true } : {}) })));
+    const maxM3 = el('input', { type: 'number', min: '0', step: '0.5', placeholder: 'No limit', value: live && data.promo_max_m3 ? String(data.promo_max_m3) : '', style: 'width:110px', disabled: !isStorageAdmin, 'aria-label': 'Free up to m³' });
+    const until = el('input', { type: 'datetime-local', value: live ? local(data.promo_until) : '', disabled: !isStorageAdmin, 'aria-label': 'Offer ends' });
     const perr = el('p', { class: 'err' });
-    const status = el('p', { class: 'muted', text: live ? (data.promo_until ? 'ON until ' + new Date(data.promo_until).toLocaleString('pl-PL') : 'ON, no end date') : 'Off' });
+    const describe = (o) => !o.on ? 'Off' : 'ON: ' + (o.months === 1 ? 'first month' : 'first ' + o.months + ' months') + ' free' + (o.max ? ', up to ' + o.max + ' m³' : '') + (o.end ? ', for storage starting before ' + new Date(o.end).toLocaleString('pl-PL') : ', no end date: every new customer gets it until you switch it off');
+    const status = el('p', { class: 'muted', text: describe({ on: live, months: Number(data.promo_free_months || 1), max: live ? data.promo_max_m3 : null, end: live ? data.promo_until : null }) });
     const psave = el('button', { class: 'btn', text: 'Save the promotion', onclick: () => guarded(psave, perr, async () => {
-      const end = on.checked && until.value ? new Date(until.value).toISOString() : null;
-      await rpc(ctx, 'set_storage_promo', { p_on: on.checked, p_until: end });
-      status.textContent = on.checked ? (end ? 'ON until ' + new Date(end).toLocaleString('pl-PL') : 'ON, no end date') : 'Off';
+      const end = on.checked && until.value ? new Date(until.value).toISOString() : null, m = Number(months.value), max = maxM3.value === '' ? null : Number(maxM3.value);
+      await rpc(ctx, 'set_storage_promo', { p_on: on.checked, p_until: end, p_months: m, p_max_m3: max });
+      status.textContent = describe({ on: on.checked, months: m, max, end });
       toast(on.checked ? 'Promotion is on' : 'Promotion is off');
     }) });
-    return el('div', { class: 'ex', style: 'margin-top:16px' }, el('b', { text: 'Free storage promotion' }),
-      el('p', { class: 'muted', text: 'Switch it on to show a "Free storage · Limited time" sticker on the public calculator, with a countdown if you set an end. It turns itself off at the end. It changes only what the calculator shows: what a customer pays is set on their storage reservation.' }),
-      el('div', { class: 'row' }, el('label', {}, on, ' Promotion on'), field('Ends (optional)', until)), status, perr, isStorageAdmin && psave);
+    return el('div', { class: 'ex', style: 'margin-top:16px' }, el('b', { text: 'Storage promotion (new customers)' }),
+      el('p', { class: 'muted', text: 'New customers whose storage starts while the offer runs get their first months free. It is written on their storage reservation when you set it, and the monthly storage bill charges nothing for those months (above the free volume, they pay only for the part above it). Customers who already store with us do not get it. The public calculator shows the offer with a countdown to the end. Changing or switching it off never touches customers who already have it.' }),
+      el('div', { class: 'row' }, el('label', {}, on, ' Promotion on'), field('Free period', months), field('Free up to (m³, optional)', maxM3), field('Offer ends (recommended)', until)), status, perr, isStorageAdmin && psave);
   };
   // Storage tuning and the contribution-margin guard.
   const profit = el('section', { class: 'card' });
