@@ -304,7 +304,13 @@ DB.__api = {};
   await mount('shipping', 'admin'); await tick(60);
   const priceIn = () => [...root().querySelectorAll('input[type=number]')].find((i) => i.value === '5.5' || i.value === '6.1');
   set(priceIn(), '6.1'); [...root().querySelectorAll('button')].find((b) => b.textContent.trim() === 'Save the price list').click(); await tick(60);
-  ok('saving the price list sends only the changed price', rpcs.some(([n, a]) => n === 'set_service_prices' && a.p_patch.pick_s === 6.1 && Object.keys(a.p_patch).length === 1));
+  ok('saving the price list sends the normal price, with no sale', rpcs.some(([n, a]) => n === 'set_price_list' && a.p_rows.length === 1 && a.p_rows[0].key === 'pick_s' && a.p_rows[0].price === 6.1 && a.p_rows[0].sale === null));
+  const saleIn = () => root().querySelector('input[aria-label="Sale price"]'), endIn = () => root().querySelector('input[aria-label="Sale ends"]');
+  ok('the price list has a sale price and a sale end for each service', !!saleIn() && !!endIn() && /Normal price/.test(text()));
+  set(saleIn(), '7'); rpcs.length = 0; [...root().querySelectorAll('button')].find((b) => b.textContent.trim() === 'Save the price list').click(); await tick(60);
+  ok('a sale price above the normal price is stopped before saving', !rpcs.some(([n]) => n === 'set_price_list') && /lower than the normal price/.test(text()));
+  set(saleIn(), '4.9'); set(endIn(), '2099-01-31T18:00'); [...root().querySelectorAll('button')].find((b) => b.textContent.trim() === 'Save the price list').click(); await tick(60);
+  ok('a sale is saved with its price and end', rpcs.some(([n, a]) => n === 'set_price_list' && a.p_rows[0].sale === 4.9 && /^2099-01-31/.test(a.p_rows[0].sale_until)));
   rpcFail = 'You do not have permission to do this'; set(priceIn(), '6.1'); [...root().querySelectorAll('button')].find((b) => b.textContent.trim() === 'Save the price list').click(); await tick(60);
   ok('a refused price save shows the reason on screen', /You do not have permission to do this/.test(text()));
   rpcFail = null; sb.rpc = realRpc; }
