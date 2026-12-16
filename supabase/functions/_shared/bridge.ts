@@ -16,7 +16,7 @@ export function bearer(header: string | null): string {
 const STATUS: Record<string, number> = {
   bad_json: 400, validation_failed: 400, invalid_code: 400, unauthorized: 401, scope_denied: 403, connection_suspended: 403, org_not_active: 403,
   not_found: 404, idempotency_in_progress: 409, order_not_cancellable: 409, locked_after_stock: 409, inbound_not_cancellable: 409, cursor_expired: 410,
-  sku_unknown: 422, product_not_ready: 422, product_inactive: 422, ship_invalid: 422, unsupported_delivery: 422, fulfil_mode_unsupported: 422,
+  sku_unknown: 422, ain_unknown: 422, ain_mismatch: 422, product_not_ready: 422, product_inactive: 422, ship_invalid: 422, unsupported_delivery: 422, fulfil_mode_unsupported: 422,
   return_exceeds_order: 422, refund_exceeds_order: 422, order_not_shipped: 422, idempotency_key_reuse: 422, rate_limited: 429,
 };
 export function statusFor(code: string): number { return STATUS[code] ?? 500; }
@@ -27,6 +27,23 @@ export function errorBody(code: string, message: string, requestId: string, deta
 
 // Stricter than the database so a sku is URL-safe (contract 3.3).
 export const validSku = (s: string): boolean => /^[0-9A-Za-z._-]{1,60}$/.test(s);
+
+// The AIN (2ACE Item Number, contract v1.5): 2ACE's own code for a product, unique across all customers. A line may name its
+// product by `ain`; then `sku` is optional and 2ACE fills it in (and refuses an AIN that disagrees with the SKU sent).
+export const validAin = (s: string): boolean => /^2A-[0-9]{6}$/.test(s.trim().toUpperCase());
+
+// sku and/or ain of one shop line -> { sku, ain? } (sku '' when only the AIN was sent), or null when neither is valid.
+export function lineIdentity(line: Record<string, unknown>): { sku: string; ain?: string } | null {
+  const hasAin = line.ain !== undefined && line.ain !== null;
+  if (hasAin && (typeof line.ain !== 'string' || !validAin(line.ain))) return null;
+  const ain = hasAin ? (line.ain as string).trim().toUpperCase() : undefined;
+  if (line.sku === undefined || line.sku === null || (typeof line.sku === 'string' && !line.sku.trim() && ain)) return ain ? { sku: '', ain } : null;
+  if (typeof line.sku !== 'string' || !validSku(line.sku.trim())) return null;
+  return ain ? { sku: line.sku.trim(), ain } : { sku: line.sku.trim() };
+}
+const lineKey = (id: { sku: string; ain?: string }) => id.ain ?? id.sku;
+// After 2ACE filled the SKUs in from the AINs, one product may still appear only once.
+export const uniqueSkus = (lines: unknown): boolean => !Array.isArray(lines) || new Set(lines.map((l) => (l as { sku?: unknown })?.sku)).size === lines.length;
 
 export type ReturnRequest = {
   external_ref: string;
@@ -42,7 +59,7 @@ export type ReturnRequest = {
     country: string;
     email?: string;
   };
-  lines: Array<{ sku: string; qty: number }>;
+  lines: Array<{ sku: string; ain?: string; qty: number }>;
 };
 
 export function validateReturnRequest(value: unknown): { ok: true; value: ReturnRequest } | { ok: false; field: string } {
@@ -71,13 +88,13 @@ export function validateReturnRequest(value: unknown): { ok: true; value: Return
   const seen = new Set<string>();
   const normalizedLines: ReturnRequest['lines'] = [];
   for (const line of lines) {
-    if (!record(line) || typeof line.sku !== 'string' || !validSku(line.sku.trim()) || !Number.isInteger(line.qty) || (line.qty as number) < 1 || (line.qty as number) > 100000) {
+    const id = record(line) ? lineIdentity(line) : null;
+    if (!id || !Number.isInteger(line.qty) || (line.qty as number) < 1 || (line.qty as number) > 100000) {
       return { ok: false, field: 'lines' };
     }
-    const sku = line.sku.trim();
-    if (seen.has(sku)) return { ok: false, field: 'lines' };
-    seen.add(sku);
-    normalizedLines.push({ sku, qty: line.qty as number });
+    if (seen.has(lineKey(id))) return { ok: false, field: 'lines' };
+    seen.add(lineKey(id));
+    normalizedLines.push({ ...id, qty: line.qty as number });
   }
 
   return {
@@ -109,7 +126,7 @@ export type RefundRequest = {
   external_ref: string;
   order_external_ref: string;
   refunded_at: string | null;
-  lines: Array<{ sku: string; qty: number; line_gross: number; line_net: number | null; tax_percent: number }>;
+  lines: Array<{ sku: string; ain?: string; qty: number; line_gross: number; line_net: number | null; tax_percent: number }>;
 };
 
 const amount = (v: unknown): number | null => {
@@ -133,16 +150,16 @@ export function validateRefundRequest(value: unknown): { ok: true; value: Refund
   const seen = new Set<string>();
   const out: RefundRequest['lines'] = [];
   for (const line of lines) {
-    if (!record(line) || typeof line.sku !== 'string' || !validSku(line.sku.trim())) return { ok: false, field: 'lines' };
-    const sku = line.sku.trim();
+    const id = record(line) ? lineIdentity(line) : null;
+    if (!id) return { ok: false, field: 'lines' };
     const qty = line.qty === undefined ? 0 : line.qty;
     if (!Number.isInteger(qty) || (qty as number) < 0 || (qty as number) > 100000) return { ok: false, field: 'lines' };
     const gross = amount(line.line_gross), tax = amount(line.tax_percent);
     const net = line.line_net === undefined || line.line_net === null ? null : amount(line.line_net);
     if (gross === null || tax === null || tax > 100 || (line.line_net !== undefined && line.line_net !== null && (net === null || net > gross))) return { ok: false, field: 'lines' };
-    if (seen.has(sku)) return { ok: false, field: 'lines' };
-    seen.add(sku);
-    out.push({ sku, qty: qty as number, line_gross: gross, line_net: net, tax_percent: tax });
+    if (seen.has(lineKey(id))) return { ok: false, field: 'lines' };
+    seen.add(lineKey(id));
+    out.push({ ...id, qty: qty as number, line_gross: gross, line_net: net, tax_percent: tax });
   }
   return { ok: true, value: { external_ref, order_external_ref, refunded_at: at, lines: out } };
 }
@@ -151,7 +168,7 @@ export const validRefundIdempotencyKey = (key: string | null, externalRef: strin
 
 // POST /v1/orders/{external_ref}/prices (contract v1.4): sale prices for an order sent before the shop shared them. Each line is the
 // whole order line (same qty). 2ACE fills only lines without a price and never changes a recorded one, so a repeat is harmless.
-export type OrderPricesRequest = { lines: Array<{ sku: string; qty: number; line_gross: number; line_net: number | null; tax_percent: number }> };
+export type OrderPricesRequest = { lines: Array<{ sku: string; ain?: string; qty: number; line_gross: number; line_net: number | null; tax_percent: number }> };
 
 export function validateOrderPricesRequest(value: unknown): { ok: true; value: OrderPricesRequest } | { ok: false; field: string } {
   const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -162,16 +179,16 @@ export function validateOrderPricesRequest(value: unknown): { ok: true; value: O
   const seen = new Set<string>();
   const out: OrderPricesRequest['lines'] = [];
   for (const line of lines) {
-    if (!record(line) || typeof line.sku !== 'string' || !validSku(line.sku.trim())) return { ok: false, field: 'lines' };
-    const sku = line.sku.trim();
+    const id = record(line) ? lineIdentity(line) : null;
+    if (!id) return { ok: false, field: 'lines' };
     if (!Number.isInteger(line.qty) || (line.qty as number) < 1 || (line.qty as number) > 100000) return { ok: false, field: 'lines' };
     if (line.currency !== undefined && line.currency !== 'PLN') return { ok: false, field: 'lines' };
     const gross = amount(line.line_gross), tax = amount(line.tax_percent);
     const net = line.line_net === undefined || line.line_net === null ? null : amount(line.line_net);
     if (gross === null || tax === null || tax > 100 || (line.line_net !== undefined && line.line_net !== null && (net === null || net > gross))) return { ok: false, field: 'lines' };
-    if (seen.has(sku)) return { ok: false, field: 'lines' };
-    seen.add(sku);
-    out.push({ sku, qty: line.qty as number, line_gross: gross, line_net: net, tax_percent: tax });
+    if (seen.has(lineKey(id))) return { ok: false, field: 'lines' };
+    seen.add(lineKey(id));
+    out.push({ ...id, qty: line.qty as number, line_gross: gross, line_net: net, tax_percent: tax });
   }
   return { ok: true, value: { lines: out } };
 }

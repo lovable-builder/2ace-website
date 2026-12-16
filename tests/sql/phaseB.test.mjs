@@ -24,6 +24,7 @@ alter table storage.objects enable row level security;
 create function storage.foldername(name text) returns text[] language sql immutable as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
 grant usage on schema storage to anon, authenticated, service_role; grant all on storage.objects, storage.buckets to authenticated, service_role;`);
 for (const f of fs.readdirSync(dir).sort()) { if (f.includes('logos')) continue; await db.exec(fs.readFileSync(dir + f, 'utf8')); }
+await db.exec(fs.readFileSync(new URL('./ain-helpers.sql', import.meta.url), 'utf8'));
 await db.exec("update public.wms_settings set value='off'");   // these suites test the classic two-step flow; auto mode has its own suite
 
 const as = async (uid, aal, q, params = []) => {
@@ -113,29 +114,29 @@ ok('failed booking left no half-created delivery', (await one('select count(*)::
 ok('customer B cannot see A\'s delivery', (await as(ub, 'aal1', 'select id from public.inbound_bookings')).rows.length === 0);
 const BK2 = (await call(ua, 'aal1', `select public.book_inbound($1,null,null,null,null,$2::jsonb) id`, [orgA, lines([{ product_id: S1, qty: 1 }])])).rows[0].id;
 ok('warehouse cancels a delivery that has not arrived', !(await W('select public.cancel_inbound($1)', [BK2])).err);
-ok('cancelled delivery cannot be received', /already cancelled/.test((await W(`select public.receive_line($1,$2,1,'good')`, [BK2, S1])).err || ''));
+ok('cancelled delivery cannot be received', /already cancelled/.test((await W(`select public.receive_line($1,$2,1,'good', p_ains => public.t_ains($2, 1))`, [BK2, S1])).err || ''));
 
 // ---- receiving ----
-ok('customer cannot receive', !!(await call(ua, 'aal1', `select public.receive_line($1,$2,1,'good')`, [BK, S1])).err);
-ok('support cannot receive', !!(await call(support, 'aal2', `select public.receive_line($1,$2,1,'good')`, [BK, S1])).err);
-ok('warehouse receives 10 good', !(await W(`select public.receive_line($1,$2,10,'good','',null,null,'k1')`, [BK, S1])).err);
-await W(`select public.receive_line($1,$2,10,'good','',null,null,'k1')`, [BK, S1]);
+ok('customer cannot receive', !!(await call(ua, 'aal1', `select public.receive_line($1,$2,1,'good', p_ains => public.t_ains($2, 1))`, [BK, S1])).err);
+ok('support cannot receive', !!(await call(support, 'aal2', `select public.receive_line($1,$2,1,'good', p_ains => public.t_ains($2, 1))`, [BK, S1])).err);
+ok('warehouse receives 10 good', !(await W(`select public.receive_line($1,$2,10,'good','',null,null,'k1', p_ains => public.t_ains($2, 10))`, [BK, S1])).err);
+await W(`select public.receive_line($1,$2,10,'good','',null,null,'k1', p_ains => public.t_ains($2, 10))`, [BK, S1]);
 ok('a repeated key does not double the stock', (await one('select on_hand from public.stock_levels where product_id=$1 and location_id=$2', [S1, R1]))[0].on_hand === 10);
 ok('replayed receive wrote one receipt line', (await one('select count(*)::int n from public.receipt_lines where booking_id=$1', [BK]))[0].n === 1);
-ok('damaged goods go to quarantine', !(await W(`select public.receive_line($1,$2,2,'damaged','',null,'cracked','k2')`, [BK, S1])).err && (await one('select on_hand from public.stock_levels where product_id=$1 and location_id=$2', [S1, Q1]))[0].on_hand === 2);
+ok('damaged goods go to quarantine', !(await W(`select public.receive_line($1,$2,2,'damaged','',null,'cracked','k2', p_ains => public.t_ains($2, 2))`, [BK, S1])).err && (await one('select on_hand from public.stock_levels where product_id=$1 and location_id=$2', [S1, Q1]))[0].on_hand === 2);
 ok('delivery moved to receiving status', (await one('select status from public.inbound_bookings where id=$1', [BK]))[0].status === 'receiving');
-ok('2 of 5 SKU-2 arrive', !(await W(`select public.receive_line($1,$2,3,'good','',null,null,'k3')`, [BK, S2])).err);
+ok('2 of 5 SKU-2 arrive', !(await W(`select public.receive_line($1,$2,3,'good','',null,null,'k3', p_ains => public.t_ains($2, 3))`, [BK, S2])).err);
 const S3 = await pr(ua, orgA, 'SKU-3', 'Surprise');
-const un = await W(`select public.receive_line($1,$2,4,'good','',null,null,'k4') r`, [BK, S3]);
+const un = await W(`select public.receive_line($1,$2,4,'good','',null,null,'k4', p_ains => public.t_ains($2, 4)) r`, [BK, S3]);
 ok('product not on the booking is marked unexpected', un.rows?.[0]?.r?.condition === 'unexpected', JSON.stringify(un));
-ok("cannot receive another customer's product on this delivery", /does not belong/.test((await W(`select public.receive_line($1,$2,1,'good')`, [BK, SB])).err || ''));
-ok('zero quantity rejected at receiving', !!(await W(`select public.receive_line($1,$2,0,'good')`, [BK, S1])).err);
+ok("cannot receive another customer's product on this delivery", /does not belong/.test((await W(`select public.receive_line($1,$2,1,'good', p_ains => public.t_ains($2, 1))`, [BK, SB])).err || ''));
+ok('zero quantity rejected at receiving', !!(await W(`select public.receive_line($1,$2,0,'good', p_ains => public.t_ains($2, 0))`, [BK, S1])).err);
 const cl = await W('select public.receive_close($1) r', [BK]);
 ok('closing creates discrepancies (short SKU-2, damaged SKU-1, unexpected SKU-3)', cl.rows?.[0]?.r?.discrepancies === 3, JSON.stringify(cl));
 const kinds = (await one('select kind from public.discrepancies where booking_id=$1 order by kind', [BK])).map((r) => r.kind).join(',');
 ok('discrepancy kinds are right', kinds === 'damaged,short,unexpected', kinds);
 ok('closing twice changes nothing', (await W('select public.receive_close($1) r', [BK])).rows[0].r.discrepancies === 3 && (await one('select count(*)::int n from public.discrepancies where booking_id=$1', [BK]))[0].n === 3);
-ok('received delivery cannot take more lines', /already received/.test((await W(`select public.receive_line($1,$2,1,'good')`, [BK, S1])).err || ''));
+ok('received delivery cannot take more lines', /already received/.test((await W(`select public.receive_line($1,$2,1,'good', p_ains => public.t_ains($2, 1))`, [BK, S1])).err || ''));
 const D = (await one(`select id from public.discrepancies where kind='short'`))[0].id;
 ok('customer cannot resolve a discrepancy', !!(await call(ua, 'aal1', `select public.resolve_discrepancy($1,'fine')`, [D])).err);
 ok('customer sees own discrepancies', (await as(ua, 'aal1', 'select id from public.discrepancies')).rows.length === 3);
@@ -144,17 +145,17 @@ ok('warehouse resolves a discrepancy', !(await W(`select public.resolve_discrepa
 ok('resolution needs text', !!(await W(`select public.resolve_discrepancy($1,'')`, [(await one(`select id from public.discrepancies where kind='damaged'`))[0].id])).err);
 
 // ---- putaway ----
-const pa = await W('select public.putaway($1,$2,$3,$4,8,$5,$6)', [orgA, S1, R1, B1, '', 'pa1']); ok('putaway into a bin assigned to the customer', !pa.err, pa.err);
-await W('select public.putaway($1,$2,$3,$4,8,$5,$6)', [orgA, S1, R1, B1, '', 'pa1']);
+const pa = await W('select public.putaway($1,$2,$3,$4,8,$5,$6, p_scan => public.t_ain($2))', [orgA, S1, R1, B1, '', 'pa1']); ok('putaway into a bin assigned to the customer', !pa.err, pa.err);
+await W('select public.putaway($1,$2,$3,$4,8,$5,$6, p_scan => public.t_ain($2))', [orgA, S1, R1, B1, '', 'pa1']);
 const lvl = async (p, l) => (await one('select on_hand from public.stock_levels where product_id=$1 and location_id=$2', [p, l]))[0]?.on_hand ?? 0;
 ok('replayed putaway moved stock only once', (await lvl(S1, B1)) === 8 && (await lvl(S1, R1)) === 2);
-ok('putaway into the receiving area is refused', /cannot be moved into/.test((await W('select public.putaway($1,$2,$3,$4,1,$5)', [orgA, S1, B1, R1, ''])).err || ''));
-ok('putaway to the place it is already in is refused', /different destination/.test((await W('select public.putaway($1,$2,$3,$4,1,$5)', [orgA, S1, R1, R1, ''])).err || ''));
-ok('moving more than is there refused', /Not enough/.test((await W('select public.putaway($1,$2,$3,$4,50,$5)', [orgA, S1, R1, B1, ''])).err || ''));
-ok('cannot move stock into the receiving area', /cannot be moved into/.test((await W('select public.putaway($1,$2,$3,$4,1,$5)', [orgA, S1, B1, R1, ''])).err || ''));
-ok('customer cannot putaway', !!(await call(ua, 'aal1', 'select public.putaway($1,$2,$3,$4,1,$5)', [orgA, S1, R1, B1, ''])).err);
-ok('a product of org B cannot be put into org A bin', !!(await W('select public.putaway($1,$2,$3,$4,1,$5)', [orgA, SB, R1, B1, ''])).err);
-ok('quarantined stock can be released to a bin after a decision', !(await W('select public.putaway($1,$2,$3,$4,1,$5)', [orgA, S1, Q1, B1, ''])).err && (await lvl(S1, B1)) === 9);
+ok('putaway into the receiving area is refused', /cannot be moved into/.test((await W('select public.putaway($1,$2,$3,$4,1,$5, p_scan => public.t_ain($2))', [orgA, S1, B1, R1, ''])).err || ''));
+ok('putaway to the place it is already in is refused', /different destination/.test((await W('select public.putaway($1,$2,$3,$4,1,$5, p_scan => public.t_ain($2))', [orgA, S1, R1, R1, ''])).err || ''));
+ok('moving more than is there refused', /Not enough/.test((await W('select public.putaway($1,$2,$3,$4,50,$5, p_scan => public.t_ain($2))', [orgA, S1, R1, B1, ''])).err || ''));
+ok('cannot move stock into the receiving area', /cannot be moved into/.test((await W('select public.putaway($1,$2,$3,$4,1,$5, p_scan => public.t_ain($2))', [orgA, S1, B1, R1, ''])).err || ''));
+ok('customer cannot putaway', !!(await call(ua, 'aal1', 'select public.putaway($1,$2,$3,$4,1,$5, p_scan => public.t_ain($2))', [orgA, S1, R1, B1, ''])).err);
+ok('a product of org B cannot be put into org A bin', !!(await W('select public.putaway($1,$2,$3,$4,1,$5, p_scan => public.t_ain($2))', [orgA, SB, R1, B1, ''])).err);
+ok('quarantined stock can be released to a bin after a decision', !(await W('select public.putaway($1,$2,$3,$4,1,$5, p_scan => public.t_ain($2))', [orgA, S1, Q1, B1, ''])).err && (await lvl(S1, B1)) === 9);
 
 // ---- adjustments ----
 ok('warehouse adjusts -1 with a reason', !(await W(`select public.adjust_stock($1,$2,$3,-1,'Counted one less','', 'ad1')`, [orgA, S1, B1])).err && (await lvl(S1, B1)) === 8);
@@ -202,9 +203,9 @@ ok('warehouse still cannot read the customers table', (await as(wh, 'aal1', 'sel
 
 // ---- lookup ----
 ok('scan lookup finds a location', (await W(`select public.wms_lookup('a-01-01') r`)).rows?.[0]?.r?.type === 'location');
-ok('scan lookup finds a product by barcode', (await W(`select public.wms_lookup('5901234123457') r`)).rows?.[0]?.r?.sku === 'SKU-1');
-ok('scan lookup finds a product by SKU within one customer', (await W(`select public.wms_lookup('SKU-2',$1) r`, [orgA])).rows?.[0]?.r?.type === 'product');
-ok('scan lookup flags a SKU that exists at two customers', (await W(`select public.wms_lookup('SKU-1') r`)).rows?.[0]?.r?.ambiguous === true);
+ok('scan lookup refuses a product barcode and says it is not an AIN', (await W(`select public.wms_lookup('5901234123457') r`)).rows?.[0]?.r?.not_ain === true);
+ok('scan lookup never finds a product by SKU', (await W(`select public.wms_lookup('SKU-2',$1) r`, [orgA])).rows?.[0]?.r?.type === 'none');
+ok('a SKU shared by two customers is refused, never guessed', (await W(`select public.wms_lookup('SKU-1') r`)).rows?.[0]?.r?.type === 'none');
 ok('scan lookup: unknown code', (await W(`select public.wms_lookup('nope-nope') r`)).rows?.[0]?.r?.type === 'none');
 ok('customer cannot use scan lookup', !!(await call(ua, 'aal1', `select public.wms_lookup('A-01-01')`)).err);
 
@@ -236,9 +237,9 @@ for (const a of ['inbound.update', 'inbound.delete', 'product.delete', 'location
 
 // ---- receiving photos ----
 const BKP = (await call(ua, 'aal1', `select public.book_inbound($1,null,null,null,null,$2::jsonb) id`, [orgA, lines([{ product_id: S1, qty: 2 }])])).rows[0].id;
-const rcv = await W(`select public.receive_line($1,$2,1,'damaged','',null,'cracked','kp1') r`, [BKP, S1]);
+const rcv = await W(`select public.receive_line($1,$2,1,'damaged','',null,'cracked','kp1', p_ains => public.t_ains($2, 1)) r`, [BKP, S1]);
 const RID = rcv.rows?.[0]?.r?.receipt_id; ok('receive_line returns the receipt line id', !!RID, JSON.stringify(rcv));
-const rcv2 = await W(`select public.receive_line($1,$2,1,'damaged','',null,'cracked','kp1') r`, [BKP, S1]);
+const rcv2 = await W(`select public.receive_line($1,$2,1,'damaged','',null,'cracked','kp1', p_ains => public.t_ains($2, 1)) r`, [BKP, S1]);
 ok('a replayed receive returns the same receipt line id', rcv2.rows?.[0]?.r?.receipt_id === RID);
 const U = () => crypto.randomUUID();
 const path1 = `${orgA}/${BKP}/${U()}.jpg`, path2 = `${orgA}/${BKP}/${U()}.jpg`, other = `${orgB}/${BKP}/${U()}.jpg`;
@@ -313,7 +314,7 @@ ok('approved delete removes the product', !(await W('select public.decide_change
 // approval that can no longer be applied is refused and stays pending
 const BKB = (await call(ua, 'aal1', `select public.book_inbound($1,'DHL',null,null,null,$2::jsonb) id`, [orgA, lines([{ product_id: S1, qty: 1 }])])).rows[0].id;
 const CB = (await call(ua, 'aal1', `select public.request_change('inbound',$1,'delete','{}'::jsonb) id`, [BKB])).rows[0].id;
-await W(`select public.receive_line($1,$2,1,'good','',null,null,'late1')`, [BKB, S1]);
+await W(`select public.receive_line($1,$2,1,'good','',null,null,'late1', p_ains => public.t_ains($2, 1))`, [BKB, S1]);
 ok('approving a delete after goods arrived is refused and the request stays pending', /cannot be deleted/.test((await W('select public.decide_change($1,true,null)', [CB])).err || '') && (await one('select status from public.change_requests where id=$1', [CB]))[0].status === 'pending' && (await one('select count(*)::int n from public.inbound_bookings where id=$1', [BKB]))[0].n === 1);
 ok('the pending request can still be declined', !(await W(`select public.decide_change($1,false,'Goods already arrived')`, [CB])).err);
 ok('a request on a received delivery is refused up front', /arrived/.test((await call(ua, 'aal1', `select public.request_change('inbound',$1,'delete','{}'::jsonb)`, [BKB])).err || ''));
@@ -365,8 +366,10 @@ ok('anon cannot call the warehouse functions', !!(await asAnon(`select public.cr
   const pi = (await one('select internal_code, gtin, sku from public.products where id=$1', [NOG]))[0];
   ok('every product gets an internal 2ACE code', /^2A-\d{6}$/.test(pi.internal_code), JSON.stringify(pi));
   ok('internal codes are unique', (await one('select count(*)::int n from (select internal_code from public.products group by 1 having count(*)>1) x'))[0].n === 0);
-  const auto = (await call(ua, 'aal1', 'select public.create_product($1,null,$2) id', [orgA, 'Auto SKU'])).rows?.[0]?.id;
-  ok('a blank SKU is generated', /^2A-\d{6}$/.test((await one('select sku from public.products where id=$1', [auto]))[0].sku));
+  ok('a blank SKU is refused: the seller gives their own SKU', /Enter your own SKU/.test((await call(ua, 'aal1', 'select public.create_product($1,null,$2) id', [orgA, 'Auto SKU'])).err || ''));
+  ok('a SKU shaped like an AIN is refused', /cannot look like an AIN/.test((await call(ua, 'aal1', 'select public.create_product($1,$2,$3) id', [orgA, '2A-123456', 'Fake'])).err || ''));
+  { await db.exec('savepoint ainfix'); let e = ''; try { await db.query('update public.products set internal_code = $2 where id = $1', [NOG, '2A-999998']); } catch (x) { e = x.message; } await db.exec('rollback to savepoint ainfix');
+    ok('the AIN of a product never changes', /never changes/.test(e), e); }
   ok('S1 took its GTIN from its barcode', (await one('select gtin from public.products where id=$1', [S1]))[0].gtin === '5901234123457');
   ok('an invalid GTIN is refused', /not valid/.test((await call(ua, 'aal1', 'select public.create_product($1,$2,$3,null,null,null,null,null,null,null,false,false,$4)', [orgA, 'A2-BAD', 'bad', '5901234123458'])).err || ''));
   ok('a valid GTIN can be given explicitly', !(await call(ua, 'aal1', 'select public.create_product($1,$2,$3,null,null,null,null,null,null,null,false,false,$4)', [orgA, 'A2-GOOD', 'good', g('590123412355')])).err);
@@ -378,7 +381,7 @@ ok('anon cannot call the warehouse functions', !!(await asAnon(`select public.cr
   ok('GTIN and photo: accepted', !(await bookOne(NOG)).err);
   ok('a customer cannot overwrite an existing GTIN', /already has a GTIN/.test((await call(ua, 'aal1', 'select public.set_product_gtin($1,$2)', [NOG, g('590123412357')])).err || ''));
   ok('set_product_gtin rejects a bad number', /not valid/.test((await call(ua, 'aal1', 'select public.set_product_gtin($1,$2)', [S2, '123'])).err || ''));
-  ok('the same GTIN cannot belong to two products', /already used/.test((await call(ua, 'aal1', 'select public.set_product_gtin($1,$2)', [auto, '5901234123457'])).err || ''));
+  ok('the same GTIN cannot belong to two products', /already used/.test((await call(ua, 'aal1', 'select public.set_product_gtin($1,$2)', [await pr(ua, orgA, 'A2-NOG2', 'No gtin either'), '5901234123457'])).err || ''));
 }
 await db.exec('rollback');
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -24,6 +24,7 @@ alter table storage.objects enable row level security;
 create function storage.foldername(name text) returns text[] language sql immutable as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
 grant usage on schema storage to anon, authenticated, service_role; grant all on storage.objects, storage.buckets to authenticated, service_role;`);
 for (const f of fs.readdirSync(dir).sort()) { if (f.includes('logos')) continue; await db.exec(fs.readFileSync(dir + f, 'utf8')); }
+await db.exec(fs.readFileSync(new URL('./ain-helpers.sql', import.meta.url), 'utf8'));
 await db.exec("update public.wms_settings set value='off'");   // these suites test the classic two-step flow; auto mode has its own suite
 
 const as = async (uid, aal, q, params = []) => {
@@ -72,8 +73,8 @@ const lines = (a) => JSON.stringify(a);
 // stock: 10 blue mugs in bin A-01 and 5 red mugs in A-02, put away through the real functions
 let k = 0; const stock = async (org, prod, qty, bin, cond = 'good') => {
   const bk = (await call(ua, 'aal1', `select public.book_inbound($1,'DHL',null,null,null,$2::jsonb) id`, [org, lines([{ product_id: prod, qty }])])).rows[0].id;
-  await W(`select public.receive_line($1,$2,$3,$4,'',null,null,$5)`, [bk, prod, qty, cond, 'seed' + (++k)]);
-  if (bin) await W('select public.putaway($1,$2,$3,$4,$5,$6,$7)', [org, prod, R1, bin, qty, '', 'put' + k]);
+  await W(`select public.receive_line($1,$2,$3,$4,'',null,null,$5, p_ains => public.t_ains($2, $3))`, [bk, prod, qty, cond, 'seed' + (++k)]);
+  if (bin) await W('select public.putaway($1,$2,$3,$4,$5,$6,$7, p_scan => public.t_ain($2))', [org, prod, R1, bin, qty, '', 'put' + k]);
 };
 await stock(orgA, S1, 10, B1); await stock(orgA, S2, 5, B2);
 const lvl = async (p, l) => (await one('select on_hand, reserved from public.stock_levels where product_id=$1 and location_id=$2', [p, l]))[0];
@@ -138,14 +139,14 @@ ok('an outgoing order shipment is not confused with a return one', /Shipment not
 // ---- the warehouse ----
 ok('only warehouse and admin staff can receive, support and customers cannot', !!(await call(support, 'aal2', `select public.receive_return($1,900,30)`, [RT1.id])).err && !!(await call(ua, 'aal1', `select public.receive_return($1,900,30)`, [RT1.id])).err);
 ok('the weight and the longest side are required and checked', /weight of the parcel/.test((await W(`select public.receive_return($1,0,30)`, [RT1.id])).err ?? '') && /longest side/.test((await W(`select public.receive_return($1,900,0)`, [RT1.id])).err ?? ''));
-ok('grading before the parcel is received is refused', /Receive the parcel first/.test((await W(`select public.grade_return_line((select id from public.return_lines where return_id=$1 limit 1), 2, 'A')`, [RT1.id])).err ?? ''));
+ok('grading before the parcel is received is refused', /Receive the parcel first/.test((await W(`select public.grade_return_line((select id from public.return_lines where return_id=$1 limit 1), 2, 'A', p_ains => public.t_line_ains((select id from public.return_lines where return_id=$1 limit 1), 2))`, [RT1.id])).err ?? ''));
 ok('receiving works and repeating is harmless', !(await W(`select public.receive_return($1,900,30)`, [RT1.id])).err && (await W(`select public.receive_return($1,900,30) r`, [RT1.id])).rows[0].r.replayed === true && (await one(`select status, weight_g from public.returns where id=$1`, [RT1.id]))[0].weight_g === 900);
 const ln = (await one(`select id from public.return_lines where return_id=$1`, [RT1.id]))[0].id;
 const before = Number((await one(`select coalesce(sum(on_hand),0)::int n from public.stock_levels where product_id=$1`, [S1]))[0].n);
-ok('a grade is required for goods that came back', /Choose a grade/.test((await W(`select public.grade_return_line($1, 2, null)`, [ln])).err ?? ''));
-const g1 = await W(`select public.grade_return_line($1, 2, 'A', 'like new') r`, [ln]);
+ok('a grade is required for goods that came back', /Choose a grade/.test((await W(`select public.grade_return_line($1, 2, null, p_ains => public.t_line_ains($1, 2))`, [ln])).err ?? ''));
+const g1 = await W(`select public.grade_return_line($1, 2, 'A', 'like new', p_ains => public.t_line_ains($1, 2)) r`, [ln]);
 ok('grade A puts the goods back on the customer\'s shelf, and the return is finished when its last line is graded', g1.rows?.[0]?.r?.finished === true && Number((await one(`select coalesce(sum(on_hand),0)::int n from public.stock_levels where product_id=$1`, [S1]))[0].n) === before + 2 && (await one(`select status from public.returns where id=$1`, [RT1.id]))[0].status === 'graded');
-ok('grading the same line again changes nothing', (await W(`select public.grade_return_line($1, 5, 'A') r`, [ln])).rows[0].r.replayed === true && Number((await one(`select coalesce(sum(on_hand),0)::int n from public.stock_levels where product_id=$1`, [S1]))[0].n) === before + 2);
+ok('grading the same line again changes nothing', (await W(`select public.grade_return_line($1, 5, 'A', p_ains => public.t_line_ains($1, 5)) r`, [ln])).rows[0].r.replayed === true && Number((await one(`select coalesce(sum(on_hand),0)::int n from public.stock_levels where product_id=$1`, [S1]))[0].n) === before + 2);
 
 // ---- grades B and C, partial, and the fee on pay as you go ----
 await setOrg({ mode: 'payg', live: true });
@@ -156,18 +157,18 @@ const Rt = (await mkRet(O2, {}, [{ product_id: S1, qty: 2 }, { product_id: S2, q
 await W(`select public.receive_return($1,600,33)`, [Rt.id]);
 const lines2 = (await one(`select rl.id, p.sku from public.return_lines rl join public.products p on p.id=rl.product_id where rl.return_id=$1 order by p.sku`, [Rt.id]));
 const qa = Number((await one(`select coalesce(sum(on_hand),0)::int n from public.stock_levels sl join public.locations l on l.id=sl.location_id where l.kind='quarantine' and sl.product_id=$1`, [S1]))[0].n);
-const gB = await W(`select public.grade_return_line($1, 1, 'B', 'dented') r`, [lines2[0].id]);
+const gB = await W(`select public.grade_return_line($1, 1, 'B', 'dented', p_ains => public.t_line_ains($1, 1)) r`, [lines2[0].id]);
 ok('grade B goes to quarantine, not to the shelf, and the return stays open until every line is graded', gB.rows?.[0]?.r?.finished === false && Number((await one(`select coalesce(sum(on_hand),0)::int n from public.stock_levels sl join public.locations l on l.id=sl.location_id where l.kind='quarantine' and sl.product_id=$1`, [S1]))[0].n) === qa + 1 && (await one(`select status from public.returns where id=$1`, [Rt.id]))[0].status === 'received');
-const gZ = await W(`select public.grade_return_line($1, 0, null) r`, [lines2[1].id]);
+const gZ = await W(`select public.grade_return_line($1, 0, null, p_ains => public.t_line_ains($1, 0)) r`, [lines2[1].id]);
 ok('nothing came back for the other line: recorded as 0 received, and the return is finished', gZ.rows?.[0]?.r?.finished === true && (await one(`select received_qty, grade from public.return_lines where id=$1`, [lines2[1].id]))[0].received_qty === 0);
 const fee = (await one(`select net::float n, status, env, size_class from public.shipping_charges where return_id=$1 and kind='return_handling'`, [Rt.id]))[0];
 ok('a live pay-as-you-go graded return is charged the flat inspection price from the list (8.00, whatever the size), pending', fee && fee.n === 8 && fee.status === 'pending' && fee.env === 'production', JSON.stringify(fee));
 ok('the fee is written once', (await one(`select count(*)::int n from public.shipping_charges where return_id=$1 and kind='return_handling'`, [Rt.id]))[0].n === 1 && !!(await direct(`insert into public.shipping_charges (org_id, return_id, kind, seq, net, status, env) values ($1,$2,'return_handling',2,1,'pending','production')`, [orgA, Rt.id])).err);
-await setOrg({ mode: 'payg', live: false }); const Rn = (await mkRet(await shipped(1), {}, [{ product_id: S1, qty: 1 }])).rows[0].r; await W(`select public.receive_return($1,300,20)`, [Rn.id]); await W(`select public.grade_return_line((select id from public.return_lines where return_id=$1), 1, 'A')`, [Rn.id]);
+await setOrg({ mode: 'payg', live: false }); const Rn = (await mkRet(await shipped(1), {}, [{ product_id: S1, qty: 1 }])).rows[0].r; await W(`select public.receive_return($1,300,20)`, [Rn.id]); await W(`select public.grade_return_line((select id from public.return_lines where return_id=$1), 1, 'A', p_ains => public.t_line_ains((select id from public.return_lines where return_id=$1), 1))`, [Rn.id]);
 ok('for a customer who is not marked live the fee is recorded as waived (test)', (await one(`select status, net::float n from public.shipping_charges where return_id=$1 and kind='return_handling'`, [Rn.id]))[0].status === 'waived');
-await setOrg({ mode: 'payg', live: true, adj: -50 }); const Rd = (await mkRet(await shipped(1), {}, [{ product_id: S1, qty: 1 }])).rows[0].r; await W(`select public.receive_return($1,300,20)`, [Rd.id]); await W(`select public.grade_return_line((select id from public.return_lines where return_id=$1), 1, 'A')`, [Rd.id]);
+await setOrg({ mode: 'payg', live: true, adj: -50 }); const Rd = (await mkRet(await shipped(1), {}, [{ product_id: S1, qty: 1 }])).rows[0].r; await W(`select public.receive_return($1,300,20)`, [Rd.id]); await W(`select public.grade_return_line((select id from public.return_lines where return_id=$1), 1, 'A', p_ains => public.t_line_ains((select id from public.return_lines where return_id=$1), 1))`, [Rd.id]);
 ok('the customer\'s discount applies (return with inspection 8.00 at -50% = 4.00)', Number((await one(`select net::float n from public.shipping_charges where return_id=$1 and kind='return_handling'`, [Rd.id]))[0].n) === 4);
-await setOrg({ mode: 'payg', live: true }); const Ro = (await mkRet(await shipped(1), {}, [{ product_id: S1, qty: 1 }])).rows[0].r; await W(`select public.receive_return($1,40000,130)`, [Ro.id]); await W(`select public.grade_return_line((select id from public.return_lines where return_id=$1), 1, 'A')`, [Ro.id]);
+await setOrg({ mode: 'payg', live: true }); const Ro = (await mkRet(await shipped(1), {}, [{ product_id: S1, qty: 1 }])).rows[0].r; await W(`select public.receive_return($1,40000,130)`, [Ro.id]); await W(`select public.grade_return_line((select id from public.return_lines where return_id=$1), 1, 'A', p_ains => public.t_line_ains((select id from public.return_lines where return_id=$1), 1))`, [Ro.id]);
 ok('a big return costs the same flat price: returns are not priced by parcel size', (await one(`select net::float n, status from public.shipping_charges where return_id=$1 and kind='return_handling'`, [Ro.id]))[0].n === 8);
 
 // ---- the customer's view of the charges ----

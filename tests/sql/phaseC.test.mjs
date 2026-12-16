@@ -24,6 +24,7 @@ alter table storage.objects enable row level security;
 create function storage.foldername(name text) returns text[] language sql immutable as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
 grant usage on schema storage to anon, authenticated, service_role; grant all on storage.objects, storage.buckets to authenticated, service_role;`);
 for (const f of fs.readdirSync(dir).sort()) { if (f.includes('logos')) continue; await db.exec(fs.readFileSync(dir + f, 'utf8')); }
+await db.exec(fs.readFileSync(new URL('./ain-helpers.sql', import.meta.url), 'utf8'));
 await db.exec("update public.wms_settings set value='off'");   // these suites test the classic two-step flow; auto mode has its own suite
 
 const as = async (uid, aal, q, params = []) => {
@@ -72,8 +73,8 @@ const lines = (a) => JSON.stringify(a);
 // stock: 10 blue mugs in bin A-01 and 5 red mugs in A-02, put away through the real functions
 let k = 0; const stock = async (org, prod, qty, bin, cond = 'good') => {
   const bk = (await call(ua, 'aal1', `select public.book_inbound($1,'DHL',null,null,null,$2::jsonb) id`, [org, lines([{ product_id: prod, qty }])])).rows[0].id;
-  await W(`select public.receive_line($1,$2,$3,$4,'',null,null,$5)`, [bk, prod, qty, cond, 'seed' + (++k)]);
-  if (bin) await W('select public.putaway($1,$2,$3,$4,$5,$6,$7)', [org, prod, R1, bin, qty, '', 'put' + k]);
+  await W(`select public.receive_line($1,$2,$3,$4,'',null,null,$5, p_ains => public.t_ains($2, $3))`, [bk, prod, qty, cond, 'seed' + (++k)]);
+  if (bin) await W('select public.putaway($1,$2,$3,$4,$5,$6,$7, p_scan => public.t_ain($2))', [org, prod, R1, bin, qty, '', 'put' + k]);
 };
 await stock(orgA, S1, 10, B1); await stock(orgA, S2, 5, B2);
 const lvl = async (p, l) => (await one('select on_hand, reserved from public.stock_levels where product_id=$1 and location_id=$2', [p, l]))[0];
@@ -112,12 +113,12 @@ await stock(orgA, S2, 5, null, 'damaged');
 ok('quarantined goods cannot be sold either', (await lvl(S2, Q1)).on_hand === 5 && (await order(ua, 'aal1', orgA, 'SHOP-7', [{ product_id: S2, qty: 8 }])).rows?.[0]?.r?.status === 'held');
 const O6 = r6.rows[0].r.id;
 // ---- held orders get another go ----
-await W('select public.putaway($1,$2,$3,$4,$5,$6,$7)', [orgA, S2, R1, B2, 20, '', 'putS2']);
+await W('select public.putaway($1,$2,$3,$4,$5,$6,$7, p_scan => public.t_ain($2))', [orgA, S2, R1, B2, 20, '', 'putS2']);
 ok('putting stock away reserves the oldest held order that now fits', (await one('select status from public.orders where id=$1', [O6]))[0].status === 'allocated');
 ok('held orders that still do not fit stay held', (await one('select status from public.orders where id=$1', [O2]))[0].status === 'held');
 ok('a count increase also re-checks held orders', await (async () => { await W(`select public.adjust_stock($1,$2,$3,5,'Found 5 more','', 'adjA')`, [orgA, S1, B1]); return (await one('select status from public.orders where id=$1', [O5]))[0].status === 'allocated'; })());
 // ---- protecting reserved stock ----
-ok('reserved units cannot be moved away', /Not enough free stock/.test((await W('select public.putaway($1,$2,$3,$4,$5,$6)', [orgA, S1, B1, B2, 15, ''])).err || '') );
+ok('reserved units cannot be moved away', /Not enough free stock/.test((await W('select public.putaway($1,$2,$3,$4,$5,$6, p_scan => public.t_ain($2))', [orgA, S1, B1, B2, 15, ''])).err || '') );
 ok('a count cannot take away reserved units', /reserved/.test((await W(`select public.adjust_stock($1,$2,$3,-5,'oops','')`, [orgA, S1, B1])).err || ''));
 // ---- cancelling ----
 ok('customers cannot cancel directly', /need approval|Changes to existing/.test((await call(ua, 'aal1', 'select public.cancel_order($1)', [O1])).err || ''));

@@ -1,10 +1,10 @@
 // Bridge API: the door between 2ACE fulfilment and the 2acetech.pl Seller Hub (contract: docs/bridge/contract.md).
 // It has its own authentication (a pairing code once, then a bearer key per seller), so verify_jwt is off. The Supabase service key lives only
 // here, in function secrets. The organization is always taken from the key, never from the request.
-// B1: POST /v1/pair, GET /v1/connection, POST /v1/connection/rotate-key. B2: read-only products/stock. L5: listings, publish confirmations and shop events. B3: create/cancel/read orders. v1.2: POST /v1/returns creates an idempotent announced draft after shop-admin acceptance. v1.3: order lines may carry the shop line totals and POST /v1/refunds records a shop refund (reporting only, no money moves). v1.4: POST /v1/orders/{ref}/prices fills prices of orders sent before prices were shared.
+// B1: POST /v1/pair, GET /v1/connection, POST /v1/connection/rotate-key. B2: read-only products/stock. L5: listings, publish confirmations and shop events. B3: create/cancel/read orders. v1.2: POST /v1/returns creates an idempotent announced draft after shop-admin acceptance. v1.3: order lines may carry the shop line totals and POST /v1/refunds records a shop refund (reporting only, no money moves). v1.4: POST /v1/orders/{ref}/prices fills prices of orders sent before prices were shared. v1.5: products, stock and listings carry the AIN; lines from the shop may name the product by `ain`.
 import { admin } from '../_shared/auth.ts';
 import { captureException } from '../_shared/monitor.ts';
-import { bearer, errorBody, routePath, statusFor, validRefundIdempotencyKey, validReturnIdempotencyKey, validSku, validateOrderPricesRequest, validateRefundRequest, validateReturnRequest } from '../_shared/bridge.ts';
+import { bearer, errorBody, routePath, statusFor, validRefundIdempotencyKey, validReturnIdempotencyKey, uniqueSkus, validSku, validateOrderPricesRequest, validateRefundRequest, validateReturnRequest } from '../_shared/bridge.ts';
 
 const out = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extra } });
@@ -23,6 +23,15 @@ async function authed(req: Request) {
   if (error) fromDb(error);
   if (!data) throw new Fail('unauthorized', 'Unknown or revoked key');
   return data as { connection_id: string; org_id: string; org_status: string; fulfil_mode: string; scopes: string[]; key_prefix: string; last_seen_at: string | null };
+}
+
+// v1.5: lines that carry an AIN get the product's SKU filled in by 2ACE (an unknown AIN or one that disagrees with the SKU is refused).
+async function resolveLines<T>(conn: string, scope: string, lines: T): Promise<T> {
+  if (!Array.isArray(lines) || !lines.some((l) => l && typeof l === 'object' && (l as Record<string, unknown>).ain != null)) return lines;
+  const { data, error } = await admin.rpc('bridge_resolve_lines', { p_conn: conn, p_scope: scope, p_lines: lines });
+  if (error) fromDb(error);
+  if (!uniqueSkus(data)) throw new Fail('validation_failed', 'The same product is on two lines');
+  return data as T;
 }
 
 Deno.serve(async (req) => {
@@ -100,7 +109,9 @@ Deno.serve(async (req) => {
       let b: Record<string, unknown>;
       try { b = await req.json(); } catch { throw new Fail('bad_json', 'The body is not valid JSON'); }
       if (b.delivery && (b.delivery as Record<string, unknown>).pickup_point_id) throw new Fail('unsupported_delivery', 'Only courier delivery is supported');
-      const { data, error } = await admin.rpc('bridge_create_order', { p_conn: c.connection_id, p_external_ref: String(b.external_ref ?? ''), p_ship: b.ship ?? {}, p_notes: b.notes == null ? null : String(b.notes), p_lines: b.lines ?? [] });
+      let lines: unknown = b.lines ?? [], error: { message: string; hint?: string | null } | null = null, data: unknown = null;
+      try { lines = await resolveLines(c.connection_id, 'orders:write', lines); } catch (e) { if (!(e instanceof Fail)) throw e; error = { message: e.message, hint: e.code }; }
+      if (!error) ({ data, error } = await admin.rpc('bridge_create_order', { p_conn: c.connection_id, p_external_ref: String(b.external_ref ?? ''), p_ship: b.ship ?? {}, p_notes: b.notes == null ? null : String(b.notes), p_lines: lines }));
       if (error) {
         // A refused shop order never reaches the Orders list: keep it in the audit log with the reason, so 2ACE staff can see it too.
         await admin.from('audit_log').insert({ actor_role: 'bridge', action: 'bridge.order.refused', entity: 'bridge_connections', entity_id: c.connection_id, org_id: c.org_id,
@@ -126,7 +137,7 @@ Deno.serve(async (req) => {
         p_idempotency_key: req.headers.get('Idempotency-Key'),
         p_reason: b.reason,
         p_buyer: b.buyer,
-        p_lines: b.lines,
+        p_lines: await resolveLines(c.connection_id, 'returns:write', b.lines),
       });
       if (error) fromDb(error);
       const replayed = (data as { duplicate?: boolean }).duplicate === true;
@@ -142,7 +153,7 @@ Deno.serve(async (req) => {
         throw new Fail('validation_failed', 'Idempotency-Key must be refund:{external_ref}');
       }
       const b = parsed.value;
-      const { data, error } = await admin.rpc('bridge_create_refund', { p_conn: c.connection_id, p_external_ref: b.external_ref, p_order_external_ref: b.order_external_ref, p_refunded_at: b.refunded_at, p_lines: b.lines });
+      const { data, error } = await admin.rpc('bridge_create_refund', { p_conn: c.connection_id, p_external_ref: b.external_ref, p_order_external_ref: b.order_external_ref, p_refunded_at: b.refunded_at, p_lines: await resolveLines(c.connection_id, 'orders:write', b.lines) });
       if (error) fromDb(error);
       const replayed = (data as { duplicate?: boolean }).duplicate === true;
       return out(data, replayed ? 200 : 201, replayed ? { 'Idempotency-Replayed': 'true' } : {});
@@ -154,7 +165,7 @@ Deno.serve(async (req) => {
       try { raw = await req.json(); } catch { throw new Fail('bad_json', 'The body is not valid JSON'); }
       const parsed = validateOrderPricesRequest(raw);
       if (!parsed.ok) throw new Fail('validation_failed', `Invalid prices (${parsed.field})`);
-      const { data, error } = await admin.rpc('bridge_set_order_prices', { p_conn: c.connection_id, p_order_external_ref: decodeURIComponent(op[1]), p_lines: parsed.value.lines });
+      const { data, error } = await admin.rpc('bridge_set_order_prices', { p_conn: c.connection_id, p_order_external_ref: decodeURIComponent(op[1]), p_lines: await resolveLines(c.connection_id, 'orders:write', parsed.value.lines) });
       if (error) fromDb(error);
       return out(data);
     }

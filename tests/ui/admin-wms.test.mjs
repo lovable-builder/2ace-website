@@ -81,14 +81,14 @@ ok('customer-supplied HTML is not interpreted', !window.__pwn && !root().querySe
 await mount('products', 'warehouse', ['p1']); ok('product detail shows barcode, location stock and ledger', /5901234123457/.test(text()) && /A-01-01/.test(text()) && /\+10/.test(text()) && /-2/.test(text()), text().slice(0, 200));
 DB.products[0].internal_code = '2A-000001';
 await mount('products', 'warehouse', ['p1']);
-ok('product page shows the 2ACE code and a print button', /2A-000001/.test(text()) && /Print 2ACE labels/.test(text()));
+ok('product page shows the AIN and a print button', /AIN/.test(text()) && /2A-000001/.test(text()) && /Print AIN labels/.test(text()));
 { const writes = []; window.open = () => ({ document: { write: (h) => writes.push(h), close() {} } });
-  [...root().querySelectorAll('button')].find((b) => b.textContent === 'Print 2ACE labels').click(); await tick();
+  [...root().querySelectorAll('button')].find((b) => b.textContent === 'Print AIN labels').click(); await tick();
   const m = document.querySelector('.modal'); m.querySelector('input').value = '25'; [...m.querySelectorAll('button')].find((b) => b.textContent === 'Print').click(); await tick();
   ok('printing opens a 50 x 25 mm sheet with the code and the number of copies', writes.length === 1 && /size:50mm 25mm/.test(writes[0]) && /"c":"2A-000001"/.test(writes[0]) && /"k":25/.test(writes[0]), writes[0]?.slice(0, 200));
   ok('the product text cannot break out of the page', !/<img src=x/.test(writes[0] || ''));
   ok('label sheet loads the barcode script from our own site, not a third-party CDN', /src="[^"]*\/assets\/vendor\/JsBarcode\.all\.min\.js"/.test(writes[0] || '') && !/cdnjs|jsdelivr|unpkg/.test(writes[0] || '')); delete window.open; }
-await mount('products', 'support', ['p1']); ok('support sees no print button', !/Print 2ACE labels/.test(text()));
+await mount('products', 'support', ['p1']); ok('support sees no print button', !/Print AIN labels/.test(text()));
 await mount('products', 'warehouse', ['p1']);
 [...root().querySelectorAll('button')].find((b) => b.textContent === 'Edit').click(); await modalClick('Save', (m) => { m.querySelector('input').value = 'Blue mug v2'; });
 ok('edit sends only a patch for that product', rpcs.some(([n, a]) => n === 'update_product' && a.p_id === 'p1' && a.p_patch.name === 'Blue mug v2'), JSON.stringify(rpcs));
@@ -98,25 +98,29 @@ await mount('inbound', 'support'); ok('inbound list', /IN-000001/.test(text()) &
 await mount('inbound', 'warehouse', ['b1']);
 ok('detail compares booked and received', /Expected vs received/.test(text()) && /Receiving log/.test(text()));
 ok('receive form is available while receiving', /Receive goods/.test(text()));
-const sel = root().querySelector('.card select'); const inputs = root().querySelectorAll('.card input');
-set(inputs[0], '3'); [...root().querySelectorAll('button')].find((b) => b.textContent === 'Receive').click(); await tick();
+const ainBox = root().querySelector('textarea[aria-label="AIN scans for this product"]');
+ok('receiving at the desk asks for the AIN of every piece, not a typed quantity', !!ainBox && !root().querySelector('.card input[type=number]'));
+rpcs.length = 0; [...root().querySelectorAll('button')].find((b) => b.textContent === 'Receive').click(); await tick();
+ok('nothing scanned: nothing is received', !rpcs.some(([n]) => n === 'receive_line') && /Scan the AIN label on every piece first/.test(text()));
+set(ainBox, '2A-000001\n2a-000001\n2A-000001\n'); ok('the count follows the scans', /3 pieces scanned/.test(text()));
+[...root().querySelectorAll('button')].find((b) => b.textContent === 'Receive').click(); await tick();
 const rl = rpcs.find(([n]) => n === 'receive_line');
-ok('receive posts product, qty, condition and an idempotency key', rl && rl[1].p_product && rl[1].p_qty === 3 && rl[1].p_condition === 'good' && typeof rl[1].p_key === 'string' && rl[1].p_key.length > 8, JSON.stringify(rl));
+ok('receive posts product, the scanned count with every AIN, condition and an idempotency key', rl && rl[1].p_product && rl[1].p_qty === 3 && rl[1].p_ains.join() === '2A-000001,2A-000001,2A-000001' && rl[1].p_condition === 'good' && typeof rl[1].p_key === 'string' && rl[1].p_key.length > 8, JSON.stringify(rl));
 await mount('inbound', 'warehouse', ['b1']); [...root().querySelectorAll('button')].find((b) => b.textContent === 'Close receiving').click(); await modalClick('Close receiving');
 ok('closing receiving asks first, then calls the function', rpcs.some(([n, a]) => n === 'receive_close' && a.p_booking === 'b1'));
 // scan a box (A5)
 DB.inbound_boxes = [{ booking_id: 'b1', code: 'IN-000001-01', units: 6, box_no: 1, received_units: null, received_at: null }, { booking_id: 'b1', code: 'IN-000001-02', units: 4, box_no: 2, received_units: 4, received_at: '2026-10-02T10:00:00Z' }];
 await mount('inbound', 'warehouse', ['b1']);
 ok('boxes appear with a scan form', /Scan a box/.test(text()) && /IN-000001-02/.test(text()));
-const boxIn = root().querySelector('input[aria-label="Box code"]'), unitsIn = root().querySelector('input[aria-label="Units in the box"]'), shelfIn = root().querySelector('input[aria-label="Shelf code"]');
-set(boxIn, 'in-000001-01');
-ok('the declared units are filled in once the code matches an open box', unitsIn.value === '6');
+const boxIn = root().querySelector('input[aria-label="Box code"]'), unitsIn = root().querySelector('textarea[aria-label="AIN scans for this box"]'), shelfIn = root().querySelector('input[aria-label="Shelf code"]');
+set(boxIn, 'in-000001-01'); set(unitsIn, Array(6).fill('2A-000001').join('\n'));
+ok('a box is counted by scanning the AIN of every piece', /6 pieces scanned/.test(text()));
 set(shelfIn, 'A-01-01'); const condIn = root().querySelector('select[aria-label="Condition"]'); set(condIn, 'damaged');
 ok('damaged boxes cannot be sent directly to a shelf', shelfIn.disabled && shelfIn.value === '');
 set(condIn, 'good'); set(shelfIn, 'A-01-01');
 [...root().querySelectorAll('button')].find((b) => b.textContent === 'Receive box').click(); await tick();
 const rbx = rpcs.find(([n]) => n === 'receive_box');
-ok('scan posts the code, counted units, condition and scanned shelf', rbx && rbx[1].p_code === 'in-000001-01' && rbx[1].p_units === 6 && rbx[1].p_condition === 'good' && rbx[1].p_shelf === 'A-01-01', JSON.stringify(rbx));
+ok('scan posts the code, counted units, condition and scanned shelf', rbx && rbx[1].p_code === 'in-000001-01' && rbx[1].p_units === 6 && rbx[1].p_ains.length === 6 && rbx[1].p_condition === 'good' && rbx[1].p_shelf === 'A-01-01', JSON.stringify(rbx));
 ok('successful admin receipt shows the illustrative carton animation and red destination marker', /Carton moving to shelf/.test(text()) && /A-01-01/.test(root().querySelector('.warehouse-animation')?.textContent || '') && !!root().querySelector('.warehouse-animation-arrow'));
 await mount('inbound', 'support', ['b1']);
 ok('support (read-only) gets no scan form', !/Scan a box/.test(text()));
@@ -130,6 +134,7 @@ ok('photo field is hidden for good goods', photoBox && photoBox.style.display ==
 const condSel = [...root().querySelectorAll('.card select')][1]; condSel.value = 'damaged'; condSel.dispatchEvent(new window.Event('change')); await tick();
 ok('photo field appears for damaged goods', photoBox.style.display === '');
 const fileIn = photoBox.querySelector('input'); Object.defineProperty(fileIn, 'files', { value: [new window.File(['x'], 'a.jpg', { type: 'image/jpeg' }), new window.File(['y'], 'b.jpg', { type: 'image/jpeg' })] });
+set(root().querySelector('textarea[aria-label="AIN scans for this product"]'), '2A-000001');
 [...root().querySelectorAll('button')].find((b) => b.textContent === 'Receive').click(); await tick(120);
 ok('photos are uploaded under org/booking folder and attached to the receipt line', uploads.length === 2 && uploads.every(([p]) => /^o1\/b1\/[0-9a-f-]{36}\.jpg$/.test(p)) && rpcs.some(([n, a]) => n === 'add_receipt_photos' && a.p_line === 'rl1' && a.p_paths.length === 2), JSON.stringify([uploads, rpcs.map((r) => r[0])]));
 await mount('inbound', 'warehouse', ['b1']); apis.length = 0; [...root().querySelectorAll('button')].find((b) => b.textContent === 'Close receiving').click(); await modalClick('Close receiving'); await tick(60);
@@ -139,9 +144,9 @@ await mount('inbound', 'support', ['b1']); ok('support cannot receive or close',
 // ---- stock ----
 await mount('stock', 'warehouse', ['putaway']); ok('putaway tab lists only receiving-area stock', /R1/.test(text()) && !/A-01-01/.test(text()));
 DB.location_assignments = []; DB.locations = [{ id: 'l1', code: 'R1', kind: 'receiving', active: true }, { id: 'lq', code: 'Q1', kind: 'quarantine', active: true }, { id: 'l2', code: 'A-01-01', kind: 'bin', active: true }];
-await mount('stock', 'warehouse', ['putaway']); [...root().querySelectorAll('button')].find((b) => b.textContent === 'Move').click(); await modalClick('Move', (m) => { const sel = m.querySelector('select'); sel.value = 'l2'; });
+await mount('stock', 'warehouse', ['putaway']); [...root().querySelectorAll('button')].find((b) => b.textContent === 'Move').click(); await modalClick('Move', (m) => { const sel = m.querySelector('select'); sel.value = 'l2'; m.querySelector('input[aria-label="AIN label"]').value = ' 2A-000001 '; });
 const pa = rpcs.find(([n]) => n === 'putaway');
-ok('move posts org, product, from, to, qty and a key', pa && pa[1].p_org === 'o1' && pa[1].p_from === 'l1' && pa[1].p_to === 'l2' && pa[1].p_qty === 10 && pa[1].p_key, JSON.stringify(pa));
+ok('move posts org, product, from, to, qty, a key and the scanned AIN', pa && pa[1].p_org === 'o1' && pa[1].p_from === 'l1' && pa[1].p_to === 'l2' && pa[1].p_qty === 10 && pa[1].p_key && pa[1].p_scan === '2A-000001', JSON.stringify(pa));
 await mount('stock', 'warehouse', ['all']); ok('all-stock tab lists every location', /A-01-01/.test(text()) && /R1/.test(text()));
 [...root().querySelectorAll('button')].find((b) => b.textContent === 'Adjust').click(); await modalClick('Post adjustment', (m) => { const i = m.querySelectorAll('input'); i[0].value = '-2'; i[1].value = 'Counted two less'; });
 ok('adjust posts delta and reason', rpcs.some(([n, a]) => n === 'adjust_stock' && a.p_delta === -2 && a.p_reason === 'Counted two less' && a.p_key));
@@ -599,11 +604,11 @@ await mount('home', 'warehouse'); ok('warehouse overview shows 8 warehouse cards
   ok('receiving sends the return, the weight and the longest side as numbers', rpcs.some(([n, a]) => n === 'receive_return' && a.p_return === 'rt1' && a.p_weight_g === 600 && a.p_side_cm === 33), JSON.stringify(rpcs));
   DB.returns = [RT({ status: 'received', weight_g: 600, side_cm: 33, received_at: '2026-10-07T08:00:00Z' })]; await mount('returns', 'warehouse', ['rt1']); await tick(60);
   ok('once received the parcel size is shown and each line has a grade form', /600 g, longest side 33 cm/.test(text()) && [...root().querySelectorAll('button')].filter((b) => b.textContent === 'Save grade').length === 2 && !btn('Receive the parcel'));
-  { const sels = [...root().querySelectorAll('select[aria-label="Grade"]')], qs = [...root().querySelectorAll('input[aria-label="Came back"]')]; sels[0].value = 'A'; sels[0].dispatchEvent(new window.Event('change')); qs[0].value = '2'; rpcs.length = 0; apis.length = 0; [...root().querySelectorAll('button')].filter((b) => b.textContent === 'Save grade')[0].click(); await tick(60); }
-  const gr = rpcs.find(([n]) => n === 'grade_return_line'); ok('grading sends the line, how many came back and the grade', gr && gr[1].p_line === 'l1' && gr[1].p_received === 2 && gr[1].p_grade === 'A', JSON.stringify(gr));
+  { const sels = [...root().querySelectorAll('select[aria-label="Grade"]')], qs = [...root().querySelectorAll('textarea[aria-label="AIN scans of the pieces that came back"]')]; sels[0].value = 'A'; sels[0].dispatchEvent(new window.Event('change')); set(qs[0], '2A-000001\n2A-000001'); rpcs.length = 0; apis.length = 0; [...root().querySelectorAll('button')].filter((b) => b.textContent === 'Save grade')[0].click(); await tick(60); }
+  const gr = rpcs.find(([n]) => n === 'grade_return_line'); ok('grading sends the line, the AIN of every piece that came back, and the grade', gr && gr[1].p_line === 'l1' && gr[1].p_received === 2 && gr[1].p_ains.length === 2 && gr[1].p_grade === 'A', JSON.stringify(gr));
   ok('the customer is not emailed until the last line is graded', !apis.some(([a]) => a === 'return.notify'));
   gradeRes = { replayed: false, finished: true }; DB.__api = { 'return.notify': { ok: true } };
-  { const sels = [...root().querySelectorAll('select[aria-label="Grade"]')]; sels[sels.length - 1].value = 'B'; sels[sels.length - 1].dispatchEvent(new window.Event('change')); apis.length = 0; [...root().querySelectorAll('button')].filter((b) => b.textContent === 'Save grade').pop().click(); await tick(80); }
+  { const sels = [...root().querySelectorAll('select[aria-label="Grade"]')]; sels[sels.length - 1].value = 'B'; sels[sels.length - 1].dispatchEvent(new window.Event('change')); set([...root().querySelectorAll('textarea[aria-label="AIN scans of the pieces that came back"]')].pop(), '2A-000002'); apis.length = 0; [...root().querySelectorAll('button')].filter((b) => b.textContent === 'Save grade').pop().click(); await tick(80); }
   ok('grading the last line finishes the return and tells the customer', apis.some(([a, p]) => a === 'return.notify' && p.id === 'rt1'));
   DB.returns = [RT({ status: 'graded', weight_g: 600, side_cm: 33, graded_at: 'x', notified_at: 'x' })]; DB.return_lines = [{ id: 'l1', return_id: 'rt1', qty: 2, received_qty: 2, grade: 'A', note: 'like new', products: { sku: 'MUG-BLUE', name: 'Blue mug' } }, { id: 'l2', return_id: 'rt1', qty: 1, received_qty: 0, grade: 'C', note: null, products: { sku: 'MUG-RED', name: 'Red mug' } }];
   DB.shipping_charges = [{ return_id: 'rt1', kind: 'return_handling', net: 6.3, status: 'waived', size_class: 'S', note: 'Return RET-000001, class S' }]; await mount('returns', 'warehouse', ['rt1']); await tick(60);

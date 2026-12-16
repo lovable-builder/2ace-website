@@ -36,7 +36,7 @@ export function Returns({ go }: { go: (tab: string) => void }) {
               <div className="item" key={r.id}>
                 <div className="head"><strong>{r.ref}</strong><span className={'status ' + st[1]}>{t(st[0])}</span></div>
                 <span className="meta">{r.buyer_name}, {r.buyer_city} · {dayMonth(r.created_at, lang)}</span>
-                <span>{(r.return_lines || []).map((l) => l.products.sku + ' × ' + l.qty).join(', ')}</span>
+                <span>{(r.return_lines || []).map((l) => l.products.sku + (l.ain ? ' (AIN ' + l.ain + ')' : '') + ' × ' + l.qty).join(', ')}</span>
                 {r.status === 'graded' ? <span>{(r.return_lines || []).map((l) => l.products.sku + ': ' + grade(l)).join('. ') + '.' + (r.fee_mode === 'payg' ? ' ' + t('A handling fee for this return is on your next invoice.') : '')}</span> : null}
               </div>
             );

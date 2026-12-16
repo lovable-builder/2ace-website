@@ -1,5 +1,5 @@
 // deno test supabase/functions/_shared/bridge.test.ts
-import { bearer, errorBody, routePath, statusFor, validRefundIdempotencyKey, validReturnIdempotencyKey, validSku, validateOrderPricesRequest, validateRefundRequest, validateReturnRequest } from './bridge.ts';
+import { bearer, lineIdentity, uniqueSkus, validAin, errorBody, routePath, statusFor, validRefundIdempotencyKey, validReturnIdempotencyKey, validSku, validateOrderPricesRequest, validateRefundRequest, validateReturnRequest } from './bridge.ts';
 const assertEquals = (a: unknown, b: unknown) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); };
 
 Deno.test('routePath finds the API path under any prefix', () => {
@@ -103,4 +103,28 @@ Deno.test('late order prices: whole lines with gross and VAT, in PLN', () => {
   bad([{ sku: 'ABC-1', qty: 1, line_gross: 1, line_net: 2, tax_percent: 23 }]);
   bad([{ sku: 'ABC-1', qty: 1, line_gross: 1, tax_percent: 23 }, { sku: 'ABC-1', qty: 1, line_gross: 1, tax_percent: 23 }]);
   bad([{ sku: 'ABC-1', qty: 1, line_gross: 1, tax_percent: 23 }], { currency: 'EUR' });
+});
+
+Deno.test('v1.5: a line may name its product by AIN', () => {
+  assertEquals(validAin('2A-000123'), true);
+  assertEquals(validAin(' 2a-000123 '), true);
+  assertEquals(validAin('5901234123457'), false);
+  assertEquals(lineIdentity({ ain: '2a-000123' }), { sku: '', ain: '2A-000123' });
+  assertEquals(lineIdentity({ sku: 'ABC-1', ain: '2A-000123' }), { sku: 'ABC-1', ain: '2A-000123' });
+  assertEquals(lineIdentity({ sku: 'ABC-1' }), { sku: 'ABC-1' });
+  assertEquals(lineIdentity({ ain: '5901234123457' }), null);
+  assertEquals(lineIdentity({}), null);
+  const ret = { external_ref: 'WD-1', order_external_ref: 'WC-1', reason: '', buyer: { name: 'A', phone: '1', line1: 'x', postal: '00-001', city: 'W', country: 'PL' } };
+  const r = validateReturnRequest({ ...ret, lines: [{ ain: '2A-000123', qty: 1 }] });
+  assertEquals(r.ok && r.value.lines, [{ sku: '', ain: '2A-000123', qty: 1 }]);
+  assertEquals(validateReturnRequest({ ...ret, lines: [{ ain: '2A-000123', qty: 1 }, { ain: '2a-000123', qty: 1 }] }).ok, false);
+  assertEquals(validateReturnRequest({ ...ret, lines: [{ ain: 'EAN-1', qty: 1 }] }).ok, false);
+  const rf = validateRefundRequest({ external_ref: 'RF-1', order_external_ref: 'WC-1', lines: [{ ain: '2A-000123', qty: 1, line_gross: 10, tax_percent: 23 }] });
+  assertEquals(rf.ok && rf.value.lines[0].ain, '2A-000123');
+  const pr = validateOrderPricesRequest({ lines: [{ sku: 'ABC-1', ain: '2A-000123', qty: 1, line_gross: 10, tax_percent: 23 }] });
+  assertEquals(pr.ok && pr.value.lines[0], { sku: 'ABC-1', ain: '2A-000123', qty: 1, line_gross: 10, line_net: null, tax_percent: 23 });
+  assertEquals(uniqueSkus([{ sku: 'A' }, { sku: 'A' }]), false);
+  assertEquals(uniqueSkus([{ sku: 'A' }, { sku: 'B' }]), true);
+  assertEquals(statusFor('ain_unknown'), 422);
+  assertEquals(statusFor('ain_mismatch'), 422);
 });

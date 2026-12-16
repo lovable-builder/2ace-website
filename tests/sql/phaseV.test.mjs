@@ -24,6 +24,7 @@ alter table storage.objects enable row level security;
 create function storage.foldername(name text) returns text[] language sql immutable as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
 grant usage on schema storage to anon, authenticated, service_role; grant all on storage.objects, storage.buckets to authenticated, service_role;`);
 for (const f of fs.readdirSync(dir).sort()) { if (f.includes('logos')) continue; await db.exec(fs.readFileSync(dir + f, 'utf8')); }
+await db.exec(fs.readFileSync(new URL('./ain-helpers.sql', import.meta.url), 'utf8'));
 
 const as = async (uid, aal, q, params = []) => {
   await db.exec('savepoint s');
@@ -80,13 +81,13 @@ ok('a box label is recognised with customer, product and units', (await lk(bA[0]
 const codeA = (await one('select internal_code from public.products where id=$1', [SA]))[0].internal_code;
 const uk = await lk(codeA);
 { const bx = await lk(bA[0].code), g = (await one('select gtin from public.products where id=$1', [SA]))[0].gtin;
-  ok('a box label also returns the product 2ACE code, its GTIN and its other barcodes, for counting piece by piece', bx.internal_code === codeA && bx.gtin === g && Array.isArray(bx.barcodes), JSON.stringify(bx)); }
-ok('the 2ACE unit code finds the product and its customer', uk?.type === 'product' && uk.via === 'unit' && uk.org_id === orgA && uk.id === SA, JSON.stringify(uk));
+  ok('a box label also returns the product AIN (and its GTIN for information), for counting piece by piece', bx.ain === codeA && bx.internal_code === codeA && bx.gtin === g && bx.barcodes === undefined, JSON.stringify(bx)); }
+ok('the AIN finds the product and its customer', uk?.type === 'product' && uk.via === 'ain' && uk.ain === codeA && uk.org_id === orgA && uk.id === SA, JSON.stringify(uk));
 ok('a shelf code is still a location', (await lk('A-01'))?.type === 'location');
 ok('an unknown code is none', (await lk('NOPE-1'))?.type === 'none');
 
 // receive boxes onto ONE shared shelf, for two customers
-const rb = (code, units, cond, shelf) => W('select public.receive_box($1,$2,$3,null,$4) j', [code, units, cond, shelf]);
+const rb = (code, units, cond, shelf) => W('select public.receive_box($1,$2,$3,null,$4, p_ains => public.t_box_ains($1, $2)) j', [code, units, cond, shelf]);
 let r1 = await rb(bA[0].code, 10, 'good', 'a-01');
 ok('a box of customer A lands on the shelf in one step', r1.rows?.[0]?.j?.location === 'A-01' && r1.rows[0].j.shelved === true && r1.rows[0].j.matches === true, JSON.stringify(r1));
 let r2 = await rb(bB[0].code, 7, 'good', 'A-01');
@@ -111,7 +112,7 @@ const nA2 = await notice(ua, orgA, SA, [3]); const bA2 = await boxes(nA2);
 let r4 = await rb(bA2[0].code, 3, 'damaged', null);
 ok('damaged goods go to quarantine', r4.rows?.[0]?.j?.location === 'Q1', JSON.stringify(r4));
 // later put-away from receiving onto a shelf
-const pa = await W(`select public.putaway($1,$2,$3,$4,4,'', 'k1')`, [orgA, SA, R1, B2]);
+const pa = await W(`select public.putaway($1,$2,$3,$4,4,'', 'k1', p_scan => public.t_ain($2))`, [orgA, SA, R1, B2]);
 ok('put-away from receiving to another shelf works (no assignment needed)', !pa.err, JSON.stringify(pa));
 
 // the database refuses cross-customer product mixups
@@ -121,7 +122,7 @@ ok('stock for a product of another customer is still refused', /does not belong 
 const visA = (await call(ua, 'aal1', `select code from public.locations order by code`)).rows?.map((x) => x.code) || [];
 ok('customer A sees the shelves holding A goods and the shared areas', visA.includes('A-01') && visA.includes('A-02') && visA.includes('R1') && visA.includes('Q1'), JSON.stringify(visA));
 ok('customer A does not see a shelf that holds only other customers goods', !visA.includes('B-01'), JSON.stringify(visA));
-await W(`select public.putaway($1,$2,$3,$4,1,'', 'k2')`, [orgB, SB, B1, B3]);
+await W(`select public.putaway($1,$2,$3,$4,1,'', 'k2', p_scan => public.t_ain($2))`, [orgB, SB, B1, B3]);
 const visB = (await call(ub, 'aal1', `select code from public.locations order by code`)).rows?.map((x) => x.code) || [];
 ok('customer B sees B-01 once its goods are there', visB.includes('B-01'), JSON.stringify(visB));
 ok('customer A still does not see B-01', !((await call(ua, 'aal1', `select code from public.locations`)).rows || []).some((x) => x.code === 'B-01'));
@@ -152,10 +153,10 @@ ok('the RETURNS area was created by itself, as a returns area', (await one(`sele
 const d1 = await ru(code, 'damaged', 'd1');
 ok('a damaged item goes to quarantine', d1.rows?.[0]?.j?.location === 'Q1' && d1.rows[0].j.here >= 1, JSON.stringify(d1));
 ok('returned stock is not sellable until it is put on a shelf', (await one(`select coalesce(sum(s.on_hand),0)::int n from public.stock_levels s join public.locations l on l.id=s.location_id where l.code='RETURNS' and l.kind in ('bin','pallet')`))[0].n === 0);
-const back = await W(`select public.putaway($1,$2,$3,$4,2,'', 'rb1')`, [orgA, SA, (await one(`select id from public.locations where code='RETURNS'`))[0].id, B1]);
+const back = await W(`select public.putaway($1,$2,$3,$4,2,'', 'rb1', p_scan => public.t_ain($2))`, [orgA, SA, (await one(`select id from public.locations where code='RETURNS'`))[0].id, B1]);
 ok('after checking, returned items are put on a shelf with the normal put-away', !back.err, JSON.stringify(back));
-ok('an unknown code is refused with a clear message', /Unknown 2ACE code/.test((await ru('2A-999999', 'returns', 'x1')).err || ''));
-ok('a product barcode is not a unit label', /Unknown 2ACE code/.test((await ru('5901234123457', 'returns', 'x2')).err || ''));
+ok('an unknown code is refused with a clear message', /Not an AIN/.test((await ru('2A-999999', 'returns', 'x1')).err || ''));
+ok('a product barcode is not a unit label', /Not an AIN/.test((await ru('5901234123457', 'returns', 'x2')).err || ''));
 ok('only returned or damaged are valid areas', /returned or damaged/.test((await ru(code, 'shelf', 'x3')).err || ''));
 ok('a customer cannot use it', !!(await call(ua, 'aal1', `select public.receive_unit($1,'returns')`, [code])).err);
 ok('support cannot use it', !!(await call(support, 'aal2', `select public.receive_unit($1,'returns')`, [code])).err);

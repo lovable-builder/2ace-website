@@ -12,7 +12,7 @@ export type Order = {
   created_at: string; shipped_at: string | null; order_lines: (Line & { qty: number })[] | null;
 };
 export type Return = { id: string; ref: string; status: string; fee_mode: string | null; reason: string | null; order_id: string | null; created_at: string; buyer_name: string; buyer_city: string;
-  return_lines: { qty: number; received_qty: number | null; grade: string | null; note: string | null; products: { sku: string; name: string } }[] | null };
+  return_lines: { qty: number; received_qty: number | null; grade: string | null; note: string | null; ain: string | null; products: { sku: string; name: string } }[] | null };
 export type Change = { id?: string; status: 'pending' | 'rejected' | 'done'; summary?: string; decision_note?: string | null };
 
 export type WhData = {
@@ -57,7 +57,7 @@ export async function loadWarehouse(): Promise<WhData> {
     // the correction note needs a newer database; without it the orders still load, just without the note
     rest<Order[]>('orders?select=' + ORDER_COLS.replace('hold_reason,', 'hold_reason,details_request_note,') + '&order=created_at.desc&limit=100').catch(() => rest<Order[]>('orders?select=' + ORDER_COLS + '&order=created_at.desc&limit=100')),
     // returns need a newer database: until then they are simply empty
-    rest<Return[]>('returns?select=id,ref,status,fee_mode,reason,order_id,created_at,buyer_name,buyer_city,return_lines(qty,received_qty,grade,note,products(sku,name))&order=created_at.desc&limit=100').catch(() => []),
+    rest<Return[]>('returns?select=id,ref,status,fee_mode,reason,order_id,created_at,buyer_name,buyer_city,return_lines(qty,received_qty,grade,note,ain,products(sku,name))&order=created_at.desc&limit=100').catch(() => []),
   ]);
   const changes: Record<string, Change> = {};
   for (const c of chg) {   // newest first: keep the newest open or declined request per item

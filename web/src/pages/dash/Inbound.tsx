@@ -69,7 +69,7 @@ export function Inbound() {
   const labels = (b: Booking) => {
     const ln = b.inbound_lines?.[0], p = w.inv.find((x) => x.product_id === ln?.product_id), bx = (b.inbound_boxes || []).slice().sort((x, y) => x.box_no - y.box_no);
     const ok = printLabels(bx.map((x) => ({ code: x.code, box: x.box_no, of: bx.length, units: x.units, sku: ln?.products.sku || '', name: ln?.products.name || '', internal: p?.internal_code || '', gtin: p?.gtin ?? null })),
-      { box: t('Box'), units: t('Units'), product: t('2ACE product code'), gtin: 'GTIN', title: t('Box labels {ref}', { ref: b.ref }) });
+      { box: t('Box'), units: t('Units'), product: t('AIN (2ACE Item Number)'), gtin: 'GTIN', title: t('Box labels {ref}', { ref: b.ref }) });
     if (!ok) w.setErr(t('Your browser blocked the label window. Allow pop-ups for this page and try again.'));
   };
   const del = async (b: Booking) => {

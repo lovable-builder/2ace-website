@@ -67,7 +67,7 @@ describe('inventory and products', () => {
     expect(r.headers.Authorization).toBe('Bearer tok'); expect(r.headers.apikey).toBe('anon-key');
   });
 
-  it('adding a product needs a name, a GTIN and a photo; the server is not asked until they are there; a refusal is shown', async () => {
+  it('adding a product needs the seller SKU, a name, a GTIN and a photo; the server is not asked until they are there; a refusal is shown', async () => {
     let fail = true;
     const { calls, user } = app('/dashboard/products', {
       'POST /rest/v1/rpc/create_product': () => (fail ? status(400, { message: 'The GTIN is not valid.' }) : 'p9'),
@@ -76,6 +76,9 @@ describe('inventory and products', () => {
     });
     await until(() => expect(text()).toContain('MUG-BLUE'));
     await user.click(screen.getByRole('button', { name: 'Add a product' }));
+    await user.click(screen.getByRole('button', { name: 'Save product' }));
+    expect(text()).toContain('Enter your own SKU. 2ACE gives the product its AIN separately.');
+    await user.type(screen.getByRole('textbox', { name: 'Your SKU (your own product code, required)' }), ' CUP-1 ');
     await user.click(screen.getByRole('button', { name: 'Save product' }));
     expect(text()).toContain('Enter a product name.');
     await user.type(screen.getByRole('textbox', { name: 'Product name' }), 'Cup');
@@ -91,7 +94,7 @@ describe('inventory and products', () => {
     fail = false;
     await user.click(screen.getByRole('button', { name: 'Save product' }));
     await until(() => expect(text()).toContain('Product added.'));
-    expect(callsTo(calls, 'POST /rest/v1/rpc/create_product').at(-1)!.body).toEqual({ p_org: 'o1', p_sku: null, p_name: 'Cup', p_gtin: '5901234123458' });
+    expect(callsTo(calls, 'POST /rest/v1/rpc/create_product').at(-1)!.body).toEqual({ p_org: 'o1', p_sku: 'CUP-1', p_name: 'Cup', p_gtin: '5901234123458' });
   });
 
   it('editing a product is a request for approval; nothing is written directly', async () => {

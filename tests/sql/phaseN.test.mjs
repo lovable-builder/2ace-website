@@ -24,6 +24,7 @@ alter table storage.objects enable row level security;
 create function storage.foldername(name text) returns text[] language sql immutable as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
 grant usage on schema storage to anon, authenticated, service_role; grant all on storage.objects, storage.buckets to authenticated, service_role;`);
 for (const f of fs.readdirSync(dir).sort()) { if (f.includes('logos')) continue; await db.exec(fs.readFileSync(dir + f, 'utf8')); }
+await db.exec(fs.readFileSync(new URL('./ain-helpers.sql', import.meta.url), 'utf8'));
 await db.exec("update public.wms_settings set value='off'");   // these suites test the classic two-step flow; auto mode has its own suite
 
 const as = async (uid, aal, q, params = []) => {
@@ -72,7 +73,7 @@ const lines = (a) => JSON.stringify(a);
 
 const b0 = (await call(ua, 'aal1', 'select public.save_notice_draft($1,$2,$3::int[],null,null,null) id', [orgA, S1, [5]])).rows[0].id;
 await call(ua, 'aal1', 'select public.submit_notice($1,$2,$3,null)', [b0, 'DHL', 'T1']);
-await call(wh, 'aal2', 'select public.receive_box($1,3)', [(await one('select code from public.inbound_boxes where booking_id=$1', [b0]))[0].code]);
+await call(wh, 'aal2', 'select public.receive_box($1,3, p_ains => public.t_box_ains($1, 3))', [(await one('select code from public.inbound_boxes where booking_id=$1', [b0]))[0].code]);
 await call(wh, 'aal2', 'select public.receive_close($1)', [b0]);
 
 const ask = (u, org, kind = 'write_off', extra = {}) => call(u, 'aal2', 'select public.request_customer_approval($1,$2,$3,$4,$5,$6,$7,$8) id', [org, kind, extra.summary ?? 'Two mugs broke in storage', extra.proposal ?? 'Write off 2 units', extra.product ?? S1, extra.qty ?? 2, extra.rt ?? null, extra.rid ?? null]);

@@ -24,6 +24,7 @@ alter table storage.objects enable row level security;
 create function storage.foldername(name text) returns text[] language sql immutable as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
 grant usage on schema storage to anon, authenticated, service_role; grant all on storage.objects, storage.buckets to authenticated, service_role;`);
 for (const f of fs.readdirSync(dir).sort()) { if (f.includes('logos')) continue; await db.exec(fs.readFileSync(dir + f, 'utf8')); }
+await db.exec(fs.readFileSync(new URL('./ain-helpers.sql', import.meta.url), 'utf8'));
 await db.exec("update public.wms_settings set value='off'");   // these suites test the classic two-step flow; auto mode has its own suite
 
 const as = async (uid, aal, q, params = []) => {
@@ -72,8 +73,8 @@ const lines = (a) => JSON.stringify(a);
 // stock: 10 blue mugs in bin A-01 and 5 red mugs in A-02, put away through the real functions
 let k = 0; const stock = async (org, prod, qty, bin, cond = 'good') => {
   const bk = (await call(ua, 'aal1', `select public.book_inbound($1,'DHL',null,null,null,$2::jsonb) id`, [org, lines([{ product_id: prod, qty }])])).rows[0].id;
-  await W(`select public.receive_line($1,$2,$3,$4,'',null,null,$5)`, [bk, prod, qty, cond, 'seed' + (++k)]);
-  if (bin) await W('select public.putaway($1,$2,$3,$4,$5,$6,$7)', [org, prod, R1, bin, qty, '', 'put' + k]);
+  await W(`select public.receive_line($1,$2,$3,$4,'',null,null,$5, p_ains => public.t_ains($2, $3))`, [bk, prod, qty, cond, 'seed' + (++k)]);
+  if (bin) await W('select public.putaway($1,$2,$3,$4,$5,$6,$7, p_scan => public.t_ain($2))', [org, prod, R1, bin, qty, '', 'put' + k]);
 };
 await stock(orgA, S1, 10, B1); await stock(orgA, S2, 5, B2);
 const lvl = async (p, l) => (await one('select on_hand, reserved from public.stock_levels where product_id=$1 and location_id=$2', [p, l]))[0];
@@ -88,8 +89,8 @@ const allocOf = async (oid) => await one(`select a.id, a.product_id, a.qty, a.st
 const parcel = [{ weight_g: 1800, length_cm: 30, width_cm: 20, height_cm: 15 }];
 const mkPacked = async (ref, lines) => {
   const o = await order(ua, 'aal1', orgA, ref, lines); const id = o.rows[0].r.id;
-  for (const a of await allocOf(id)) await W('select public.pick_line($1,$2)', [a.id, 'k-' + a.id]);
-  await W('select public.pack_order($1,$2::jsonb)', [id, JSON.stringify(parcel)]);
+  for (const a of await allocOf(id)) await W('select public.pick_line($1,$2, p_bin => public.t_pick_bin($1), p_ains => public.t_pick_ains($1))', [a.id, 'k-' + a.id]);
+  await W('select public.pack_order($1,$2::jsonb, p_ains => public.t_pack_ains($1))', [id, JSON.stringify(parcel)]);
   return id;
 };
 const begin = (u, aal, oid, over = {}) => call(u, aal, 'select public.begin_shipment($1,$2,$3,$4,$5,$6,$7,$8,$9) r', [oid, over.env ?? 'sandbox', over.svc ?? 12056165, 'inpost', 'InPost Paczkomat', over.net ?? 10, over.gross ?? 12.3, 23, over.markup ?? 30]);
@@ -147,7 +148,7 @@ ok('removing when there is none is harmless', (await svc('select public.remove_o
 // ---- a 2ACE label excludes an own label, and the other way round is checked at purchase time ----
 await attach(orgA, oA, null, null, null, ['TRACK200'], null);
 // ---- ship_order ----
-const pack = async (id) => { for (const a of await one('select id from public.allocations where order_id=$1', [id])) await W('select public.pick_line($1,$2)', [a.id, 'k-' + a.id]); return W('select public.pack_order($1,$2::jsonb)', [id, JSON.stringify([{ weight_g: 900, length_cm: 20, width_cm: 15, height_cm: 10 }])]); };
+const pack = async (id) => { for (const a of await one('select id from public.allocations where order_id=$1', [id])) await W('select public.pick_line($1,$2, p_bin => public.t_pick_bin($1), p_ains => public.t_pick_ains($1))', [a.id, 'k-' + a.id]); return W('select public.pack_order($1,$2::jsonb, p_ains => public.t_pack_ains($1))', [id, JSON.stringify([{ weight_g: 900, length_cm: 20, width_cm: 15, height_cm: 10 }])]); };
 const sh = (u, aal, id) => call(u, aal, 'select public.ship_order($1) r', [id]);
 ok('an order cannot be shipped before it is packed', /Only a packed order can be shipped/.test((await sh(wh, 'aal1', oA)).err || ''));
 await pack(oA);

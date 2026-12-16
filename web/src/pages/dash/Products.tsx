@@ -22,12 +22,13 @@ export function Products() {
 
   const add = async () => {
     if (busy) return;
+    if (!sku.trim()) return setErr(t('Enter your own SKU. 2ACE gives the product its AIN separately.'));
     if (!name.trim()) return setErr(t('Enter a product name.'));
     if (!ean.trim()) return setErr(t('Enter the GTIN (the barcode number printed on the product).'));
     if (!files.current?.length) return setErr(t('Add a photo of the real product.'));
     setBusy(true); setErr('');
     try {
-      const id = await rpc<string>('create_product', { p_org: orgId, p_sku: sku || null, p_name: name, p_gtin: ean.trim() });
+      const id = await rpc<string>('create_product', { p_org: orgId, p_sku: sku.trim(), p_name: name, p_gtin: ean.trim() });
       let note = t('Product added.');
       if (files.current?.length) {
         try { await setPhotos(id, await uploadPhotos(orgId, id, files.current, MAX_PHOTOS)); }
@@ -50,7 +51,7 @@ export function Products() {
       {edit ? <EditProduct p={w.inv.find((x) => x.product_id === edit.product_id) ?? edit} onDone={() => setEdit(null)} /> : null}
       {open ? (
         <div className="card stack-sm">
-          <Field label={t('Your SKU, optional (we generate one if you leave it empty)')} value={sku} maxLength={60} placeholder="MUG-BLUE" onChange={(e) => { setSku(e.target.value); setErr(''); }} />
+          <Field label={t('Your SKU (your own product code, required)')} value={sku} maxLength={60} placeholder="MUG-BLUE" onChange={(e) => { setSku(e.target.value); setErr(''); }} />
           <Field label={t('Product name')} value={name} maxLength={200} placeholder={t('Blue ceramic mug')} onChange={(e) => { setName(e.target.value); setErr(''); }} />
           <Field label={t('GTIN (the barcode number printed on the product)')} value={ean} maxLength={40} placeholder="5901234123457" onChange={(e) => { setEan(e.target.value); setErr(''); }} />
           <Field label={t('Photos of the real product, at least one (up to 4)')} type="file" accept="image/*" multiple onChange={(e) => { files.current = e.target.files; }} />
@@ -74,20 +75,20 @@ export function Products() {
             return (
               <div className="item" key={p.product_id}>
                 <div className="head">
-                  <span className="prod">{thumb ? <img className="thumb" src={thumb} alt="" /> : null}<span><strong>{p.sku}</strong>{p.active ? '' : ' ' + t('(switched off)')}<br /><span className="meta">{p.name} · {p.internal_code}</span>{!p.gtin || !(p.photo_paths || []).length ? <><br /><span className="text-warn small">{!p.gtin ? t('Missing GTIN') : t('Missing photo')}{' · '}{t('add it before announcing a delivery')}</span></> : null}</span></span>
+                  <span className="prod">{thumb ? <img className="thumb" src={thumb} alt="" /> : null}<span><strong>{p.sku}</strong>{p.active ? '' : ' ' + t('(switched off)')}<br /><span className="meta">{p.name} · AIN <span className="mono">{p.internal_code}</span></span>{!p.gtin || !(p.photo_paths || []).length ? <><br /><span className="text-warn small">{!p.gtin ? t('Missing GTIN') : t('Missing photo')}{' · '}{t('add it before announcing a delivery')}</span></> : null}</span></span>
                   <span style={{ textAlign: 'end' }}>
                     <span className="mono small">{(w.codes[p.product_id] || []).join(', ') || t('No barcode')}</span><br />
                     <span className="meta">{t('{n} in stock', { n: p.on_hand })}</span><br />
                     {ch?.status !== 'pending' ? <button className="linkbtn" onClick={() => { setEdit(p); setOpen(false); setErr(''); w.setNote(''); scrollTop(); }}>{t('Request edit')}</button> : null}<br />
-                    <button className="linkbtn" onClick={() => setLab(lab?.id === p.product_id ? null : { id: p.product_id, n: '10' })}>{t('2ACE labels')}</button>
+                    <button className="linkbtn" onClick={() => setLab(lab?.id === p.product_id ? null : { id: p.product_id, n: '10' })}>{t('AIN labels')}</button>
                   </span>
                 </div>
                 {lab?.id === p.product_id ? (
                   <div className="stack-sm">
-                    <span className="small">{t('Stick one 2ACE label on every item you send us. It tells our warehouse that the item is yours, even when another seller sells the same product.')}</span>
+                    <span className="small">{t('Stick one AIN label on every item you send us. The AIN (2ACE Item Number) is how our warehouse receives, picks, packs and takes back every piece. The product barcode (GTIN) is not used, because other sellers can have the same one.')}</span>
                     <div className="row">
                       <input type="number" min={1} max={500} value={lab.n} aria-label={t('How many labels?')} onChange={(e) => setLab({ id: lab.id, n: e.target.value })} style={{ width: 90 }} />
-                      <button className="btn small" onClick={() => { if (!printUnitLabels({ code: p.internal_code, sku: p.sku, name: p.name, gtin: p.gtin }, Number(lab.n), t('2ACE labels {sku}', { sku: p.sku }))) w.setErr(t('Your browser blocked the label window. Allow pop-ups for this page and try again.')); }}>{t('Print labels')}</button>
+                      <button className="btn small" onClick={() => { if (!printUnitLabels({ code: p.internal_code, sku: p.sku, name: p.name, gtin: p.gtin }, Number(lab.n), t('AIN labels {sku}', { sku: p.sku }))) w.setErr(t('Your browser blocked the label window. Allow pop-ups for this page and try again.')); }}>{t('Print labels')}</button>
                     </div>
                   </div>
                 ) : null}

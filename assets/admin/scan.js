@@ -1,5 +1,5 @@
 import { el, clear, loading } from './ui.js';
-import { uploadPhotos } from './wms.js';
+import { uploadPhotos, printUnitLabels } from './wms.js';
 import { showWarehouseAnimation } from './warehouse-animation.js?v=3';
 
 // Phone / handheld scanner app for the warehouse: receive deliveries and put goods away. A keyboard-wedge scanner types into the
@@ -20,6 +20,12 @@ const msg = el('div', { class: 'msg', role: 'status' });
 const zl2 = (n) => Number(n || 0).toFixed(2).replace('.', ',') + ' zł';
 let packPick = null;       // the parcel class staff chose for the order being packed: { id, cls, heavy }
 const say = (text, bad) => { msg.textContent = text; msg.className = 'msg' + (bad ? ' bad' : text ? ' good' : ''); beep(!bad); };
+// The AIN (2ACE Item Number, 2A-000123) is on a 2ACE label stuck on every piece. It is the only code that moves stock:
+// a GTIN can belong to many sellers and a SKU is the seller's own name, so neither proves which goods moved.
+const AIN_RE = /^2A-\d{6}$/;
+const norm = (c) => String(c || '').trim().toUpperCase();
+const NOT_AIN = 'That is not an AIN. Scan the 2ACE label (2A-...) on the piece, not the product barcode.';
+const fill = (ain, n) => Array.from({ length: n }, () => ain);
 
 function scanInput(onCode, placeholder, opts = {}) {
   const i = el('input', { class: 'scan', type: 'text', inputmode: 'text', autocomplete: 'off', autocapitalize: 'off', placeholder: placeholder || 'Scan or type a code', 'aria-label': 'Scan a barcode' });
@@ -118,7 +124,7 @@ async function notify(bookingId) {
 async function home() {
   say('');
   shell('Warehouse', null,
-    el('div', { class: 'tiles' }, el('button', { class: 'tile', onclick: receiveBox }, el('b', { text: 'Receive' }), el('span', { text: 'Scan the box label, count, put on a shelf' })), el('button', { class: 'tile', onclick: moveStart }, el('b', { text: 'Put away' }), el('span', { text: 'Move goods from receiving to a shelf' })),
+    el('div', { class: 'tiles' }, el('button', { class: 'tile', onclick: receiveBox }, el('b', { text: 'Receive' }), el('span', { text: 'Scan the box label, then the AIN of every piece' })), el('button', { class: 'tile', onclick: moveStart }, el('b', { text: 'Put away' }), el('span', { text: 'Move goods from receiving to a shelf' })),
       el('button', { class: 'tile', onclick: pickList }, el('b', { text: 'Pick' }), el('span', { text: 'Collect the items of an order from the shelves' })), el('button', { class: 'tile', onclick: packList }, el('b', { text: 'Pack' }), el('span', { text: 'Check, weigh and measure the parcels' })),
       el('button', { class: 'tile', onclick: returnsHome }, el('b', { text: 'Returns' }), el('span', { text: 'Scan a returned or damaged item' })),
       el('button', { class: 'tile', onclick: servicesStart }, el('b', { text: 'Services' }), el('span', { text: 'Add relabelling, pallets, materials or other priced work' }))));
@@ -139,64 +145,49 @@ async function receiveBox() {
   shell('Receive', home, el('p', { class: 'hint', text: 'Scan the label on the box' }), scanInput(onCode, 'Scan the box label'),
     el('button', { class: 'btn ghost', text: 'No box label? Receive by delivery', onclick: receiveList }));
 }
-// Piece by piece: 1. check ONE piece's GTIN against the product (catches a 2ACE label stuck on the wrong product), 2. scan the
-// 2ACE label on every piece (one scan = one piece, a label of another product is refused), 3. Good or Damaged and the shelf.
-// The count is kept in this browser tab, so a reload does not lose it. "Count by hand" goes straight to step 3.
-const digits = (c) => String(c || '').replace(/\s/g, '').replace(/^0+/, '');   // 12-digit UPC and 13-digit EAN of the same product match
+// Piece by piece: scan the AIN label on every piece (one scan = one piece; a label of another product, or a product barcode, is refused),
+// then Good or Damaged and the shelf. The server gets every scan and checks them again. The count is kept in this browser tab, so a reload does not lose it.
 const countKey = (box) => 'count:' + box.code;
 async function boxCard(box) {
-  if (!box.internal_code) return boxFinish(box, box.units, null);
-  const known = [box.gtin, ...(box.barcodes || [])].filter(Boolean).map(digits);
-  if (!known.length || sessionStorage.getItem(countKey(box)) !== null) return pieceCount(box, null);
-  const pic = await productPhoto(box.product_id);
-  const onCode = (code) => {
-    if (known.includes(digits(code))) { say('GTIN matches ' + box.sku + '. Now scan the 2ACE label on each piece.'); return pieceCount(box, null); }
-    if (String(code).trim().toUpperCase() === box.internal_code) return say('That is the 2ACE label. First scan the GTIN (the product\'s own barcode) of one piece.', true);
-    say('This GTIN is not ' + box.sku + '. The box may hold the wrong product.', true);
-    clear(warn).append(el('button', { class: 'btn ghost', text: 'Continue anyway (noted on the receipt)', onclick: () => pieceCount(box, 'GTIN check failed: scanned ' + String(code).slice(0, 40)) }));
-  };
-  const warn = el('div');
-  shell(box.code, receiveBox, el('div', { class: 'card' }, pic, el('small', { class: 'muted', text: orgName(box.org_id) + ' · ' + box.code }), el('b', { text: box.sku }), el('div', { text: box.name }), el('div', { text: box.units + ' pieces on the label' })),
-    el('p', { class: 'hint', text: 'Step 1: scan the GTIN (the product\'s own barcode) of one piece' }), scanInput(onCode, 'Scan the GTIN'), warn,
-    el('button', { class: 'btn ghost', text: 'Count by hand instead', onclick: () => boxFinish(box, box.units, null) }));
+  if (!box.ain) return say('This product has no AIN yet. Ask the office to print its AIN labels.', true);
+  return pieceCount(box);
 }
-async function pieceCount(box, note) {
+async function pieceCount(box) {
   const k = countKey(box);
   let n = Number(sessionStorage.getItem(k) || 0);
   const pic = await productPhoto(box.product_id);
   const big = el('div', { class: 'qty', style: 'font-size:44px;font-weight:700;text-align:center' });
   const draw = () => { big.textContent = n + ' / ' + box.units; sessionStorage.setItem(k, String(n)); };
-  const done = () => { sessionStorage.removeItem(k); const cam = document.querySelector('.cam .camrow .btn:last-child'); if (cam) cam.click(); boxFinish(box, n, note); };   // close a camera left open for counting
+  const done = () => { sessionStorage.removeItem(k); const cam = document.querySelector('.cam .camrow .btn:last-child'); if (cam) cam.click(); boxFinish(box, n); };   // close a camera left open for counting
   const onCode = (code) => {
-    const c = String(code).trim().toUpperCase();
-    if (c === box.internal_code) {
+    const c = norm(code);
+    if (c === box.ain) {
       n += 1; draw();
-      if (n === box.units) { say('All ' + n + ' pieces counted'); return done(); }
+      if (n === box.units) { say('All ' + n + ' pieces scanned'); return done(); }
       return say('+1 ' + box.sku + (n > box.units ? ' (more than the label says)' : ''), n > box.units);
     }
-    if (c === box.code) return say('That is the box label. Scan the 2ACE label on a piece.', true);
-    if ([box.gtin, ...(box.barcodes || [])].filter(Boolean).map(digits).includes(digits(c))) return say('That is the GTIN. Scan the 2ACE label next to it.', true);
-    say('Not a 2ACE label of ' + box.sku + '. Put this piece aside: it belongs to another product or seller.', true);
+    if (c === box.code) return say('That is the box label. Scan the AIN label on a piece.', true);
+    if (AIN_RE.test(c)) return say('Wrong item: ' + c + ' is not ' + box.sku + '. Put this piece aside: it belongs to another product or seller.', true);
+    say(NOT_AIN, true);
   };
   draw();
-  shell('Count pieces', receiveBox, el('div', { class: 'card' }, pic, el('small', { class: 'muted', text: orgName(box.org_id) + ' · ' + box.code }), el('b', { text: box.sku + ' · ' + box.internal_code }), el('div', { text: box.name }), big),
-    el('p', { class: 'hint', text: 'Step 2: scan the 2ACE label on each piece. One scan = one piece.' }), scanInput(onCode, 'Scan a 2ACE label', { keep: true }),
+  shell('Scan every piece', receiveBox, el('div', { class: 'card' }, pic, el('small', { class: 'muted', text: orgName(box.org_id) + ' · ' + box.code }), el('b', { text: box.sku + ' · AIN ' + box.ain }), el('div', { text: box.name }), big),
+    el('p', { class: 'hint', text: 'Scan the AIN label on each piece. One scan = one piece. The product barcode is not accepted.' }), scanInput(onCode, 'Scan an AIN label', { keep: true }),
     el('div', { class: 'row2' },
       el('button', { class: 'btn ghost', text: 'Undo last', onclick: () => { if (n > 0) { n -= 1; draw(); say('-1, now ' + n); } } }),
-      el('button', { class: 'btn big', text: 'Done counting', onclick: () => { if (!n) return say('Scan at least one piece, or go back and count by hand.', true); done(); } })));
+      el('button', { class: 'btn big', text: 'Done scanning', onclick: () => { if (!n) return say('Scan the AIN label on at least one piece.', true); done(); } })));
 }
-async function boxFinish(box, counted, note) {
+async function boxFinish(box, counted) {
   const pic = await productPhoto(box.product_id);
-  const qty = el('input', { class: 'qty', type: 'number', inputmode: 'numeric', min: '1', value: String(counted), 'aria-label': 'Units counted' });
   const photos = el('input', { type: 'file', accept: 'image/*', capture: 'environment', multiple: true, 'aria-label': 'Photos of the damage' });
   const finish = async (cond, shelf) => {
     try {
-      const r = await rpc('receive_box', { p_code: box.code, p_units: Number(qty.value), p_condition: cond, p_note: note, p_shelf: shelf });
+      const r = await rpc('receive_box', { p_code: box.code, p_units: counted, p_condition: cond, p_note: null, p_shelf: shelf, p_ains: fill(box.ain, counted) });
       let extra = '';
       if (cond === 'damaged' && photos.files.length) { try { const paths = await uploadPhotos({ sb }, box.org_id, box.booking_id, photos.files); if (r.receipt_id) await rpc('add_receipt_photos', { p_line: r.receipt_id, p_paths: paths }); extra = ' with photos'; } catch { extra = ' (photos not saved)'; } }
       let told = '';
       if (!r.boxes_left) { try { const c = await rpc('receive_close', { p_booking: box.booking_id }); if (c.discrepancies) told = '. ' + c.discrepancies + ' difference(s) recorded' + (await notify(box.booking_id)); else told = '. Delivery complete'; } catch (e) { told = '. Could not close the delivery: ' + e.message; } }
-      const where = cond === 'damaged' ? 'Damaged goods booked to quarantine' + extra : r.shelved ? Number(qty.value) + ' × ' + box.sku + ' on shelf ' + r.location : 'Received into ' + (r.location || 'receiving') + '. Put it on a shelf later';
+      const where = cond === 'damaged' ? 'Damaged goods booked to quarantine' + extra : r.shelved ? counted + ' × ' + box.sku + ' on shelf ' + r.location : 'Received into ' + (r.location || 'receiving') + '. Put it on a shelf later';
       let over = ''; try { const u = await rpc('storage_usage', { p_org: box.org_id }); if (u && u.over) over = '. ATTENTION: ' + orgName(box.org_id) + ' now stores more than they reserved (' + u.used_m3 + ' m³ of ' + u.reserved_m3 + ' m³). Tell the office.'; } catch { /* the warning is only a help */ }
       say(where + (r.matches ? '' : '. Count differs from the label (' + r.declared + ')') + (r.boxes_left ? '. ' + r.boxes_left + ' box(es) left' : '') + told + over, !r.matches || !!over);
       receiveBox();
@@ -211,23 +202,24 @@ async function boxFinish(box, counted, note) {
         finish('good', r.code);
       } catch (e) { say(e.message, true); }
     };
-    shell('Shelf', () => boxFinish(box, Number(qty.value), note), el('div', { class: 'card' }, pic, el('b', { text: Number(qty.value) + ' × ' + box.sku }), el('div', { text: box.name })), el('p', { class: 'hint', text: 'Now scan the shelf label' }), scanInput(onShelf, 'Scan the shelf'),
+    shell('Shelf', () => boxFinish(box, counted), el('div', { class: 'card' }, pic, el('b', { text: counted + ' × ' + box.sku }), el('div', { text: box.name })), el('p', { class: 'hint', text: 'Now scan the shelf label' }), scanInput(onShelf, 'Scan the shelf'),
       el('button', { class: 'btn ghost', text: 'Leave in the receiving area for now', onclick: () => finish('good', null) }));
   };
-  shell(box.code, receiveBox, el('div', { class: 'card' }, pic, el('small', { class: 'muted', text: orgName(box.org_id) + ' · ' + box.code }), el('b', { text: box.sku }), el('div', { text: box.name }),
-    el('div', { class: 'row2' }, el('span', { text: 'Units counted (label says ' + box.units + ')' }), qty),
+  shell(box.code, receiveBox, el('div', { class: 'card' }, pic, el('small', { class: 'muted', text: orgName(box.org_id) + ' · ' + box.code }), el('b', { text: box.sku + ' · AIN ' + box.ain }), el('div', { text: box.name }),
+    el('div', { class: 'row2' }, el('span', { text: 'Pieces scanned (label says ' + box.units + ')' }), el('b', { class: 'qty', text: String(counted) })),
+    el('button', { class: 'btn ghost', text: 'Scan again from zero', onclick: () => { sessionStorage.removeItem(countKey(box)); pieceCount(box); } }),
     el('label', { class: 'photo' }, el('small', { class: 'muted', text: 'Photos if damaged (optional)' }), photos),
     el('div', { class: 'row2' }, el('button', { class: 'btn big', text: 'Good', onclick: shelfStep }), el('button', { class: 'btn big warn', text: 'Damaged', onclick: () => finish('damaged', null) }))));
 }
 
 // ---------- returns and damaged items ----------
-// Every item carries a 2ACE label (the product's 2ACE code). One scan counts one unit into the Returns area, or into Quarantine when it is
+// Every item carries a 2ACE label with its AIN. One scan counts one unit into the Returns area, or into Quarantine when it is
 // damaged, on the right customer's account. Later the checked items are put on a shelf with Put away.
 function returnsHome() {
   shell('Returns', home, el('div', { class: 'tiles' },
     el('button', { class: 'tile', onclick: () => returnsScan('returns') }, el('b', { text: 'Returned items' }), el('span', { text: 'Sent back by a buyer. Goes to the Returns area' })),
     el('button', { class: 'tile', onclick: () => returnsScan('damaged') }, el('b', { text: 'Damaged items' }), el('span', { text: 'Broken or not sellable. Goes to Quarantine' })),
-    el('button', { class: 'tile', onclick: () => moveStart() }, el('b', { text: 'Put back on shelf' }), el('span', { text: 'Scan a returned item and scan the shelf it goes on' }))));
+    el('button', { class: 'tile', onclick: () => moveStart() }, el('b', { text: 'Put back on shelf' }), el('span', { text: 'Scan the AIN of a returned item, then the shelf' }))));
 }
 async function returnsScan(area) {
   const seen = [], list = el('div', { class: 'list' }), matchesBox = el('div', { class: 'list' });
@@ -241,7 +233,7 @@ async function returnsScan(area) {
       el('b', { text: x.sku }),
       el('span', { text: x.name + ' · ' + orgName(x.org_id) }),
       el('small', { text: '+' + x.n + ' this session' }),
-      area === 'returns' ? el('button', { class: 'btn tiny', text: 'Put on shelf', onclick: () => moveStart({ id: x.product_id, sku: x.sku, name: x.name }) }) : null)));
+      area === 'returns' ? el('button', { class: 'btn tiny', text: 'Put on shelf', onclick: () => moveStart() }) : null)));
   };
   const showMatches = async (r) => {
     clear(matchesBox);
@@ -272,7 +264,7 @@ async function returnsScan(area) {
       showMatches(r);
     } catch (e) { say(e.message, true); }
   };
-  shell(area === 'returns' ? 'Returned items' : 'Damaged items', returnsHome, el('p', { class: 'hint', text: 'Scan the 2ACE label on each item. One scan counts one item.' }), feeBar, area === 'returns' ? el('small', { class: 'muted', text: 'One return = the price above once, then ' + zl2(extraP) + ' for each further item in the same return. Press the button below when the next parcel arrives.' }) : null, scanInput(onCode, 'Scan the item label', { keep: true }), nextBtn, matchesBox, list);
+  shell(area === 'returns' ? 'Returned items' : 'Damaged items', returnsHome, el('p', { class: 'hint', text: 'Scan the AIN label (2A-...) on each item. One scan counts one item. The product barcode is not accepted.' }), feeBar, area === 'returns' ? el('small', { class: 'muted', text: 'One return = the price above once, then ' + zl2(extraP) + ' for each further item in the same return. Press the button below when the next parcel arrives.' }) : null, scanInput(onCode, 'Scan the AIN label', { keep: true }), nextBtn, matchesBox, list);
 }
 
 // ---------- services ----------
@@ -298,35 +290,43 @@ async function receiveList() {
   if (error) return say(error.message, true);
   shell('Receive', home, data.length ? el('div', { class: 'list' }, data.map((b) => el('button', { class: 'row', onclick: () => receive(b.id) }, el('b', { text: b.ref }), el('span', { text: orgName(b.org_id) + (b.carrier ? ' · ' + b.carrier : '') }), el('small', { text: b.inbound_lines.reduce((s, l) => s + l.expected_qty, 0) + ' units · ' + b.status })))) : el('p', { class: 'muted', text: 'No deliveries are waiting.' }));
 }
-async function receive(id, current) {
+async function receive(id, current, scans = []) {
   const b = (await sb.from('inbound_bookings').select('*').eq('id', id).maybeSingle()).data;
   if (!b) return receiveList();
   const [ln, rc] = await Promise.all([sb.from('inbound_lines').select('product_id, expected_qty, products(sku, name)').eq('booking_id', id), sb.from('receipt_lines').select('product_id, qty, condition').eq('booking_id', id)]);
   const got = (pid, c) => (rc.data || []).filter((r) => r.product_id === pid && r.condition === c).reduce((s, r) => s + r.qty, 0);
-  const qty = el('input', { class: 'qty', type: 'number', inputmode: 'numeric', min: '1', value: '1', 'aria-label': 'Quantity' });
   const photos = el('input', { type: 'file', accept: 'image/*', capture: 'environment', multiple: true, 'aria-label': 'Photos of the damage' });
   const post = async (p, cond) => {
     try {
-      const r = await rpc('receive_line', { p_booking: id, p_product: p.id, p_qty: Number(qty.value), p_condition: cond, p_lot: '', p_expiry: null, p_note: null, p_key: key() });
+      const r = await rpc('receive_line', { p_booking: id, p_product: p.id, p_qty: scans.length, p_condition: cond, p_lot: '', p_expiry: null, p_note: null, p_key: key(), p_ains: scans });
       let note = '';
       if (cond === 'damaged' && photos.files.length) { try { const paths = await uploadPhotos({ sb }, b.org_id, id, photos.files); await rpc('add_receipt_photos', { p_line: r.receipt_id, p_paths: paths }); note = ' with photos'; } catch (e) { note = ' (photos failed: ' + e.message + ')'; } }
       say(r.condition === 'unexpected' ? 'Received, but NOT on the booking' : cond === 'damaged' ? 'Damaged goods booked to quarantine' + note : r.location ? 'Stored in ' + r.location + '. Available now' : 'Booked in', r.condition === 'unexpected'); receive(id);
     } catch (e) { say(e.message, true); }
   };
+  // The first AIN scan chooses the product; every further scan of the same AIN counts one more piece.
   const onCode = async (code) => {
+    const c = norm(code);
+    if (current) {
+      if (c === current.ain) { scans.push(c); say('+1 ' + current.sku + ' (' + scans.length + ')'); return receive(id, current, scans); }
+      return say(AIN_RE.test(c) ? 'Wrong item: ' + c + ' is not ' + current.sku + '. Book these pieces first, then scan the other product.' : NOT_AIN, true);
+    }
     try {
-      const r = await rpc('wms_lookup', { p_code: code, p_org: b.org_id });
-      if (r.type !== 'product') return say('No product with that code for ' + orgName(b.org_id), true);
-      receive(id, r);
+      const r = await rpc('wms_lookup', { p_code: code });
+      if (r.type === 'product' && r.org_id !== b.org_id) return say(r.sku + ' belongs to another customer, not ' + orgName(b.org_id) + '. Put it aside.', true);
+      if (r.type !== 'product') return say(r.not_ain ? NOT_AIN : 'Unknown code. Scan the AIN label (2A-...) on the piece.', true);
+      receive(id, r, [norm(r.ain)]);
     } catch (e) { say(e.message, true); }
   };
   const pic = current ? await productPhoto(current.id) : null;
   shell(b.ref, receiveList,
     el('p', { class: 'muted', text: orgName(b.org_id) + (b.tracking ? ' · ' + b.tracking : '') }),
-    current ? el('div', { class: 'card' }, pic, el('b', { text: current.sku }), el('div', { text: current.name }), el('div', { class: 'row2' }, el('span', { text: 'Quantity' }), qty),
+    current ? el('div', { class: 'card' }, pic, el('b', { text: current.sku + ' · AIN ' + current.ain }), el('div', { text: current.name }), el('div', { class: 'row2' }, el('span', { text: 'Pieces scanned' }), el('b', { class: 'qty', text: String(scans.length) })),
       el('label', { class: 'photo' }, el('small', { class: 'muted', text: 'Photos if damaged (optional)' }), photos),
       el('div', { class: 'row2' }, el('button', { class: 'btn big', text: 'Good', onclick: () => post(current, 'good') }), el('button', { class: 'btn big warn', text: 'Damaged', onclick: () => post(current, 'damaged') })),
-      el('button', { class: 'btn ghost', text: 'Scan something else', onclick: () => receive(id) })) : scanInput(onCode, 'Scan a product'),
+      el('button', { class: 'btn ghost', text: 'Start again', onclick: () => receive(id) })) : null,
+    el('p', { class: 'hint', text: current ? 'Scan the AIN label on each further piece, then press Good or Damaged' : 'Scan the AIN label (2A-...) on a piece' }),
+    scanInput(onCode, 'Scan an AIN label', { keep: !!current }),
     el('div', { class: 'list' }, (ln.data || []).map((l) => { const g = got(l.product_id, 'good'); return el('div', { class: 'row static' + (g >= l.expected_qty ? ' done' : '') }, el('b', { text: l.products.sku }), el('span', { text: l.products.name }), el('small', { text: `${g} / ${l.expected_qty} good` + (got(l.product_id, 'damaged') ? ` · ${got(l.product_id, 'damaged')} damaged` : '') })); })),
     el('button', { class: 'btn ghost', text: 'Finish delivery', onclick: async () => { if (!confirm('Finish receiving? Differences become discrepancies and this cannot be undone.')) return; try { const r = await rpc('receive_close', { p_booking: id }); let told = ''; if (r.discrepancies) told = await notify(id); say(r.discrepancies ? r.discrepancies + ' differences recorded' + told : 'Delivery complete', !!r.discrepancies); receiveList(); } catch (e) { say(e.message, true); } } }));
 }
@@ -336,15 +336,14 @@ async function moveStart(product) {
   const onCode = async (code) => {
     try {
       const r = await rpc('wms_lookup', { p_code: code });
-      if (r.type !== 'product') return say('Scan a product barcode first', true);
-      if (r.ambiguous) return say('That code belongs to products of more than one customer. Scan the barcode instead.', true);
-      moveStart(r);
+      if (r.type !== 'product') return say(r.not_ain ? NOT_AIN : 'Scan the AIN label (2A-...) on the item first', true);
+      moveStart({ ...r, scan: norm(code) });
     } catch (e) { say(e.message, true); }
   };
-  if (!product || !product.id) return shell('Put away', home, scanInput(onCode, 'Scan the product'));
+  if (!product || !product.id || !product.scan) return shell('Put away', home, el('p', { class: 'hint', text: 'Scan the AIN label (2A-...) on the item' }), scanInput(onCode, 'Scan the AIN label'));
   const { data } = await sb.from('stock_levels').select('org_id, product_id, location_id, lot, on_hand, reserved, locations(code, kind)').eq('product_id', product.id).gt('on_hand', 0);
   const rows = (data || []).filter((r) => (r.locations.kind === 'receiving' || r.locations.kind === 'returns') && r.on_hand - r.reserved > 0);
-  if (!rows.length) { shell('Put away', home, el('div', { class: 'card' }, el('b', { text: product.sku }), el('div', { text: 'Nothing is waiting to be put away.' })), scanInput(onCode, 'Scan another product')); return; }
+  if (!rows.length) { shell('Put away', home, el('div', { class: 'card' }, el('b', { text: product.sku }), el('div', { text: 'Nothing is waiting to be put away.' })), scanInput(onCode, 'Scan another AIN label')); return; }
   moveTo(product, rows[0], rows);
 }
 async function moveTo(product, row, rows) {
@@ -355,16 +354,17 @@ async function moveTo(product, row, rows) {
     try {
       const r = await rpc('wms_lookup', { p_code: code });
       if (r.type !== 'location') return say('Scan the shelf label', true);
-      await rpc('putaway', { p_org: row.org_id, p_product: product.id, p_from: row.location_id, p_to: r.id, p_qty: Number(qty.value), p_lot: row.lot, p_key: key() });
+      await rpc('putaway', { p_org: row.org_id, p_product: product.id, p_from: row.location_id, p_to: r.id, p_qty: Number(qty.value), p_lot: row.lot, p_key: key(), p_scan: product.scan });
       say(`Moved ${qty.value} × ${product.sku} to ${r.code}`); moveStart(); showWarehouseAnimation(app.querySelector('main'), 'putaway', r.code, product.sku);
     } catch (e) { say(e.message, true); }
   };
-  shell('Put away', () => moveStart(), el('div', { class: 'card' }, pic, el('b', { text: product.sku }), el('div', { text: product.name }), el('small', { class: 'muted', text: orgName(row.org_id) + ' · ' + free + ' waiting at ' + row.locations.code }), el('div', { class: 'row2' }, el('span', { text: 'Quantity' }), qty)),
+  shell('Put away', () => moveStart(), el('div', { class: 'card' }, pic, el('b', { text: product.sku + ' · AIN ' + product.scan }), el('div', { text: product.name }), el('small', { class: 'muted', text: orgName(row.org_id) + ' · ' + free + ' waiting at ' + row.locations.code }), el('div', { class: 'row2' }, el('span', { text: 'Quantity' }), qty)),
     el('p', { class: 'hint', text: 'Now scan the shelf label' }), scanInput(onCode, 'Scan the shelf'));
 }
 
 // ---------- pick ----------
-// Scan-to-pick: for each line, scan the bin label, then the product, then confirm. A wrong bin or a wrong product is refused with what was expected.
+// Scan-to-pick: for each line, scan the shelf label, then the AIN label of every piece. A wrong shelf, a wrong item or a product barcode is refused,
+// and the server checks the shelf and every scan again before anything moves.
 async function pickList() {
   shell('Pick', home, el('p', { class: 'muted', text: 'Loading orders…' }));
   const { data, error } = await sb.from('orders').select('id, org_id, ref, status, ship_city, ship_country, created_at, allocations(status)').in('status', ['allocated', 'picking']).order('created_at', { ascending: true });
@@ -376,7 +376,7 @@ async function pickOrder(id, stage = 'bin') {
   // allocations links to locations twice (the bin it comes from and the packing station), so the bin is named explicitly: locations!location_id
   const [{ data: o }, { data: al, error: ae }] = await Promise.all([
     sb.from('orders').select('id, org_id, ref, status').eq('id', id).maybeSingle(),
-    sb.from('allocations').select('id, qty, status, product_id, location_id, locations!location_id(code), products(sku, name, photo_paths)').eq('order_id', id),
+    sb.from('allocations').select('id, qty, status, product_id, location_id, locations!location_id(code), products(sku, name, photo_paths, internal_code)').eq('order_id', id),
   ]);
   if (!o) return pickList();
   if (ae) return shell(o.ref, pickList, el('p', { class: 'err', text: 'Could not load the lines of this order: ' + ae.message }));
@@ -394,17 +394,40 @@ async function pickOrder(id, stage = 'bin') {
     (() => { const t = el('textarea', { rows: '3', placeholder: 'For example: bin ' + cur.locations.code + ' is empty', 'aria-label': 'What is wrong' }); const b = el('button', { class: 'btn big warn', text: 'Stop this order', onclick: async () => { try { await rpc('report_pick_problem', { p_order: id, p_note: t.value }); say('Order stopped and put on hold'); pickList(); } catch (e) { say(e.message, true); } } }); return el('div', { class: 'row2' }, t, b); })()));
   const head = el('div', { class: 'card' }, pic, el('small', { class: 'muted', text: 'Line ' + (done + 1) + ' of ' + lines.length }), el('b', { text: 'Go to ' + cur.locations.code }), el('div', { text: cur.products.sku + ' · ' + cur.products.name }), el('div', { class: 'row2' }, el('span', { text: 'Pick' }), el('b', { text: cur.qty + ' ×' })));
   const stuck = el('button', { class: 'btn ghost', text: "Can't find it", onclick: problem });
-  // One screen per line: the bin is shown, so a tap is enough. Scanning is optional and only double-checks (it never blocks).
-  const check = async (code) => { try { const r = await rpc('wms_lookup', { p_code: code, p_org: o.org_id });
-    if (r.type === 'location') return r.id === cur.location_id ? say('Right bin ' + r.code) : say('Wrong bin. This line is at ' + cur.locations.code, true);
-    if (r.type === 'product') return r.id === cur.product_id ? say('Right item') : say('Wrong item. This line needs ' + cur.products.sku, true);
-    say('Code not recognised', true); } catch (e) { say(e.message, true); } };
-  const confirm = el('button', { class: 'btn big', text: 'Picked ' + cur.qty, onclick: async () => { confirm.disabled = true; try { const r = await rpc('pick_line', { p_allocation: cur.id, p_key: key() }); say(r.remaining ? 'Picked. ' + r.remaining + ' to go' : 'Everything is picked'); await pickOrder(id); showWarehouseAnimation(app.querySelector('main'), 'pick', cur.locations.code, cur.products.sku); } catch (e) { confirm.disabled = false; say(e.message, true); } } });
-  shell(o.ref, pickList, head, confirm, el('p', { class: 'muted', text: 'Take ' + cur.qty + ' from bin ' + cur.locations.code + ', then tap Picked. You can also scan the bin or the item to double-check.' }), scanInput(check, 'Scan to double-check (optional)'), stuck, progress);
+  // Step 1: the shelf label. Step 2: the AIN label of every piece. When the last piece is scanned the line is booked.
+  const ain = cur.products.internal_code, lineKey = key();
+  let bin = null; const scans = [];
+  const big = el('div', { class: 'qty', style: 'font-size:36px;font-weight:700;text-align:center' });
+  const step = el('p', { class: 'hint' });
+  const draw = () => { big.textContent = bin ? scans.length + ' / ' + cur.qty : cur.locations.code; step.textContent = bin ? 'Scan the AIN label (' + ain + ') on each piece you take' : 'Go to shelf ' + cur.locations.code + ' and scan its label'; };
+  const book = async () => {
+    try { const r = await rpc('pick_line', { p_allocation: cur.id, p_key: lineKey, p_bin: bin, p_ains: scans.slice() }); say(r.remaining ? 'Picked. ' + r.remaining + ' to go' : 'Everything is picked'); await pickOrder(id); showWarehouseAnimation(app.querySelector('main'), 'pick', cur.locations.code, cur.products.sku); }
+    catch (e) { scans.length = 0; draw(); say(e.message + '. Scan the pieces again.', true); }
+  };
+  const onCode = (code) => {
+    const c = norm(code);
+    if (!bin) {
+      if (c === cur.locations.code) { bin = c; draw(); return say('Right shelf ' + c + '. Now scan each piece.'); }
+      return say(AIN_RE.test(c) ? 'Scan the shelf label first (' + cur.locations.code + ')' : 'Wrong shelf. This line is at ' + cur.locations.code, true);
+    }
+    if (c === ain) {
+      if (scans.length >= cur.qty) return say('You already scanned all ' + cur.qty + '. Do not take more.', true);
+      scans.push(c); draw();
+      if (scans.length === cur.qty) { say('All ' + cur.qty + ' scanned'); return book(); }
+      return say('+1 ' + cur.products.sku + ' (' + scans.length + ' / ' + cur.qty + ')');
+    }
+    if (c === bin) return say('That is the shelf again. Scan the AIN label on a piece.', true);
+    if (AIN_RE.test(c)) return say('Wrong item: ' + c + '. This line needs ' + cur.products.sku + ' (' + ain + '). Put it back.', true);
+    say(NOT_AIN, true);
+  };
+  draw();
+  const undo = el('button', { class: 'btn ghost', text: 'Undo last piece', onclick: () => { if (scans.length) { scans.pop(); draw(); say('-1, now ' + scans.length); } } });
+  shell(o.ref, pickList, head, big, step, scanInput(onCode, 'Scan the shelf, then each piece', { keep: true }), undo, stuck, progress);
 }
 
 // ---------- pack ----------
-// Scan-to-pack: every item of the order is scanned in (a wrong item is refused), then the parcels are weighed and measured.
+// Scan-to-pack: the AIN label of every piece is scanned into the parcel (a wrong item or a product barcode is refused; there is no way round it),
+// then the parcels are weighed and measured. A piece whose label is missing gets a new AIN label printed here first.
 async function packList() {
   shell('Pack', home, el('p', { class: 'muted', text: 'Loading orders…' }));
   const { data, error } = await sb.from('orders').select('id, org_id, ref, ship_city, ship_country, allocations(status)').eq('status', 'picking').order('created_at', { ascending: true });
@@ -415,19 +438,20 @@ async function packList() {
 async function packOrder(id, counts = {}, parcels = [{ kg: '', l: '', w: '', h: '' }]) {
   const [{ data: o }, { data: ln }] = await Promise.all([
     sb.from('orders').select('id, org_id, ref, status, ship_name, ship_line1, ship_postal, ship_city, ship_country').eq('id', id).maybeSingle(),
-    sb.from('order_lines').select('product_id, qty, products(sku, name)').eq('order_id', id),
+    sb.from('allocations').select('product_id, qty, status, products(sku, name, internal_code)').eq('order_id', id).eq('status', 'picked'),
   ]);
   if (!o) return packList();
   if (o.status === 'packed') { say('This order is already packed'); return packList(); }
   if (o.status !== 'picking') { say('This order is ' + (o.status === 'allocated' ? 'reserved, not picked yet' : o.status) + '. Pick it first (Pick on the home screen).', true); return packList(); }
-  const lines = ln || [], got = (l) => counts[l.product_id] || 0, allIn = lines.length > 0 && lines.every((l) => got(l) >= l.qty);
+  const byP = {}; for (const a of ln || []) { const x = byP[a.product_id] || (byP[a.product_id] = { product_id: a.product_id, qty: 0, products: a.products }); x.qty += a.qty; }
+  const lines = Object.values(byP), got = (l) => counts[l.product_id] || 0, allIn = lines.length > 0 && lines.every((l) => got(l) >= l.qty);
   const again = (c = counts, p = parcels) => packOrder(id, c, p);
   const checklist = el('div', { class: 'list' }, lines.map((l) => el('div', { class: 'row static' + (got(l) >= l.qty ? ' done' : '') }, el('b', { text: l.products.sku }), el('span', { text: l.products.name }), el('small', { text: got(l) + ' / ' + l.qty + ' scanned' }),
-    got(l) < l.qty && el('button', { class: 'btn ghost', text: '+1 (no barcode)', onclick: () => again({ ...counts, [l.product_id]: got(l) + 1 }) }))));
+    got(l) < l.qty && el('button', { class: 'btn ghost tiny', text: 'Label missing? Print AIN label', onclick: () => { if (!printUnitLabels(l.products.internal_code, l.products.sku, l.products.name, 1)) say('Allow pop-ups to print the label', true); else say('Stick the new AIN label on the piece, then scan it.'); } }))));
   const to = el('div', { class: 'card' }, el('small', { class: 'muted', text: 'Ship to' }), el('b', { text: o.ship_name }), el('div', { text: o.ship_line1 + ', ' + o.ship_postal + ' ' + o.ship_city + ' ' + o.ship_country }));
   if (!allIn) {
-    const onCode = async (code) => { try { const r = await rpc('wms_lookup', { p_code: code, p_org: o.org_id }); if (r.type !== 'product') return say('No product with that code for this customer', true); const l = lines.find((x) => x.product_id === r.id); if (!l) return say(r.sku + ' is not on this order', true); if (got(l) >= l.qty) return say('You already scanned all ' + l.qty + ' of ' + r.sku, true); say(r.sku + ' ' + (got(l) + 1) + ' / ' + l.qty); again({ ...counts, [l.product_id]: got(l) + 1 }); } catch (e) { say(e.message, true); } };
-    return shell(o.ref, packList, to, el('p', { class: 'hint', text: 'Scan every item going in the parcel' }), scanInput(onCode, 'Scan an item'), checklist);
+    const onCode = (code) => { const c = norm(code); const l = lines.find((x) => x.products.internal_code === c); if (!l) return say(AIN_RE.test(c) ? c + ' is not in this order. Keep it out of the parcel.' : NOT_AIN, true); if (got(l) >= l.qty) return say('You already scanned all ' + l.qty + ' of ' + l.products.sku, true); say(l.products.sku + ' ' + (got(l) + 1) + ' / ' + l.qty); again({ ...counts, [l.product_id]: got(l) + 1 }); };
+    return shell(o.ref, packList, to, el('p', { class: 'hint', text: 'Scan the AIN label on every piece going in the parcel' }), scanInput(onCode, 'Scan an AIN label', { keep: true }), checklist);
   }
   const fields = parcels.map((p, i) => {
     const num = (k, ph, step) => { const inp = el('input', { type: 'number', inputmode: 'decimal', step: step || '0.1', min: '0', placeholder: ph, value: p[k], 'aria-label': ph + ' parcel ' + (i + 1), class: 'qty', style: 'width:100%' }); inp.addEventListener('input', () => { p[k] = inp.value; }); return inp; };
@@ -451,7 +475,7 @@ async function packOrder(id, counts = {}, parcels = [{ kg: '', l: '', w: '', h: 
     const list = parcels.map((p) => ({ weight_g: Math.round(Number(p.kg) * 1000), length_cm: Number(p.l), width_cm: Number(p.w), height_cm: Number(p.h) }));
     finish.disabled = true;
     try {
-      const r = await rpc('pack_order', { p_order: id, p_parcels: list });
+      const r = await rpc('pack_order', { p_order: id, p_parcels: list, p_ains: lines.flatMap((l) => fill(l.products.internal_code, got(l))) });
       if (packPick && packPick.id === id && packPick.auto) { const w = Math.max(...list.map((x) => x.weight_g)), sd = Math.max(...list.map((x) => Math.max(x.length_cm, x.width_cm, x.height_cm))); const t = tiers.find((x) => w <= Number(x.max_weight_g) && sd <= Number(x.max_side_cm)); if (t) packPick.cls = t.size_class; }
       if (packPick && packPick.id === id) { try { await rpc('set_pack_service', { p_order: id, p_choice: packPick.cls.toLowerCase(), p_heavy: !!packPick.heavy }); } catch (e) { say('Packed, but the price could not be set: ' + e.message, true); } }
       const packed = o.ref + ' packed in ' + r.parcels + ' parcel' + (r.parcels === 1 ? '' : 's');

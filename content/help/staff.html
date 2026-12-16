@@ -132,13 +132,13 @@
 
 <section id="s-setup">
   <h2>7. Locations</h2>
-  <p class="lead">A location is a labelled place in the warehouse. Its code is what the barcode label says. A <b>shelf</b> is just a place: <b>any customer's goods can be on any shelf</b>. What tells you whose goods they are is the 2ACE code on the box and on every item, not the shelf.</p>
+  <p class="lead">A location is a labelled place in the warehouse. Its code is what the barcode label says. A <b>shelf</b> is just a place: <b>any customer's goods can be on any shelf</b>. What tells you whose goods they are is the box label and the AIN on every item, not the shelf.</p>
   <h3>How goods are tied to their owner</h3>
   <div class="tw"><table>
     <tr><th>Label</th><th>Where</th><th>What it tells you</th></tr>
     <tr><td>Box label (for example <code>IN-000012-01</code>)</td><td>Outside each box. The seller prints it from the delivery notice.</td><td>Whose box it is, which product, and how many units should be inside.</td></tr>
-    <tr><td>2ACE item label (for example <code>2A-000123</code>)</td><td>On every single item. The seller prints it from <span class="ui">Products</span>, or you print it from the product page.</td><td>Whose item it is and which product. It is the same on every unit of one seller's product, like an Amazon FNSKU, and no two sellers share a code.</td></tr>
-    <tr><td>The product's own barcode (GTIN)</td><td>On the item or its pack.</td><td>Only a hint. Two sellers can sell the same GTIN, so the 2ACE label decides.</td></tr>
+    <tr><td>AIN label, the 2ACE Item Number (for example <code>2A-000123</code>)</td><td>On every single item. The seller prints it from <span class="ui">Products</span>, or you print it from the product page.</td><td>Exactly which product it is and whose. It is the same on every unit of one seller's product, like an Amazon FNSKU, no two sellers share one, and it never changes. <b>It is the only code that moves stock</b>: receiving, put-away, picking, packing and returns all need it scanned, and the server checks every scan.</td></tr>
+    <tr><td>The product's own barcode (GTIN)</td><td>On the item or its pack.</td><td>Information only, never scanned to move stock. Two sellers can sell the same GTIN. Scanning it says "That is not an AIN".</td></tr>
     <tr><td>Shelf label (for example <code>A-01-03</code>)</td><td>On the shelf.</td><td>Where the goods are. The stock list keeps one line per customer, product and shelf.</td></tr>
   </table></div>
   <h3>Add shelves</h3>
@@ -169,7 +169,7 @@
   <h3>Before the truck arrives</h3>
   <p>The <span class="ui">Inbound</span> list shows deliveries that are expected, with customer, date, carrier and units. You can also book one for a customer with <span class="ui">Book a delivery</span>: choose the customer, then add products and units. If the customer has no products, the dialog says so and offers <span class="ui">Go to Products</span>.</p>
   <h3>Receive the goods</h3>
-  <p>The fastest way is the scan app (section 15): scan the <b>box label</b>, check one GTIN, scan the 2ACE label on each piece, then scan the <b>shelf label</b>. The steps below are the same job on the desktop.</p>
+  <p>The fastest way is the scan app (section 15): scan the <b>box label</b>, scan the AIN label on each piece, then scan the <b>shelf label</b>. The steps below are the same job on the desktop.</p>
   <ol class="steps">
     <li>Open the delivery. Under <span class="ui">Receive goods</span> choose the product, the quantity and the condition: <span class="ui">Good</span> or <span class="ui">Damaged</span>.</li>
     <li><b>Good goods wait in the Receiving area until you put them on a shelf</b> (see section 9). They cannot be sold before that. Damaged goods go to quarantine: attach photos (a camera button appears on a phone) and add a note.</li>
@@ -274,16 +274,17 @@
   <h3>Pick</h3>
   <ol class="steps">
     <li>On <code>/scan</code> tap <span class="ui">Pick</span> and choose an order. Lines are listed in shelf order, so you walk the floor once.</li>
-    <li>The screen shows the shelf to go to (for example <b>A-01-01</b>), the product, its photo and the quantity. Nothing to scan or type.</li>
-    <li>Take the items and tap <span class="ui">Picked 4</span>. If you want to double-check, scan the shelf or the item: it says "Right shelf", "Right item" or names the mistake, but it never blocks you.</li>
-    <li>The reservation becomes a real movement: The reservation becomes a real movement: the units leave the shelf and arrive at the packing station. A repeated tap never moves them twice.</li>
+    <li>The screen shows the shelf to go to (for example <b>A-01-01</b>), the product, its photo, its AIN and the quantity.</li>
+    <li><b>Scan the shelf label.</b> A wrong shelf is refused.</li>
+    <li><b>Scan the AIN label of every piece</b> you take. The screen counts "2 / 4". A wrong item, or the product's own barcode, is refused and not counted. <span class="ui">Undo last piece</span> takes one off.</li>
+    <li>When the last piece is scanned the line is booked by itself: the units leave the shelf and arrive at the packing station. The server checks the shelf and every scan again, and a repeated scan never moves them twice. There is no way to pick without scanning.</li>
     <li>When the last line is done, tap <span class="ui">Pack this order</span>.</li>
   </ol>
-  <div class="ex"><b>Example</b><p>ORD-000001 needs MUG-BLUE × 4 from shelf A-01-01 and MUG-RED × 2 from A-02-01. Marta walks to A-01-01, takes 4 blue mugs and taps "Picked 4", then does the same for A-02-01. Bin A-01-01 now holds 4 fewer and PACK-1 holds 4 blue and 2 red mugs.</p></div>
+  <div class="ex"><b>Example</b><p>ORD-000001 needs MUG-BLUE × 4 from shelf A-01-01 and MUG-RED × 2 from A-02-01. Marta walks to A-01-01, scans the shelf label and the AIN on each of the 4 blue mugs she takes, then does the same for A-02-01. Bin A-01-01 now holds 4 fewer and PACK-1 holds 4 blue and 2 red mugs.</p></div>
   <h3>Pack</h3>
   <ol class="steps">
     <li>Tap <span class="ui">Pack</span> and choose a picked order. The screen shows who it ships to.</li>
-    <li><b>Scan every item</b> going into the parcel. An item that is not on the order is refused, and so is a scan beyond the ordered quantity. For an item with no barcode tap <span class="ui">+1 (no barcode)</span>.</li>
+    <li><b>Scan the AIN label of every piece</b> going into the parcel. An item that is not on the order is refused, and so is a scan beyond the ordered quantity or a product barcode. If a piece lost its label, tap <span class="ui">Label missing? Print AIN label</span>, stick it on and scan it.</li>
     <li>When everything is counted, weigh and measure each parcel: weight in kg, length, width and height in cm. Use <span class="ui">Add another parcel</span> for a second box.</li>
     <li>Tap <span class="ui">Finish packing</span>. The order becomes <span class="pill ok">packed</span> with its parcels recorded, ready for its shipping label.</li>
   </ol>
@@ -368,27 +369,26 @@
   <ol class="steps">
     <li>Tap <span class="ui">Receive</span> and scan the <b>label on the outside of the box</b>.</li>
     <li>A card shows the customer, the product, its photo and how many pieces the label says.</li>
-    <li><b>Step 1, one GTIN check:</b> take one piece out and scan its <b>GTIN</b> (the product's own barcode, from the manufacturer). If it is not this product, the screen warns that the box may hold the wrong product. Put the box aside and ask the customer, or tap <span class="ui">Continue anyway</span>: the failed check is written on the receipt.</li>
-    <li><b>Step 2, count the pieces:</b> scan the <b>2ACE label</b> (<code>2A-…</code>) on every piece. One scan is one piece, and the screen shows "37 / 100". A 2ACE label of another product or seller is refused and not counted: put that piece aside. <span class="ui">Undo last</span> takes one off. When the label count is reached the app moves on by itself; tap <span class="ui">Done counting</span> to stop earlier. The count is kept if the page reloads.</li>
-    <li>No time to scan every piece? Tap <span class="ui">Count by hand instead</span> on step 1 and type the number.</li>
+    <li><b>Scan every piece:</b> scan the <b>AIN label</b> (<code>2A-…</code>) on every piece. One scan is one piece, and the screen shows "37 / 100". An AIN of another product or seller is refused and not counted: put that piece aside. The product's own barcode (GTIN) is refused too. <span class="ui">Undo last</span> takes one off. When the label count is reached the app moves on by itself; tap <span class="ui">Done scanning</span> to stop earlier. The count is kept if the page reloads.</li>
+    <li>There is no counting by hand: the number of pieces booked is the number of AIN labels scanned, and the server checks every one. A piece without an AIN label gets one printed from the product page first.</li>
     <li>Tap <span class="ui">Good</span>, then scan the <b>shelf label</b>. The goods are booked in and on that shelf in one step, and the green message says where ("10 × MUG-BLUE on shelf A-02-03"). To decide later, tap <span class="ui">Leave in the receiving area for now</span>.</li>
     <li>Tap <span class="ui">Damaged</span> instead for broken goods (photos are optional). They go to quarantine and no shelf is asked for.</li>
     <li>When the <b>last box</b> of the delivery is in, the delivery closes by itself. If anything differs from the notice, the customer is emailed.</li>
   </ol>
-  <p>A box that was already scanned is refused with its count. If a box has no label, tap <span class="ui">No box label? Receive by delivery</span>: pick the delivery, scan the product and set the quantity.</p>
+  <p>A box that was already scanned is refused with its count. If a box has no label, tap <span class="ui">No box label? Receive by delivery</span>: pick the delivery and scan the AIN label on every piece; the number of scans is the quantity.</p>
   <h3>Put away</h3>
   <ol class="steps">
-    <li>Tap <span class="ui">Put away</span> and scan any item label, or the product barcode, of goods waiting in Receiving or Returns.</li>
+    <li>Tap <span class="ui">Put away</span> and scan the <b>AIN label</b> of goods waiting in Receiving or Returns. The product barcode is not accepted.</li>
     <li>The card shows how many are waiting. Check the quantity, then scan the <b>shelf label</b>. The green message reads "Moved 10 × MUG-BLUE to A-01-01".</li>
   </ol>
   <h3>Returns: scan the item</h3>
   <ol class="steps">
     <li>Tap <span class="ui">Returns</span>, then <span class="ui">Returned items</span> (sent back by a buyer) or <span class="ui">Damaged items</span> (broken or not sellable).</li>
-    <li>Scan the <b>2ACE label on the item</b>. One scan counts one unit for the right customer, into the Returns area (or Quarantine). The green message reads "+1 MUG-BLUE for Acme (3 in RETURNS)" and the list shows your total for the session.</li>
+    <li>Scan the <b>AIN label on the item</b>. One scan counts one unit for the right customer, into the Returns area (or Quarantine). The green message reads "+1 MUG-BLUE for Acme (3 in RETURNS)" and the list shows your total for the session.</li>
     <li>When the items are checked, use <span class="ui">Put away</span> to put the good ones back on a shelf.</li>
   </ol>
   <div class="ex"><b>Example</b><p>Marta opens Returns, taps Returned items and scans three blue mugs and one red mug. The screen says "+1 MUG-BLUE for Acme" three times and "+1 MUG-RED for Acme" once. Later she opens Put away, scans a blue mug, checks the 3, scans shelf <code>A-01-01</code> and the three mugs are for sale again.</p></div>
-  <div class="note"><b>Good to know</b><p>If you scan a wrong code, a red message tells you what was not found. A repeated scan of a box, or a repeated tap, cannot book stock twice. An item without a 2ACE label cannot be scanned here: print one from the product page first.</p></div>
+  <div class="note"><b>Good to know</b><p>If you scan a wrong code, a red message tells you what was not found. A repeated scan of a box, or a repeated tap, cannot book stock twice. An item without an AIN label cannot be scanned here: print one from the product page first.</p></div>
 </section>
 
 <section id="s-returns">
@@ -398,10 +398,10 @@
   <ol class="steps">
     <li>Open <span class="ui">Returns</span> (works on a phone too). <span class="ui">To handle</span> lists announced returns, returns whose label is on its way, and parcels already received.</li>
     <li>When a parcel arrives, find its return (the reference is on the label, <code>RET-000003</code>), open it and enter the <b>weight in grams</b> and the <b>longest side in cm</b>, then click <span class="ui">Receive the parcel</span>. These two numbers decide the handling fee class.</li>
-    <li>For each line enter how many came back and a grade, with a note if you like, and click <span class="ui">Save grade</span>: <b>A</b> goes back on the customer's shelf and is available at once (waiting orders can reserve it), <b>B</b> and <b>C</b> go to quarantine. Nothing coming back is recorded as 0.</li>
+    <li>For each line scan the <b>AIN label of every piece that came back</b> (the number of scans is how many came back; a wrong item is refused), choose a grade, add a note if you like, and click <span class="ui">Save grade</span>. The AIN is recorded with the return line: <b>A</b> goes back on the customer's shelf and is available at once (waiting orders can reserve it), <b>B</b> and <b>C</b> go to quarantine. Nothing coming back is recorded as 0.</li>
     <li>When the last line is graded the return is finished, its handling fee is written and the customer is emailed the outcome (once).</li>
   </ol>
-  <p>Items that come back <b>without an announced return</b>, or damaged items you find in the warehouse, are booked by scanning their 2ACE label in the scan app (section 15, Returns). That counts the units for the right customer but does not write a handling fee: only an announced return, received and graded as above, does.</p>
+  <p>Items that come back <b>without an announced return</b>, or damaged items you find in the warehouse, are booked by scanning their AIN label in the scan app (section 15, Returns). That counts the units for the right customer but does not write a handling fee: only an announced return, received and graded as above, does.</p>
   <p>A return can be cancelled until a label is bought. A parcel that arrives with no announced return: ask the customer to announce it, or write to them from <span class="ui">Requests</span>.</p>
   <h3>The packing price and other services</h3>
   <p>You choose the price, from the same price list as the storage calculator. In the scan app, when an order is packed, a <b>Packing price</b> box suggests a class from the weight and longest side (XS, S, M or L) and shows the price of each; tap another if needed. <b>In its own box</b> is for items sent in the original packaging (and a surcharge if it is heavy). Each extra item in the order adds a small amount. Parcels above the biggest class are quoted by the office.</p>
@@ -422,7 +422,7 @@
     <tr><td>Start of day</td><td>Everyone</td><td>Open the overview. Work down the cards.</td></tr>
     <tr><td>Morning</td><td>Support</td><td>Answer new requests. Check customers past due.</td></tr>
     <tr><td>As trucks arrive</td><td>Warehouse</td><td>Receive deliveries on the phone: scan the box, count, scan the shelf. Photograph damage. The delivery closes with its last box.</td></tr>
-    <tr><td>After receiving</td><td>Warehouse</td><td>Resolve discrepancies. Put anything left in <span class="ui">To put away</span> on a shelf. Book returned items by scanning their 2ACE labels. Use <span class="ui">Add stock</span> for opening stock.</td></tr>
+    <tr><td>After receiving</td><td>Warehouse</td><td>Resolve discrepancies. Put anything left in <span class="ui">To put away</span> on a shelf. Book returned items by scanning their AIN labels. Use <span class="ui">Add stock</span> for opening stock.</td></tr>
     <tr><td>Orders come in</td><td>Warehouse</td><td>Check the journey strip for orders on hold. Pick and pack on the phone. If automatic labels are on, the label is bought when you finish packing.</td></tr>
     <tr><td>After packing</td><td>Warehouse</td><td>Open the order, click <span class="ui">Download label</span> (or <span class="ui">Open the PDF to print</span> for a customer's own label), print it and stick it on. For own labels, click <span class="ui">Mark shipped</span>.</td></tr>
     <tr><td>After packing</td><td>Warehouse</td><td>If the label stopped because of the delivery details, open the order, click <span class="ui">Edit details</span> or <span class="ui">Ask the customer to correct it</span>, then create the label again.</td></tr>
