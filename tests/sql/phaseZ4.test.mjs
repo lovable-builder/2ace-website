@@ -66,5 +66,15 @@ ok('the calculator tariff shows the tariff prices', (await tariff()).pick_s.net 
 ok('a later price-list save still wins and the two stay equal', !(await run(admin, 'aal2', `select public.set_service_prices('{"pick_s":5.9}'::jsonb)`)).err && await price('pick_s') === 5.9 && Number((await one(`select handling_net from public.handling_tiers where size_class='S'`))[0].handling_net) === 5.9);
 ok('nobody but an admin at the second factor can change prices', !!(await run(admin, 'aal1', `select public.set_service_prices('{"pick_s":1}'::jsonb)`)).err && await price('pick_s') === 5.9);
 ok('the sync helpers cannot be called from outside', !!(await run(admin, 'aal2', `select public.wms_tariff_to_price_list()`)).err);
+// The live database runs with safeupdate: an UPDATE or DELETE without WHERE is refused. Check every function as it now stands.
+const bare = [];
+for (const { proname, prosrc } of await one(`select p.proname, p.prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'`)) {
+  const low = prosrc.toLowerCase().replace(/--[^\n]*/g, '');
+  for (const m of low.matchAll(/\b(update\s+public\.\w+(\s+\w+)?\s+set\b|delete\s+from\s+public\.\w+)[^;]*/g)) {
+    let d = 0, top = ''; for (const c of m[0]) { if (c === '(') d++; else if (c === ')') d--; else if (d === 0) top += c; }
+    if (!/\bwhere\b/.test(top)) bare.push(proname + ': ' + m[0].replace(/\s+/g, ' ').slice(0, 80));
+  }
+}
+ok('no database function updates or deletes without a WHERE clause', !bare.length, bare.join(' | '));
 await db.exec('rollback');
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
