@@ -48,13 +48,14 @@ export async function render(ctx, root, params) {
     const dests = (places || []).filter((d) => d.id !== r.location_id).sort((a, c) => rank(a.kind) - rank(c.kind) || a.code.localeCompare(c.code));
     return modal(`Move ${r.products.sku} from ${r.locations.code}`, (body, done) => {
       const to = el('select', {}, dests.length ? dests.map((d) => el('option', { value: d.id, text: d.code + (d.kind === 'bin' || d.kind === 'pallet' ? ' (shelf)' : ' (' + d.kind + ')') })) : el('option', { value: '', text: 'No shelves yet. Add some under Locations' })), q = el('input', { type: 'number', min: '1', max: String(r.on_hand - r.reserved), value: String(r.on_hand - r.reserved) }), err = el('p', { class: 'err' });
+      const scan = el('input', { class: 'mono', placeholder: 'Scan the AIN label (2A-...)', 'aria-label': 'AIN label' });
       const go = el('button', { class: 'btn', text: 'Move', onclick: () => guarded(go, err, async () => {
         const base = { p_org: r.org_id, p_product: r.product_id, p_from: r.location_id, p_qty: Number(q.value), p_lot: r.lot, p_key: newKey() };
         if (!to.value) throw new Error('Add a shelf under Locations first');
-        await rpc(ctx, 'putaway', { ...base, p_to: to.value });
+        await rpc(ctx, 'putaway', { ...base, p_to: to.value, p_scan: scan.value.trim() || null });
         done(true);
       }) });
-      body.append(field('Destination', to), field('Quantity', q), err, el('div', { class: 'row end' }, el('button', { class: 'btn ghost', onclick: () => done(null), text: 'Cancel' }), go));
+      body.append(field('AIN on the goods', scan), field('Destination', to), field('Quantity', q), err, el('div', { class: 'row end' }, el('button', { class: 'btn ghost', onclick: () => done(null), text: 'Cancel' }), go));
     }).then((ok) => { if (ok) { toast('Moved'); reload(); } });
   };
   const adjust = (r) => modal(`Adjust ${r.products.sku} at ${r.locations.code}`, (body, done) => {
@@ -74,5 +75,5 @@ export async function render(ctx, root, params) {
     ].filter(Boolean), list));
   };
   q.addEventListener('input', draw); cust.addEventListener('change', draw); draw();
-  clear(holder).append(tab === 'putaway' ? el('p', { class: 'muted', text: 'Goods waiting in the receiving or returns area. Scan the box label and then the shelf label in the scan app, or click Put on a shelf here.' }) : null, el('div', { class: 'row' }, q, cust), rows);
+  clear(holder).append(tab === 'putaway' ? el('p', { class: 'muted', text: 'Goods waiting in the receiving or returns area. Scan the AIN label and then the shelf label in the scan app, or click Put on a shelf here and scan the AIN.' }) : null, el('div', { class: 'row' }, q, cust), rows);
 }

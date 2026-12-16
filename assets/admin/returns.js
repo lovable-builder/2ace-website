@@ -1,5 +1,5 @@
 import { el, clear, table, pill, modal, toast, kv, fmtDate, field, loading, failure } from './ui.js';
-import { rpc, canAct, loadOrgs, orgName, orgSelect, guarded } from './wms.js';
+import { rpc, canAct, loadOrgs, orgName, orgSelect, guarded, ainScans } from './wms.js';
 
 // Returns: goods coming back to the warehouse. The customer announces a return and issues the label; here the parcel is received (weight and longest side
 // decide the handling class), each line is inspected and graded (A goes back on the customer's shelf, B and C are set aside in quarantine), and the customer is told.
@@ -62,7 +62,7 @@ async function detail(ctx, root, id) {
   const orgs = await loadOrgs(ctx);
   const [rt, ln, sh, ch] = await Promise.all([
     ctx.sb.from('returns').select('*').eq('id', id).maybeSingle(),
-    ctx.sb.from('return_lines').select('id, qty, received_qty, grade, note, products(sku, name)').eq('return_id', id).order('id'),
+    ctx.sb.from('return_lines').select('id, qty, received_qty, grade, note, ain, products(sku, name, internal_code)').eq('return_id', id).order('id'),
     ctx.sb.from('shipments').select('status, carrier, service_name, tracking_numbers').eq('return_id', id).order('created_at', { ascending: false }),
     ctx.sb.from('shipping_charges').select('kind, net, status, size_class, note').eq('return_id', id),
   ]);
@@ -79,12 +79,14 @@ async function detail(ctx, root, id) {
   const gradeRow = (l) => {
     if (l.grade) return el('div', { class: 'row' }, pill(l.grade, l.grade === 'A' ? 'ok' : 'bad'), ` ${l.received_qty} of ${l.qty} came back. ${GRADE[l.grade] || ''}`, l.note && el('span', { class: 'muted', text: ' · ' + l.note }));
     if (r.status !== 'received' || !act) return el('span', { class: 'muted', text: r.status === 'received' ? '' : 'Receive the parcel first' });
-    const q = el('input', { type: 'number', min: '0', value: String(l.qty), style: 'width:80px', 'aria-label': 'Came back' }), g = el('select', { 'aria-label': 'Grade' }, el('option', { value: '', text: 'Grade' }), ...Object.entries(GRADE).map(([k, t]) => el('option', { value: k, text: t }))), nt = el('input', { placeholder: 'Note (optional)', 'aria-label': 'Note' }), err = el('p', { class: 'err' });
+    const q = ainScans('AIN scans of the pieces that came back'), g = el('select', { 'aria-label': 'Grade' }, el('option', { value: '', text: 'Grade' }), ...Object.entries(GRADE).map(([k, t]) => el('option', { value: k, text: t }))), nt = el('input', { placeholder: 'Note (optional)', 'aria-label': 'Note' }), err = el('p', { class: 'err' });
     const go = el('button', { class: 'btn tiny', text: 'Save grade', onclick: () => guarded(go, err, async () => {
-      const res = await rpc(ctx, 'grade_return_line', { p_line: l.id, p_received: Number(q.value), p_grade: g.value || null, p_note: nt.value });
+      const ains = q.list();
+      if (!ains.length && !confirm('Nothing scanned: book this line as nothing came back?')) return;
+      const res = await rpc(ctx, 'grade_return_line', { p_line: l.id, p_received: ains.length, p_grade: g.value || null, p_note: nt.value, p_ains: ains });
       if (res && res.finished) { try { await ctx.api('return.notify', { id }); toast('Return finished and the customer was told'); } catch (e) { toast('Return finished. The email could not be sent: ' + e.message, true); } } else toast('Saved');
       reload(); }) });
-    return el('div', {}, el('div', { class: 'row' }, field('Came back', q), field('Grade', g), field('Note', nt), go), err);
+    return el('div', {}, el('div', { class: 'row' }, field('Scan the AIN of every piece that came back', q.box), field('Grade', g), field('Note', nt), go), err);
   };
   const cancel = async () => { try { await rpc(ctx, 'cancel_return', { p_return: id }); toast('Cancelled'); reload(); } catch (e) { toast(e.message, true); } };
   clear(root).append(
@@ -95,6 +97,6 @@ async function detail(ctx, root, id) {
       el('section', { class: 'card' }, el('h2', { text: 'The buyer' }), kv([['Name', r.buyer_name], ['Company', r.buyer_company], ['Address', [r.buyer_line1, r.buyer_line2].filter(Boolean).join(', ')], ['Postal code and city', `${r.buyer_postal} ${r.buyer_city}`], ['Country', r.buyer_country], ['Phone', r.buyer_phone], ['Email', r.buyer_email]]))),
     el('section', { class: 'card' }, el('h2', { text: 'Return label' }), label ? kv([['Carrier', label.service_name || label.carrier], ['Tracking', (label.tracking_numbers || []).join(', ') || 'Not available yet']]) : el('p', { class: 'muted', text: 'No label was issued here. The goods may still arrive.' })),
     ['announced', 'label_issued'].includes(r.status) && act && receiveBox(),
-    el('section', { class: 'card' }, el('h2', { text: 'Goods' }), ...lines.map((l) => el('div', { class: 'ex' }, el('b', { text: `${l.products.sku} · ${l.products.name}` }), el('p', { class: 'muted', text: `The customer says ${l.qty} are coming back.` }), gradeRow(l)))),
+    el('section', { class: 'card' }, el('h2', { text: 'Goods' }), ...lines.map((l) => el('div', { class: 'ex' }, el('b', { text: `${l.products.sku} · ${l.products.name}` }), el('p', { class: 'muted', text: `AIN ${l.ain || l.products.internal_code || '-'}. The customer says ${l.qty} are coming back.` }), gradeRow(l)))),
     fee && el('section', { class: 'card' }, el('h2', { text: 'Handling fee' }), kv([['Class', fee.size_class], ['Fee', Number(fee.net).toFixed(2).replace('.', ',') + ' zł + VAT'], ['Status', fee.status === 'waived' ? 'Test, never invoiced' : fee.status], ['Note', fee.note]])));
 }

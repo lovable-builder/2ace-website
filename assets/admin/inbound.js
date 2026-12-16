@@ -1,5 +1,5 @@
 import { el, clear, table, pill, field, modal, toast, kv, fmtDate, fmtDay, confirmBox, loading, failure } from './ui.js';
-import { rpc, canAct, loadOrgs, orgName, orgSelect, guarded, newKey, uploadPhotos, signedUrls } from './wms.js';
+import { rpc, canAct, loadOrgs, orgName, orgSelect, guarded, newKey, uploadPhotos, signedUrls, ainScans } from './wms.js';
 import { showWarehouseAnimation } from './warehouse-animation.js?v=2';
 
 const OPEN = ['booked', 'receiving'];
@@ -87,33 +87,36 @@ async function detail(ctx, root, id) {
     const expected = new Set((ln.data || []).map((l) => l.product_id));
     const sorted = [...prods].sort((a, c) => (expected.has(c.id) - expected.has(a.id)) || a.sku.localeCompare(c.sku));
     const sel = el('select', {}, sorted.map((p) => el('option', { value: p.id, text: (expected.has(p.id) ? '' : '(not booked) ') + p.sku + ' - ' + p.name })));
-    const qty = el('input', { type: 'number', min: '1', value: '1', style: 'width:90px' }), cond = el('select', {}, el('option', { value: 'good', text: 'Good' }), el('option', { value: 'damaged', text: 'Damaged' })), note = el('input', { placeholder: 'Note (optional)' }), err = el('p', { class: 'err' });
+    const qty = ainScans('AIN scans for this product'), cond = el('select', {}, el('option', { value: 'good', text: 'Good' }), el('option', { value: 'damaged', text: 'Damaged' })), note = el('input', { placeholder: 'Note (optional)' }), err = el('p', { class: 'err' });
     const photos = el('input', { type: 'file', accept: 'image/*', multiple: true, capture: 'environment' });
     const photoBox = el('label', { class: 'field', style: 'display:none' }, el('span', { text: 'Photos of the damage (recommended)' }), photos);
     cond.addEventListener('change', () => { photoBox.style.display = cond.value === 'damaged' ? '' : 'none'; });
     const go = el('button', { class: 'btn', text: 'Receive', onclick: () => guarded(go, err, async () => {
-      const r = await rpc(ctx, 'receive_line', { p_booking: id, p_product: sel.value, p_qty: Number(qty.value), p_condition: cond.value, p_lot: '', p_expiry: null, p_note: note.value || null, p_key: newKey() });
+      const ains = qty.list();
+      if (!ains.length) throw new Error('Scan the AIN label on every piece first');
+      const r = await rpc(ctx, 'receive_line', { p_booking: id, p_product: sel.value, p_qty: ains.length, p_condition: cond.value, p_lot: '', p_expiry: null, p_note: note.value || null, p_key: newKey(), p_ains: ains });
       let photoFail = '';
       if (cond.value === 'damaged' && photos.files.length) { try { const paths = await uploadPhotos(ctx, b.org_id, id, photos.files); await rpc(ctx, 'add_receipt_photos', { p_line: r.receipt_id, p_paths: paths }); } catch (e) { photoFail = e.message; } }
       toast(photoFail ? 'Received, but the photos did not upload: ' + photoFail : r.condition === 'unexpected' ? 'Received. This product was not on the booking, so it is flagged.' : r.condition === 'good' && r.location ? 'Received and stored in ' + r.location + '. Available now.' : 'Received', !!photoFail); reload(); }) });
-    return el('section', { class: 'card' }, el('h2', { text: 'Receive goods' }), el('div', { class: 'row' }, sel, qty, cond, note, go), photoBox, err,
-      el('p', { class: 'muted', text: 'Good goods wait in the receiving area until they are put on a shelf. Damaged goods go to quarantine. On a phone, the scan page is faster: scan the box label, count, scan the shelf.' }));
+    return el('section', { class: 'card' }, el('h2', { text: 'Receive goods' }), el('div', { class: 'row' }, sel, qty.box, cond, note, go), photoBox, err,
+      el('p', { class: 'muted', text: 'Good goods wait in the receiving area until they are put on a shelf. Damaged goods go to quarantine. Scan the AIN label on every piece: the number of scans is the quantity. On a phone, the scan page is faster: scan the box label, then every piece, then the shelf.' }));
   };
   // Scan a box: the code identifies the box, the person counts what is inside, and the units are booked in with the normal receiving rules.
   const scanForm = () => {
-    const code = el('input', { placeholder: 'Box code', 'aria-label': 'Box code' }), units = el('input', { type: 'number', min: '1', 'aria-label': 'Units in the box', style: 'width:110px' }), err = el('p', { class: 'err' });
+    const code = el('input', { placeholder: 'Box code', 'aria-label': 'Box code' }), units = ainScans('AIN scans for this box'), err = el('p', { class: 'err' });
     const cond = el('select', { 'aria-label': 'Condition' }, el('option', { value: 'good', text: 'Good' }), el('option', { value: 'damaged', text: 'Damaged' }));
     const shelf = el('input', { placeholder: 'Shelf code (optional)', 'aria-label': 'Shelf code' });
     cond.addEventListener('change', () => { shelf.disabled = cond.value === 'damaged'; if (shelf.disabled) shelf.value = ''; });
-    code.addEventListener('input', () => { const bx = boxes.find((x) => x.code === code.value.trim().toUpperCase() && !x.received_at); if (bx && !units.value) units.value = String(bx.units); });
     const go = el('button', { class: 'btn', text: 'Receive box', onclick: () => guarded(go, err, async () => {
-      const r = await rpc(ctx, 'receive_box', { p_code: code.value, p_units: Number(units.value), p_condition: cond.value, p_note: null, p_shelf: cond.value === 'good' ? shelf.value.trim() || null : null });
+      const ains = units.list();
+      if (!ains.length) throw new Error('Scan the AIN label on every piece in the box first');
+      const r = await rpc(ctx, 'receive_box', { p_code: code.value, p_units: ains.length, p_ains: ains, p_condition: cond.value, p_note: null, p_shelf: cond.value === 'good' ? shelf.value.trim() || null : null });
       toast(r.matches ? `Box ${r.box} received, ${r.boxes_left} box(es) left` : `Box ${r.box} received, but it held a different number than declared (${r.declared}). It will show as a difference when you close.`, !r.matches);
       await reload();
       if (cond.value === 'good' && r.shelved && r.location) showWarehouseAnimation(root, 'putaway', r.location, r.box || code.value);
     }) });
-    return el('section', { class: 'card' }, el('h2', { text: 'Scan a box' }), el('div', { class: 'row' }, code, units, cond, shelf, go), err,
-      el('p', { class: 'muted', text: 'One box code per outer box. Count what is inside before you confirm. Scan a shelf to put good goods away now, or leave it empty to keep them in Receiving.' }),
+    return el('section', { class: 'card' }, el('h2', { text: 'Scan a box' }), el('div', { class: 'row' }, code, units.box, cond, shelf, go), err,
+      el('p', { class: 'muted', text: 'One box code per outer box. Scan the AIN label on every piece inside: the number of scans is the count. Scan a shelf to put good goods away now, or leave it empty to keep them in Receiving.' }),
       table([{ label: 'Box', render: (x) => x.code }, { label: 'Declared', render: (x) => String(x.units) }, { label: 'Received', render: (x) => (x.received_at ? el('b', { class: x.received_units === x.units ? '' : 'warnText', text: String(x.received_units) }) : '-') }], boxes));
   };
   const close = async () => {

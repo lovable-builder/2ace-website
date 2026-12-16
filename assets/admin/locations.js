@@ -1,7 +1,7 @@
 import { el, clear, table, pill, field, modal, toast, confirmBox, loading } from './ui.js';
 import { rpc, canAct, loadOrgs, orgName, guarded } from './wms.js';
 
-// Locations are just labelled places. A shelf holds any customer's goods: the 2ACE code on the box and on every unit says whose they are.
+// Locations are just labelled places. A shelf holds any customer's goods: the box label and the AIN on every unit say whose they are.
 // The shared areas (receiving, quarantine, packing, returns) are created by the system the first time they are needed.
 const KIND_NAME = { bin: 'Shelf', pallet: 'Pallet place', receiving: 'Receiving', quarantine: 'Quarantine', pack: 'Packing station', returns: 'Returns', shipping: 'Shipping' };
 const AREA = { receiving: 'Goods wait here until they are put on a shelf', quarantine: 'Damaged goods or goods on hold. Not for sale', pack: 'Picked goods wait here until shipped', returns: 'Returned items wait here until checked', shipping: 'Parcels ready for the carrier' };
@@ -71,7 +71,7 @@ export async function render(ctx, root) {
     el('div', { class: 'row between' }, el('h1', { text: 'Locations' }), act && el('div', { class: 'row' },
       el('button', { class: 'btn ghost', text: 'Print all labels', onclick: () => { const all = locs.data.filter((l) => l.active); all.length ? printLabels(all) : toast('Nothing to print yet', true); } }),
       el('button', { class: 'btn ghost', text: 'Add one shelf', onclick: addOne }), el('button', { class: 'btn', text: 'Add shelves', onclick: addMany }))),
-    el('p', { class: 'muted', text: 'A shelf is just a place. Any customer’s goods can be on it: the 2ACE code on the box and on every item says whose they are. When goods arrive, scan the box label, then the shelf label.' }),
+    el('p', { class: 'muted', text: 'A shelf is just a place. Any customer’s goods can be on it: the box label and the AIN on every item say whose they are. When goods arrive, scan the box label, then the shelf label.' }),
     el('h2', { text: 'Shelves' }), el('div', { class: 'row' }, q), holder,
     el('h2', { text: 'Shared areas' }),
     areas.length ? table([

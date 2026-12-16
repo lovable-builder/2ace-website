@@ -24,6 +24,7 @@ alter table storage.objects enable row level security;
 create function storage.foldername(name text) returns text[] language sql immutable as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
 grant usage on schema storage to anon, authenticated, service_role; grant all on storage.objects, storage.buckets to authenticated, service_role;`);
 for (const f of fs.readdirSync(dir).sort()) { if (f.includes('logos')) continue; await db.exec(fs.readFileSync(dir + f, 'utf8')); }
+await db.exec(fs.readFileSync(new URL('./ain-helpers.sql', import.meta.url), 'utf8'));
 await db.exec("update public.wms_settings set value='off'");   // these suites test the classic two-step flow; auto mode has its own suite
 
 const as = async (uid, aal, q, params = []) => {
@@ -89,7 +90,7 @@ ok('an empty box is refused', /at least 1 unit/.test((await draft(ua, orgA, S1, 
 ok('one unit count alone makes one box', (await one('select count(*)::int n from public.inbound_boxes where booking_id=$1', [(await draft(ua, orgA, S2, null, 7)).rows[0].id]))[0].n === 1);
 ok("a customer cannot draft for another customer's product", /not found|permission/.test((await draft(ua, orgA, SB, [1])).err || ''));
 ok('a customer cannot draft for another organization', !!(await draft(ua, orgB, SB, [1])).err);
-ok('the warehouse cannot receive a draft', /already|draft/.test((await W('select public.receive_line($1,$2,1,$3)', [d1, S1, 'good'])).err || '') || !!(await W('select public.receive_line($1,$2,1,$3)', [d1, S1, 'good'])).err);
+ok('the warehouse cannot receive a draft', /already|draft/.test((await W('select public.receive_line($1,$2,1,$3, p_ains => public.t_ains($2, 1))', [d1, S1, 'good'])).err || '') || !!(await W('select public.receive_line($1,$2,1,$3, p_ains => public.t_ains($2, 1))', [d1, S1, 'good'])).err);
 ok('sending needs carrier and airway bill', /airway bill/.test((await submit(ua, d1, 'DHL', '')).err || ''));
 ok("another customer cannot send the notice", !!(await submit(ub, d1)).err);
 ok('the customer sends the notice with the airway bill', !(await submit(ua, d1, 'DHL', 'JD0001')).err);
@@ -104,8 +105,8 @@ const pend = (await call(uc, 'aal1', 'select public.save_notice_draft($1,$2,$3::
 ok('a pending (not active) customer cannot draft a notice', !!pend.err);
 
 // ---- A4/A5: scan the box ----
-const rb = (code, n, c = 'good') => call(wh, 'aal2', 'select public.receive_box($1,$2,$3) r', [code, n, c]);
-ok('a customer cannot scan boxes', !!(await call(ua, 'aal1', 'select public.receive_box($1,5)', [bk.ref + '-01'])).err);
+const rb = (code, n, c = 'good') => call(wh, 'aal2', 'select public.receive_box($1,$2,$3, p_ains => public.t_box_ains($1, $2)) r', [code, n, c]);
+ok('a customer cannot scan boxes', !!(await call(ua, 'aal1', 'select public.receive_box($1,5, p_ains => public.t_box_ains($1, 5))', [bk.ref + '-01'])).err);
 const s1 = await rb(bk.ref + '-01', 5);
 ok('scanning a box books the units in', !s1.err && s1.rows[0].r.matches === true && s1.rows[0].r.boxes_left === 2, JSON.stringify(s1));
 ok('the units are on the shelf at once', (await one('select on_hand from public.v_inventory_by_product where product_id=$1', [S1]))[0].on_hand === 5);

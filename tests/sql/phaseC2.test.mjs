@@ -24,6 +24,7 @@ alter table storage.objects enable row level security;
 create function storage.foldername(name text) returns text[] language sql immutable as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
 grant usage on schema storage to anon, authenticated, service_role; grant all on storage.objects, storage.buckets to authenticated, service_role;`);
 for (const f of fs.readdirSync(dir).sort()) { if (f.includes('logos')) continue; await db.exec(fs.readFileSync(dir + f, 'utf8')); }
+await db.exec(fs.readFileSync(new URL('./ain-helpers.sql', import.meta.url), 'utf8'));
 await db.exec("update public.wms_settings set value='off'");   // these suites test the classic two-step flow; auto mode has its own suite
 
 const as = async (uid, aal, q, params = []) => {
@@ -72,8 +73,8 @@ const lines = (a) => JSON.stringify(a);
 // stock: 10 blue mugs in bin A-01 and 5 red mugs in A-02, put away through the real functions
 let k = 0; const stock = async (org, prod, qty, bin, cond = 'good') => {
   const bk = (await call(ua, 'aal1', `select public.book_inbound($1,'DHL',null,null,null,$2::jsonb) id`, [org, lines([{ product_id: prod, qty }])])).rows[0].id;
-  await W(`select public.receive_line($1,$2,$3,$4,'',null,null,$5)`, [bk, prod, qty, cond, 'seed' + (++k)]);
-  if (bin) await W('select public.putaway($1,$2,$3,$4,$5,$6,$7)', [org, prod, R1, bin, qty, '', 'put' + k]);
+  await W(`select public.receive_line($1,$2,$3,$4,'',null,null,$5, p_ains => public.t_ains($2, $3))`, [bk, prod, qty, cond, 'seed' + (++k)]);
+  if (bin) await W('select public.putaway($1,$2,$3,$4,$5,$6,$7, p_scan => public.t_ain($2))', [org, prod, R1, bin, qty, '', 'put' + k]);
 };
 await stock(orgA, S1, 10, B1); await stock(orgA, S2, 5, B2);
 const lvl = async (p, l) => (await one('select on_hand, reserved from public.stock_levels where product_id=$1 and location_id=$2', [p, l]))[0];
@@ -91,12 +92,12 @@ let al = await allocOf(O1); const A1 = al.find((x) => x.product_id === S1), A2 =
 // (a packing station is now created automatically on the first pick; see phaseD.test.mjs)
 const PK = await mkLoc('PACK-1', 'pack');
 // ---- who may pick ----
-ok('customers cannot pick', !!(await call(ua, 'aal1', 'select public.pick_line($1,$2)', [A1.id, 'kc'])).err);
-ok('support cannot pick', !!(await call(support, 'aal2', 'select public.pick_line($1,$2)', [A1.id, 'ks'])).err);
-ok('anonymous cannot pick', !!(await asAnon(`select public.pick_line('${A1.id}','x')`)).err);
+ok('customers cannot pick', !!(await call(ua, 'aal1', 'select public.pick_line($1,$2, p_bin => public.t_pick_bin($1), p_ains => public.t_pick_ains($1))', [A1.id, 'kc'])).err);
+ok('support cannot pick', !!(await call(support, 'aal2', 'select public.pick_line($1,$2, p_bin => public.t_pick_bin($1), p_ains => public.t_pick_ains($1))', [A1.id, 'ks'])).err);
+ok('anonymous cannot pick', !!(await asAnon(`select public.pick_line('${A1.id}','x', p_bin => public.t_pick_bin('${A1.id}'), p_ains => public.t_pick_ains('${A1.id}'))`)).err);
 // ---- picking ----
 const before = { bin: await lvl(S1, B1), pack: await lvl(S1, PK) };
-const p1 = await W('select public.pick_line($1,$2) r', [A1.id, 'pick-1']);
+const p1 = await W('select public.pick_line($1,$2, p_bin => public.t_pick_bin($1), p_ains => public.t_pick_ains($1)) r', [A1.id, 'pick-1']);
 ok('warehouse picks a line', p1.rows?.[0]?.r?.remaining === 1 && p1.rows[0].r.replayed === false, JSON.stringify(p1));
 const after = { bin: await lvl(S1, B1), pack: await lvl(S1, PK) };
 ok('the units left the bin and reached the packing station', after.bin.on_hand === before.bin.on_hand - 4 && after.pack.on_hand === 4);
@@ -104,26 +105,26 @@ ok('the reservation was released with the move', after.bin.reserved === before.b
 ok('two ledger rows record the pick', (await one(`select count(*)::int n from public.stock_movements where reason='pick' and ref_id=$1 and product_id=$2`, [O1, S1]))[0].n === 2);
 ok('the allocation is marked picked, by whom and when', (await one(`select status, picked_by is not null as who, picked_at is not null as at, pack_location_id from public.allocations where id=$1`, [A1.id]))[0].status === 'picked');
 ok('the order moved to picking', (await one('select status, pick_started_at is not null as s from public.orders where id=$1', [O1]))[0].status === 'picking');
-const dup = await W('select public.pick_line($1,$2) r', [A1.id, 'pick-1']);
+const dup = await W('select public.pick_line($1,$2, p_bin => public.t_pick_bin($1), p_ains => public.t_pick_ains($1)) r', [A1.id, 'pick-1']);
 ok('a repeated scan with the same key changes nothing', dup.rows?.[0]?.r?.replayed === true && (await lvl(S1, PK)).on_hand === 4);
-ok('the same line cannot be picked twice with a new key', /already picked/.test((await W('select public.pick_line($1,$2)', [A1.id, 'pick-1b'])).err || ''));
+ok('the same line cannot be picked twice with a new key', /already picked/.test((await W('select public.pick_line($1,$2, p_bin => public.t_pick_bin($1), p_ains => public.t_pick_ains($1))', [A1.id, 'pick-1b'])).err || ''));
 ok('an order being picked cannot be cancelled', /already being picked/.test((await W('select public.cancel_order($1)', [O1])).err || ''));
 // ---- packing ----
 const parcel = [{ weight_g: 1800, length_cm: 30, width_cm: 20, height_cm: 15 }];
-ok('packing before everything is picked is refused', /Not everything has been picked yet/.test((await W('select public.pack_order($1,$2::jsonb)', [O1, JSON.stringify(parcel)])).err || ''));
-ok('customers and support cannot pack', !!(await call(ua, 'aal1', 'select public.pack_order($1,$2::jsonb)', [O1, JSON.stringify(parcel)])).err && !!(await call(support, 'aal2', 'select public.pack_order($1,$2::jsonb)', [O1, JSON.stringify(parcel)])).err);
-await W('select public.pick_line($1,$2)', [A2.id, 'pick-2']);
+ok('packing before everything is picked is refused', /Not everything has been picked yet/.test((await W('select public.pack_order($1,$2::jsonb, p_ains => public.t_pack_ains($1))', [O1, JSON.stringify(parcel)])).err || ''));
+ok('customers and support cannot pack', !!(await call(ua, 'aal1', 'select public.pack_order($1,$2::jsonb, p_ains => public.t_pack_ains($1))', [O1, JSON.stringify(parcel)])).err && !!(await call(support, 'aal2', 'select public.pack_order($1,$2::jsonb, p_ains => public.t_pack_ains($1))', [O1, JSON.stringify(parcel)])).err);
+await W('select public.pick_line($1,$2, p_bin => public.t_pick_bin($1), p_ains => public.t_pick_ains($1))', [A2.id, 'pick-2']);
 ok('all lines picked: nothing is reserved for this order any more', (await one(`select count(*)::int n from public.allocations where order_id=$1 and status='reserved'`, [O1]))[0].n === 0);
 for (const [label, bad, re] of [['no parcels', [], /at least one parcel/], ['zero weight', [{ ...parcel[0], weight_g: 0 }], /Parcel 1: enter a weight/], ['over 70 kg', [{ ...parcel[0], weight_g: 70001 }], /between 1 g and 70 kg/], ['missing size', [{ weight_g: 500, length_cm: 10, width_cm: 10 }], /length, width and height/], ['a side over 3 m', [{ ...parcel[0], length_cm: 301 }], /longer than 300 cm/], ['eleven parcels', Array.from({ length: 11 }, () => parcel[0]), /At most 10/]]) {
-  ok('packing refuses ' + label, re.test((await W('select public.pack_order($1,$2::jsonb)', [O1, JSON.stringify(bad)])).err || ''));
+  ok('packing refuses ' + label, re.test((await W('select public.pack_order($1,$2::jsonb, p_ains => public.t_pack_ains($1))', [O1, JSON.stringify(bad)])).err || ''));
 }
 ok('a refused pack leaves no parcels and the status unchanged', (await one('select count(*)::int n from public.parcels where order_id=$1', [O1]))[0].n === 0 && (await one('select status from public.orders where id=$1', [O1]))[0].status === 'picking');
-const pk = await W('select public.pack_order($1,$2::jsonb) r', [O1, JSON.stringify([parcel[0], { weight_g: 900, length_cm: 25.5, width_cm: 18, height_cm: 10 }])]);
+const pk = await W('select public.pack_order($1,$2::jsonb, p_ains => public.t_pack_ains($1)) r', [O1, JSON.stringify([parcel[0], { weight_g: 900, length_cm: 25.5, width_cm: 18, height_cm: 10 }])]);
 ok('warehouse packs the order into two parcels', pk.rows?.[0]?.r?.parcels === 2 && pk.rows[0].r.replayed === false, JSON.stringify(pk));
 ok('the order is packed and the parcels are recorded', (await one('select status, packed_at is not null as p from public.orders where id=$1', [O1]))[0].status === 'packed' && (await one('select count(*)::int n from public.parcels where order_id=$1', [O1]))[0].n === 2);
 ok('parcel sizes keep their decimals', Number((await one('select length_cm from public.parcels where order_id=$1 and seq=2', [O1]))[0].length_cm) === 25.5);
-ok('packing again is harmless and adds nothing', (await W('select public.pack_order($1,$2::jsonb) r', [O1, JSON.stringify(parcel)])).rows?.[0]?.r?.replayed === true && (await one('select count(*)::int n from public.parcels where order_id=$1', [O1]))[0].n === 2);
-ok('a packed order cannot be picked, stopped or cancelled', /cannot be picked/.test((await W('select public.pick_line($1,$2)', [A1.id, 'zz'])).err || '') && /cannot be stopped/.test((await W('select public.report_pick_problem($1,$2)', [O1, 'x problem'])).err || '') && /already being picked/.test((await W('select public.cancel_order($1)', [O1])).err || ''));
+ok('packing again is harmless and adds nothing', (await W('select public.pack_order($1,$2::jsonb, p_ains => public.t_pack_ains($1)) r', [O1, JSON.stringify(parcel)])).rows?.[0]?.r?.replayed === true && (await one('select count(*)::int n from public.parcels where order_id=$1', [O1]))[0].n === 2);
+ok('a packed order cannot be picked, stopped or cancelled', /cannot be picked/.test((await W('select public.pick_line($1,$2, p_bin => public.t_pick_bin($1), p_ains => public.t_pick_ains($1))', [A1.id, 'zz'])).err || '') && /cannot be stopped/.test((await W('select public.report_pick_problem($1,$2)', [O1, 'x problem'])).err || '') && /already being picked/.test((await W('select public.cancel_order($1)', [O1])).err || ''));
 // ---- who sees parcels ----
 ok('the customer sees their own parcels, another customer does not', (await as(ua, 'aal1', 'select id from public.parcels')).rows.length === 2 && (await as(ub, 'aal1', 'select id from public.parcels')).rows.length === 0);
 ok('nobody writes parcels directly', !!(await call(wh, 'aal1', `insert into public.parcels (order_id, org_id, seq, weight_g, length_cm, width_cm, height_cm) values ($1,$2,9,1,1,1,1)`, [O1, orgA])).err);
@@ -131,7 +132,7 @@ ok('nobody writes parcels directly', !!(await call(wh, 'aal1', `insert into publ
 await stock(orgA, S1, 6, B1); await stock(orgA, S2, 3, B2);
 let o2 = await order(ua, 'aal1', orgA, 'P-2', [{ product_id: S1, qty: 3 }, { product_id: S2, qty: 2 }]);
 const O2 = o2.rows[0].r.id; const al2 = await allocOf(O2); const B2A = al2.find((x) => x.product_id === S2), B1A = al2.find((x) => x.product_id === S1);
-await W('select public.pick_line($1,$2)', [B1A.id, 'pp-1']);
+await W('select public.pick_line($1,$2, p_bin => public.t_pick_bin($1), p_ains => public.t_pick_ains($1))', [B1A.id, 'pp-1']);
 ok('a problem needs a description', /Say what is wrong/.test((await W('select public.report_pick_problem($1,$2)', [O2, ' '])).err || ''));
 ok('customers cannot stop an order', !!(await call(ua, 'aal1', 'select public.report_pick_problem($1,$2)', [O2, 'nope nope'])).err);
 const resBefore = (await lvl(S2, B2)).reserved;
@@ -141,14 +142,14 @@ ok('every reservation of that order is released', (await lvl(S2, B2)).reserved =
 ok('the picked units are still at the packing station in the ledger', (await lvl(S1, PK)).on_hand === 4 + 3);
 // returning them to the shelf gives the held order another go
 const reserveBefore = (await one('select status from public.orders where id=$1', [O2]))[0].status;
-await W('select public.putaway($1,$2,$3,$4,$5,$6,$7)', [orgA, S1, PK, B1, 3, '', 'back-1']);
+await W('select public.putaway($1,$2,$3,$4,$5,$6,$7, p_scan => public.t_ain($2))', [orgA, S1, PK, B1, 3, '', 'back-1']);
 ok('returning the picked items to a bin lets the held order be reserved again', reserveBefore === 'held' && (await one('select status from public.orders where id=$1', [O2]))[0].status === 'allocated');
 // ---- invariants and audit ----
 ok('reserved stays within on hand and equals the active allocations', (await one('select count(*)::int n from public.stock_levels where reserved > on_hand or reserved < 0'))[0].n === 0 && (await one(`select coalesce(sum(reserved),0)::int n from public.stock_levels`))[0].n === (await one(`select coalesce(sum(qty),0)::int n from public.allocations where status='reserved'`))[0].n);
 ok('ledger sums still equal the stock levels everywhere', (await one(`select count(*)::int n from (select org_id, product_id, location_id, lot, sum(qty) q from public.stock_movements group by 1,2,3,4) m full join public.stock_levels s using (org_id,product_id,location_id,lot) where coalesce(m.q,0) <> coalesce(s.on_hand,0)`))[0].n === 0);
 const acts = (await one(`select distinct action from public.audit_log where action like 'order.%'`)).map((x) => x.action);
 for (const a of ['order.pick', 'order.pack', 'order.pick_problem']) ok('audit row written for ' + a, acts.includes(a));
-ok('the product lookup the scan page relies on finds a product by SKU for this customer', (await W(`select public.wms_lookup('MUG-BLUE',$1) r`, [orgA])).rows?.[0]?.r?.type === 'product');
+ok('the scan lookup refuses a SKU: only the AIN identifies goods', (await W(`select public.wms_lookup('MUG-BLUE',$1) r`, [orgA])).rows?.[0]?.r?.type === 'none');
 await db.exec('rollback');
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
