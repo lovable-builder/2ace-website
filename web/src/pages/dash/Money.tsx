@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useLang, type T } from '../../i18n';
+import { fill, useLang, type T } from '../../i18n';
 import { useAccount } from '../../state/account';
 import { errText, fn, rpc } from '../../lib/api';
 import { LOCALE, dateShort, type Lang } from '../../lib/format';
@@ -78,7 +78,8 @@ export function Money() {
     if (!st) return;
     setBusy(kind); setErr('');
     try {
-      const data = kind === 'csv' ? S.toCsv(st, t) : kind === 'xlsx' ? S.toXlsx(st, t) : await S.toPdf(st, t);
+      // The PDF font has no Arabic letters (and pdf-lib cannot join them), so an Arabic reader gets the PDF in English.
+      const data = kind === 'csv' ? S.toCsv(st, t) : kind === 'xlsx' ? S.toXlsx(st, t) : await S.toPdf(st, lang === 'ar' ? fill : t);
       S.download(data as BlobPart, S.fileName(st, kind), S.MIME[kind]);
     } catch (e) { setErr(t('The file could not be made. Please try again.') + ' ' + errText(e)); }
     setBusy('');
@@ -106,7 +107,7 @@ export function Money() {
             <label className="field">{t('To')}<input className="input" type="date" value={custom.to} min={custom.from} onChange={(e) => setCustom({ ...custom, to: e.target.value })} /></label>
           </>
         ) : null}
-        <span className="row" style={{ gap: 8, marginLeft: 'auto' }}>
+        <span className="row" style={{ gap: 8, marginInlineStart: 'auto' }}>
           <button className="btn ghost small" disabled={!st || !!busy} onClick={() => save('xlsx')}>{busy === 'xlsx' ? t('Preparing…') : t('Excel')}</button>
           <button className="btn ghost small" disabled={!st || !!busy} onClick={() => save('csv')}>{busy === 'csv' ? t('Preparing…') : t('CSV')}</button>
           <button className="btn ghost small" disabled={!st || !!busy} onClick={() => save('pdf')}>{busy === 'pdf' ? t('Preparing…') : t('PDF statement')}</button>

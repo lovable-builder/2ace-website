@@ -75,7 +75,7 @@ export function Products() {
               <div className="item" key={p.product_id}>
                 <div className="head">
                   <span className="prod">{thumb ? <img className="thumb" src={thumb} alt="" /> : null}<span><strong>{p.sku}</strong>{p.active ? '' : ' ' + t('(switched off)')}<br /><span className="meta">{p.name} · {p.internal_code}</span>{!p.gtin || !(p.photo_paths || []).length ? <><br /><span className="text-warn small">{!p.gtin ? t('Missing GTIN') : t('Missing photo')}{' · '}{t('add it before announcing a delivery')}</span></> : null}</span></span>
-                  <span style={{ textAlign: 'right' }}>
+                  <span style={{ textAlign: 'end' }}>
                     <span className="mono small">{(w.codes[p.product_id] || []).join(', ') || t('No barcode')}</span><br />
                     <span className="meta">{t('{n} in stock', { n: p.on_hand })}</span><br />
                     {ch?.status !== 'pending' ? <button className="linkbtn" onClick={() => { setEdit(p); setOpen(false); setErr(''); w.setNote(''); scrollTop(); }}>{t('Request edit')}</button> : null}<br />

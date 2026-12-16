@@ -16,14 +16,15 @@ const { JSDOM } = require('jsdom');
 
 export const LANGS = ['pl', 'zh', 'ar'];
 
-// A language may cover only some pages. Arabic starts with the main sales pages: the pages in SCOPE.ar.pages get an Arabic
-// catalogue and switch to right-to-left (they carry data-i18n-langs="ar" on <html>); the other pages stay English.
+// A language may cover only some pages. The pages in SCOPE.ar.pages get an Arabic catalogue and switch to right-to-left
+// (they carry data-i18n-langs="ar" on <html>); a page not listed stays English in Arabic.
 // A language not listed here covers every page.
 export const SCOPE = {
   ar: {
-    pages: ['index.html', 'fulfillment-poland.html', 'sell-in-poland.html', 'china-to-europe.html', 'calculator.html', 'quote.html', 'about.html'],
+    pages: ['index.html', 'fulfillment-poland.html', 'sell-in-poland.html', 'china-to-europe.html', 'calculator.html', 'quote.html', 'about.html',
+      'login.html', 'account.html', 'help.html', 'privacy.html', 'terms.html'],
     news: true,   // and the news pages (news/*.html)
-    dynamic: ['index', 'calculator', 'quote', 'menu'],
+    dynamic: ['index', 'login', 'countries', 'account', 'calculator', 'quote', 'menu'],
   },
 };
 export const PAGES = [

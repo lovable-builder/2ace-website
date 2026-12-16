@@ -26,11 +26,11 @@ const script = `<script>(function(){var toc=document.getElementById('toc'),links
 // In-page links scroll instead of navigating. In the staff frame (built from inline text) a bare #link would resolve against the parent page and reload it inside the frame.
 document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]');if(!a)return;var id=decodeURIComponent(a.getAttribute('href').slice(1));var t=id&&document.getElementById(id);if(!t)return;e.preventDefault();t.scrollIntoView();try{history.replaceState(null,'','#'+id)}catch(x){}});})();</script>`;
 const cols = (label, body) => `<div class="cols"><nav class="toc" id="toc" data-open="false" aria-label="Contents"><button class="tocbtn" id="tocbtn" type="button">Contents</button><div class="list"><h2 id="tochead">${label}</h2><div id="toclinks"></div></div></nav><article>${body}</article></div>`;
-const head = (title, desc, extraHead = '') => `<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${title}</title><meta name="description" content="${desc}">${extraHead}${fonts}<style>${css}${extra}</style></head>`;
+const head = (title, desc, extraHead = '', langs = '') => `<!DOCTYPE html>\n<html lang="en"${langs ? ` data-i18n-langs="${langs}"` : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${title}</title><meta name="description" content="${desc}">${extraHead}${fonts}<style>${css}${extra}</style></head>`;
 
 // ---- public customer guide ----
 const HELP_DESC = 'Step-by-step guide to your 2ACE account: get started, add products, book a delivery, place orders, ship, handle returns and read your inventory, with examples.';
-const pub = head('Help and user guide | 2ACE', HELP_DESC, iconTags() + socialTags({ title: 'Help and user guide | 2ACE', desc: HELP_DESC, url: '/help' }) + '<script src="/assets/i18n.js"></script><script src="/assets/consent.js" defer></script>') + `
+const pub = head('Help and user guide | 2ACE', HELP_DESC, iconTags() + socialTags({ title: 'Help and user guide | 2ACE', desc: HELP_DESC, url: '/help' }) + '<script src="/assets/i18n.js"></script><script src="/assets/consent.js" defer></script>', 'ar') + `
 <body>
 <header class="top"><a class="brand" href="/">2ACE<small>Help</small></a><nav class="sitenav"><a href="/about">About</a><a href="/book">Book a call</a><a href="/news">News</a>${'<a href="/quote">Request pricing</a>'}<a href="/login">Log in</a></nav></header>
 <div class="wrap">
