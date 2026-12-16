@@ -299,6 +299,16 @@ await mount('shipping', 'admin'); [...root().querySelectorAll('button')].find((b
 ok('production is flagged as live money', /LIVE account/.test(text()) && /real money/.test(text()));
 DB.__api = {};
 
+// ---- the service price list: a save reaches the database, and a refused save shows why ----
+{ const realRpc = sb.rpc; sb.rpc = async (n, a) => n === 'service_catalogue' ? { data: [{ key: 'pick_s', label: 'Pick S', unit: 'order', net: 5.5 }], error: null } : realRpc(n, a);
+  await mount('shipping', 'admin'); await tick(60);
+  const priceIn = () => [...root().querySelectorAll('input[type=number]')].find((i) => i.value === '5.5' || i.value === '6.1');
+  set(priceIn(), '6.1'); [...root().querySelectorAll('button')].find((b) => b.textContent.trim() === 'Save the price list').click(); await tick(60);
+  ok('saving the price list sends only the changed price', rpcs.some(([n, a]) => n === 'set_service_prices' && a.p_patch.pick_s === 6.1 && Object.keys(a.p_patch).length === 1));
+  rpcFail = 'You do not have permission to do this'; set(priceIn(), '6.1'); [...root().querySelectorAll('button')].find((b) => b.textContent.trim() === 'Save the price list').click(); await tick(60);
+  ok('a refused price save shows the reason on screen', /You do not have permission to do this/.test(text()));
+  rpcFail = null; sb.rpc = realRpc; }
+
 // ---- shipping label on an order ----
 const btn = (label) => [...root().querySelectorAll('button')].find((b) => b.textContent.trim() === label);
 const Q = { env: 'sandbox', enabled: true, markup_percent: 30, max_label: 80, quotes: [

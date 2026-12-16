@@ -43,7 +43,7 @@ export async function render(ctx, root) {
     clear(prices).append(el('h2', { text: 'Service price list' }),
       el('p', { class: 'muted', text: 'These are the prices the storage calculator shows to customers, and the prices staff choose from when packing, handling returns or adding services. Storage itself is priced per reserved volume (see a customer\'s Storage reservation). A new price applies to work done after you save; charges already recorded keep the price they had.' }),
       el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' }, el('thead', {}, el('tr', {}, ['Service', 'Price (zł net)', 'Per'].map((h) => el('th', { text: h })))), el('tbody', {}, rowsEl))),
-      isAdmin && el('div', { class: 'row' }, save), el('p', { class: 'muted small', text: 'Prices exclude VAT. Receiving is included in storage and has no separate price. Parcels above the largest class are quoted.' }));
+      err, isAdmin && el('div', { class: 'row' }, save), el('p', { class: 'muted small', text: 'Prices exclude VAT. Receiving is included in storage and has no separate price. Parcels above the largest class are quoted.' }));
   };
   drawPrices();
   // The handling fee tariff: what packing one order costs, by the size of the parcel (like Allegro). Everyone on staff reads it, only admins change it.
