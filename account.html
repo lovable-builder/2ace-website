@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-i18n-langs="ar">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -138,7 +138,7 @@
   const $ = (id) => document.getElementById(id);
   // Translation (assets/i18n.js): text written into the page is translated as it appears; T() is for the rest (dialogs, filled-in values).
   const T = (s, v) => (window.aceI18n ? window.aceI18n.t(s, v) : s.replace(/\{(\w+)\}/g, (m, k) => (v && v[k] !== undefined ? v[k] : m)));
-  const LOCALE = { pl: 'pl-PL', zh: 'zh-CN' }[window.aceI18n && window.aceI18n.lang] || 'en-GB';
+  const LOCALE = { pl: 'pl-PL', zh: 'zh-CN', ar: 'ar-u-nu-latn' }[window.aceI18n && window.aceI18n.lang] || 'en-GB';
   const say = (id, text, kind) => { const el = $(id); el.textContent = text; el.className = 'msg ' + (kind || ''); };
   const nz = (v) => { v = v.trim(); return v === '' ? null : v; };
   let user = null, orgId = null, canEditOrg = false, logoPath = null, orgName = '';

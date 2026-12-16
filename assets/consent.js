@@ -40,8 +40,19 @@
       analytics: '分析', analyticsText: '帮助我们了解网站的使用情况以便改进。目前未使用。',
       marketing: '营销', marketingText: '衡量并个性化广告。目前未使用。',
       save: '保存我的选择', on: '开', off: '关', alwaysOn: '始终开启', close: '关闭'
+    },
+    ar: {
+      title: 'نحترم خصوصيتك', text: 'نستخدم التخزين اللازم لتشغيل الموقع: إبقاؤك مسجّل الدخول وتذكّر لغتك. وبإذنك قد نستخدم أيضًا ملفات تعريف الارتباط التحليلية والتسويقية. يمكنك تغيير رأيك في أي وقت.',
+      accept: 'قبول الكل', reject: 'رفض الكل', custom: 'تخصيص', policy: 'سياسة الخصوصية',
+      panel: 'إعدادات ملفات تعريف الارتباط', intro: 'اختر ملفات تعريف الارتباط التي يمكننا استخدامها. لا يمكن إيقاف التخزين الضروري لأن الموقع لا يعمل بدونه.',
+      necessary: 'ضرورية', necessaryText: 'تُبقيك مسجّل الدخول، وتتذكّر لغتك وتتذكّر هذا الاختيار. مفعّلة دائمًا.',
+      analytics: 'تحليلية', analyticsText: 'تساعدنا على فهم كيفية استخدام الموقع لنحسّنه. غير مستخدمة حاليًا.',
+      marketing: 'تسويقية', marketingText: 'تقيس الإعلانات وتخصّصها. غير مستخدمة حاليًا.',
+      save: 'حفظ اختياري', on: 'مفعّل', off: 'متوقف', alwaysOn: 'مفعّلة دائمًا', close: 'إغلاق'
     }
   };
+  // Arabic only on pages that offer it (<html data-i18n-langs="ar">, see assets/i18n.js); elsewhere English.
+  var OPT_IN = { ar: 1 };
 
   function read() {
     try {
@@ -65,6 +76,7 @@
     try { l = localStorage.getItem('ace_lang'); } catch (e) { /* ignore */ }
     if (!l) l = (document.documentElement.lang || 'en');
     l = String(l).slice(0, 2).toLowerCase();
+    if (OPT_IN[l] && ((document.documentElement.getAttribute('data-i18n-langs') || '').split(/\s+/).indexOf(l) < 0)) return 'en';
     return T[l] ? l : 'en';
   }
 

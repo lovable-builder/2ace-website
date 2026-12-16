@@ -115,7 +115,7 @@ export function Listings() {
                 </div>
                 <p>{d.intro}</p>
                 {lines(d.features).length ? <><h3 className="h3">{t('Key features')}</h3><ul>{lines(d.features).map((f, i) => <li key={i}>{f}</li>)}</ul></> : null}
-                {specRows(d.spec).length ? <><h3 className="h3">{t('Specification')}</h3><table><tbody>{specRows(d.spec).map((r, i) => <tr key={i}><th style={{ textAlign: 'left', paddingRight: 16 }}>{r[0]}</th><td>{r[1]}</td></tr>)}</tbody></table></> : null}
+                {specRows(d.spec).length ? <><h3 className="h3">{t('Specification')}</h3><table><tbody>{specRows(d.spec).map((r, i) => <tr key={i}><th style={{ textAlign: 'start', paddingInlineEnd: 16 }}>{r[0]}</th><td>{r[1]}</td></tr>)}</tbody></table></> : null}
                 {commas(d.tags).length ? <span className="small">{t('Tags')}: {commas(d.tags).join(', ')}</span> : null}
               </div>
               <div className="row"><button className="btn small" onClick={() => setView(false)}>{t('Back to editing')}</button></div>
