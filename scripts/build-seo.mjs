@@ -16,7 +16,7 @@ const pages = [
   { f: 'quote.html', url: '/quote', title: 'Request pricing | 2ACE', desc: 'Request pricing for warehousing and fulfillment in Poland. Tell us about your company, goods and monthly orders, and we reply in writing within one working day.' },
   { f: 'fulfillment-poland.html', url: '/fulfillment-poland', title: 'Fulfillment in Poland for online brands | 2ACE', desc: 'Storage, pick and pack, same-day dispatch and returns from a warehouse in Poland. Free receiving, packaging included, an example month and a written quote.' },
   { f: 'china-to-europe.html', url: '/china-to-europe', title: 'From China to Poland, coming soon | 2ACE', desc: 'Coming soon: teams in China and Poland for supplier follow-up, freight and customs into Poland, EU labelling, storage and fulfillment for manufacturers selling in Poland.' },
-  { f: 'sell-in-poland.html', url: '/sell-in-poland', title: 'Start selling in Poland | 2ACE', desc: 'A .pl online store with BLIK, Przelewy24 and InPost, fulfillment from our warehouse, and help with a Polish company, VAT and EPR.' },
+  { f: 'sell-in-poland.html', url: '/sell-in-poland', title: 'Sell in Poland on your own, with our guidance | 2ACE', desc: 'Guidance to open a company in Poland, get a PESEL and set up your own .pl shop, then fulfillment from our warehouse in Poland.' },
   { f: 'pricing.html', url: '/pricing', title: 'Sell in Poland without a seller account: pricing | 2ACE', desc: 'Sell in Poland without your own seller account: we sell your goods, ship and handle returns for 25% of the price, only when it sells. Or use our warehouse only, with a fixed price per order.' },
   { f: 'calculator.html', url: '/calculator', title: 'Storage calculator | 2ACE', desc: 'Estimate the warehouse space and monthly storage range for your cartons, then request a written quote from 2ACE.' },
   { f: 'terms.html', url: '/terms', title: 'Terms of service | 2ACE', desc: 'The terms of the 2ACE service: services and prices, billing, service levels, insurance, customs and domains.' },
@@ -43,14 +43,15 @@ const graph = (lang) => ({
     {
       '@type': 'Service', '@id': SITE + '/#service', name: 'Warehousing and fulfillment in Poland', serviceType: 'Warehousing, e-commerce fulfillment, returns handling, import and customs',
       provider: { '@id': SITE + '/#org' }, areaServed: [{ '@type': 'Country', name: 'Poland' }],
-      description: 'Warehousing and fulfillment from a warehouse in Poland, with the software to follow every order: receiving and storage, pick and pack, shipping, returns handling, import and customs help, company set-up in Poland and a hosted .pl storefront. Pricing on request.',
+      description: 'Warehousing and fulfillment from a warehouse in Poland, with the software to follow every order: receiving and storage, pick and pack, shipping, returns handling, import and customs help, guidance to open a company and your own .pl shop in Poland, and "We sell for you": we sell your goods on our own channels when you have no seller account. Pricing on request.',
       hasOfferCatalog: {
         '@type': 'OfferCatalog', name: '2ACE services (pricing on request)',
         itemListElement: [
           offer('Warehousing', 'Receiving, put-away and storage of your goods in a warehouse in Poland, with a live stock count.'),
           offer('E-commerce fulfillment', 'Pick, pack and same-day dispatch.'),
           offer('Returns handling', 'Returned goods inspected, graded and restocked within 48 hours.'),
-          offer('.pl storefront', 'A designed and hosted .pl online shop, domain included.'),
+          offer('We sell for you', 'We sell your goods on our own channels in Poland (2acetech.pl, Allegro next), with no company, shop or seller account of your own.'),
+          offer('Guidance to sell on your own', 'Step-by-step guidance on opening a company in Poland, getting a PESEL and setting up your own .pl shop.'),
           ...(MARKET_ENABLED ? [{ '@type': 'Offer', itemOffered: { '@type': 'Service', name: '2ACE Market', description: 'Sell on the 2ACE marketplace with no setup or monthly fee. A commission of 3.6% to 9.2% applies by category, only when something sells.' } }] : []),
           { '@type': 'Offer', itemOffered: { '@type': 'Service', name: 'Import and customs', description: 'Freight and customs clearance into Poland, quoted per shipment.' } },
         ],
@@ -87,8 +88,8 @@ const LLMS_ON_REQUEST = `# 2ACE
 - Returns handling: returned goods inspected, graded and restocked within 48 hours, with photos of what is rejected.
 - Import and customs: freight and customs clearance into Poland, quoted per shipment.
 - Warehouse software: one dashboard for stock, inbound deliveries, orders, returns and shipping labels.
-- .pl storefront: a designed and hosted Polish online shop connected to your stock.
-- Company set-up and compliance in Poland (company, VAT, EORI, packaging EPR, KSeF e-invoicing): quoted per case.
+- We sell for you: no seller account needed. We sell your goods on our own channels in Poland (our shop 2acetech.pl today, Allegro next) and pay you monthly. See ${SITE}/pricing.
+- Guidance to sell on your own: how to open a company in Poland, get a PESEL and trusted profile, and set up your own .pl shop; then we fulfill your orders. Quoted per case.
 - Included: support in Chinese, Polish and English, photo reports on damaged goods.
 - Pricing: on request, in writing, excluding VAT. Ask at ${SITE}/quote or hello@2ace.pl, or book a call.
 
