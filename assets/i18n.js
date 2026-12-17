@@ -201,13 +201,24 @@
     + '[data-lang-switch] .ace-lang{margin-left:0}.ace-lang option{color:#0B0C0E;background:#fff}.ace-lang-float{position:fixed;right:12px;bottom:12px;z-index:50;margin:0;background:#F5F4F1;color:#0B0C0E}'
     + 'html.ace-i18n-wait body{visibility:hidden}';
 
-  // Arabic: the right-to-left stylesheet and an Arabic typeface, loaded with the page (not by the catalogue).
+  // Chinese: Noto Sans SC (PingFang SC on Apple devices first), after IBM Plex Sans so Latin letters and numbers keep the site's look.
+  // Letter-spacing is removed: the spaced uppercase labels look broken in Chinese.
+  function zhAssets() {
+    var h = document.head || document.documentElement;
+    var f = document.createElement('link'); f.rel = 'stylesheet'; f.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap'; h.appendChild(f);
+    var s = document.createElement('style');
+    s.textContent = 'html[lang^="zh"] body,html[lang^="zh"] body *{font-family:"IBM Plex Sans","PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif!important;letter-spacing:0!important}'
+      + 'html[lang^="zh"] h1,html[lang^="zh"] h2,html[lang^="zh"] h3{font-weight:700!important;line-height:1.2!important;max-width:none!important}';
+    h.appendChild(s);
+  }
+
+  // Arabic: the right-to-left stylesheet and an Arabic typeface (IBM Plex Sans Arabic, the Arabic sister of the site's IBM Plex Sans), loaded with the page.
   var rtlReady = Promise.resolve();
   function rtlAssets() {
     var h = document.head || document.documentElement;
     var a = document.createElement('link'); a.rel = 'stylesheet'; a.href = '/assets/css/rtl.css'; h.appendChild(a);
     rtlReady = new Promise(function (res) { a.onload = a.onerror = res; setTimeout(res, 3000); });
-    var f = document.createElement('link'); f.rel = 'stylesheet'; f.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap'; h.appendChild(f);
+    var f = document.createElement('link'); f.rel = 'stylesheet'; f.href = 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap'; h.appendChild(f);
   }
 
   var ready, observer = null;
@@ -234,6 +245,7 @@
     var root = document.documentElement;
     root.lang = lang === 'zh' ? 'zh-Hans' : lang;
     if (lang === 'ar') { root.dir = 'rtl'; rtlAssets(); }
+    if (lang === 'zh') zhAssets();
     root.classList.add('ace-i18n-wait');
     var reveal = function () { root.classList.remove('ace-i18n-wait'); };
     var timer = setTimeout(reveal, 4000);   // a slow or failed download shows the English page rather than nothing

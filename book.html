@@ -12,8 +12,8 @@
 <style>
   :root { --ink: #0B0C0E; --paper: #F5F4F1; --amber: #E39A2B; --line: rgba(11,12,14,.14); --err: #B3392C; --ok: #2F7D55; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.6 "IBM Plex Sans", "Noto Sans SC", "Noto Sans Arabic", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
-  html[lang="ar"] body { font-family: "Noto Sans Arabic", "IBM Plex Sans", system-ui, sans-serif; } html[lang="zh"] body { font-family: "Noto Sans SC", "IBM Plex Sans", system-ui, sans-serif; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.6 "IBM Plex Sans", "Noto Sans SC", "IBM Plex Sans Arabic", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  html[lang="ar"] body { font-family: "IBM Plex Sans Arabic", "IBM Plex Sans", system-ui, sans-serif; } html[lang="zh"] body { font-family: "Noto Sans SC", "IBM Plex Sans", system-ui, sans-serif; }
   .top { max-width: 820px; margin: 0 auto; padding: 20px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
   .mark { font-family: Archivo, sans-serif; font-variation-settings: 'wdth' 118; font-weight: 800; font-size: 24px; letter-spacing: .02em; color: var(--ink); text-decoration: none; }
   .top nav { display: flex; gap: 6px; } .top nav.site { gap: 0; flex-wrap: wrap; flex: 1; justify-content: center; } .top nav.site a { font-size: 13.5px; color: rgba(11,12,14,.72); text-decoration: none; padding: 6px 8px; white-space: nowrap; } .top nav.langs { gap: 4px; } .top nav.langs .lang { font-size: 13px; padding: 5px 11px; } .top nav.site a:hover { color: var(--ink); } .top nav.site a.on { color: var(--ink); font-weight: 600; }
@@ -21,9 +21,9 @@
   .lang { font: inherit; font-size: 14px; background: transparent; color: rgba(11,12,14,.75); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
   .lang.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
   main { max-width: 820px; margin: 0 auto; padding: 8px 18px 64px; }
-  h1 { font-family: Archivo, "Noto Sans SC", "Noto Sans Arabic", sans-serif; font-variation-settings: 'wdth' 108; font-weight: 800; font-size: clamp(30px, 5.4vw, 48px); line-height: 1.08; letter-spacing: -.02em; margin: 10px 0 10px; }
+  h1 { font-family: Archivo, "Noto Sans SC", "IBM Plex Sans Arabic", sans-serif; font-variation-settings: 'wdth' 108; font-weight: 800; font-size: clamp(30px, 5.4vw, 48px); line-height: 1.08; letter-spacing: -.02em; margin: 10px 0 10px; }
   html[lang="ar"] h1, html[lang="zh"] h1 { letter-spacing: 0; line-height: 1.25; }
-  h2 { font-family: Archivo, "Noto Sans SC", "Noto Sans Arabic", sans-serif; font-weight: 800; font-size: 20px; margin: 0 0 10px; }
+  h2 { font-family: Archivo, "Noto Sans SC", "IBM Plex Sans Arabic", sans-serif; font-weight: 800; font-size: 20px; margin: 0 0 10px; }
   .lead { font-size: 19px; color: rgba(11,12,14,.82); max-width: 38em; margin: 0 0 12px; }
   .muted { color: rgba(11,12,14,.6); } .small { font-size: 14px; }
   .badge { display: inline-block; background: rgba(47,125,85,.12); color: var(--ok); font-weight: 600; font-size: 14px; border-radius: 999px; padding: 4px 14px; margin: 0 0 8px; }
