@@ -56,6 +56,7 @@ const orgOf = async (u) => (await one(`select org_id from public.members where u
 const orgA = await orgOf(ua), orgB = await orgOf(ub), orgC = await orgOf(uc);
 await db.query(`update public.organizations set status='active'`);
 const call = (u, aal, sql, p) => run(u, aal, sql, p);
+const tiers = (s) => JSON.stringify([{ size_class: 'XS', max_weight_g: 500, max_side_cm: 35, handling_net: 3.5, return_net: 3.9 }, { size_class: 'S', max_weight_g: 1000, max_side_cm: 40, handling_net: s, return_net: 3.9 }, { size_class: 'M', max_weight_g: 5000, max_side_cm: 60, handling_net: 7.5, return_net: 3.9 }, { size_class: 'L', max_weight_g: 10000, max_side_cm: 80, handling_net: 10.5, return_net: 3.9 }]);
 const tariff = async () => (await asAnon(`select public.storage_tariff() t`)).rows[0].t;
 const reserve = (org, starts, m3 = 10, monthly = 300) => one(`select public.admin_set_storage_reservation($1, '[{"length":40,"width":30,"height":30,"quantity":10}]'::jsonb, 10, 2, $2, $3, $3, $4::date, null, null) id`, [org, m3, monthly, starts]);
 const res = async (org) => (await one(`select free_until::text, free_max_m3 from public.storage_reservations where org_id=$1 and status='active'`, [org]))[0];
@@ -103,6 +104,14 @@ ok('an ended sale is not shown even before the clean-up runs', Number((await tar
 const c2 = await call(wh, 'aal2', `select public.add_service_charge($1, 'pick_s', 1) r`, [orgA]);
 ok('charging after the sale ended uses the normal price again', !c2.err && Number(c2.rows[0].r.net) === 6 && (await sp('pick_s')).regular_net === null, c2.err || JSON.stringify(c2.rows[0].r));
 ok('the handling tariff is back on the normal price', Number((await one(`select handling_net from public.handling_tiers where size_class='S'`))[0].handling_net) === 6);
+const all = await call(admin, 'aal2', `select public.set_price_list($1::jsonb)`, [rows([{ key: 'pick_extra_item', price: 0.6, sale: 0.4 }, { key: 'pick_xs', price: 4.2, sale: 3.5 }, { key: 'return_basic', price: 4.5, sale: 3.9 }, { key: 'relabel_unit', price: 0.7, sale: 0.5 }])]);
+ok('a sale on every kind of add-on saves (extra item, a pick class, returns, relabelling)', !all.err, all.err);
+ok('the extra-item sale price is what is charged', (await sp('pick_extra_item')).net === 0.4 && (await sp('pick_extra_item')).regular_net === 0.6);
+ok('the tariff extra-parcel fee follows the sale', Number((await one(`select value from public.billing_rates where key='handling_extra_parcel'`))[0].value) === 0.4);
+const tsave = await run(admin, 'aal2', `select public.set_handling_tiers($1::jsonb, '{"handling_extra_parcel":0.4,"return_extra_parcel":0.9}'::jsonb)`, [tiers(5.5)]);
+ok('saving the handling tariff during a sale works and keeps the sale', !tsave.err && (await sp('pick_extra_item')).net === 0.4 && (await sp('pick_extra_item')).regular_net === 0.6, tsave.err);
+const tsave2 = await run(admin, 'aal2', `select public.set_handling_tiers($1::jsonb, '{"handling_extra_parcel":0.8,"return_extra_parcel":0.9}'::jsonb)`, [tiers(5.5)]);
+ok('a tariff price at or above the normal price ends that sale', !tsave2.err && (await sp('pick_extra_item')).net === 0.8 && (await sp('pick_extra_item')).regular_net === null, tsave2.err);
 ok('the clean-up cannot be called from outside', !!(await call(admin, 'aal2', `select public.wms_end_expired_sales()`)).err);
 await db.exec('rollback');
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
