@@ -22,12 +22,12 @@ async function api(action, payload) {
 
 const WH_READ = [['approvals', 'Approvals'], ['listings', 'Listings'], ['orders', 'Orders'], ['returns', 'Returns'], ['inbound', 'Inbound'], ['stock', 'Stock'], ['products', 'Products'], ['discrepancies', 'Discrepancies']];
 const NAV = {
-  admin: [['', 'Overview'], ['customers', 'Customers'], ['requests', 'Requests'], ['appointments', 'Appointments'], ...WH_READ, ['locations', 'Locations'], ['finance', 'Finance'], ['billing', 'Billing'], ['shipping', 'Shipping'], ['bridge', 'Shop link'], ['staff', 'Staff'], ['audit', 'Audit log'], ['help', 'Help'], ['/scan', 'Scan app ↗']],
-  support: [['', 'Overview'], ['customers', 'Customers'], ['requests', 'Requests'], ['appointments', 'Appointments'], ...WH_READ, ['finance', 'Finance'], ['audit', 'Audit log'], ['help', 'Help']],
+  admin: [['', 'Overview'], ['customers', 'Customers'], ['requests', 'Requests'], ['appointments', 'Appointments'], ['sell', 'Sell for you'], ...WH_READ, ['locations', 'Locations'], ['finance', 'Finance'], ['billing', 'Billing'], ['shipping', 'Shipping'], ['bridge', 'Shop link'], ['staff', 'Staff'], ['audit', 'Audit log'], ['help', 'Help'], ['/scan', 'Scan app ↗']],
+  support: [['', 'Overview'], ['customers', 'Customers'], ['requests', 'Requests'], ['appointments', 'Appointments'], ['sell', 'Sell for you'], ...WH_READ, ['finance', 'Finance'], ['audit', 'Audit log'], ['help', 'Help']],
   warehouse: [['', 'Overview'], ...WH_READ, ['locations', 'Locations'], ['help', 'Help'], ['/scan', 'Scan app ↗']],
 };
 // Menu headings (only a visual grouping; the links themselves are unchanged).
-const GROUP = { customers: 'Customers', requests: 'Customers', appointments: 'Customers', approvals: 'Warehouse', listings: 'Warehouse', orders: 'Warehouse', returns: 'Warehouse', inbound: 'Warehouse', stock: 'Warehouse', products: 'Warehouse', discrepancies: 'Warehouse', locations: 'Warehouse',
+const GROUP = { customers: 'Customers', requests: 'Customers', appointments: 'Customers', sell: 'Customers', approvals: 'Warehouse', listings: 'Warehouse', orders: 'Warehouse', returns: 'Warehouse', inbound: 'Warehouse', stock: 'Warehouse', products: 'Warehouse', discrepancies: 'Warehouse', locations: 'Warehouse',
   finance: 'Money', billing: 'Money', shipping: 'Settings', bridge: 'Settings', staff: 'Settings', audit: 'Settings', help: 'More', '/scan': 'More' };
 const menuItems = (role) => { const out = []; let last = ''; for (const [r, label] of NAV[role]) { const g = GROUP[r] || ''; if (g && g !== last) out.push(el('div', { class: 'grp', role: 'presentation', text: g })); if (g) last = g; out.push(el('a', { href: r.startsWith('/') ? r : '#' + r, 'data-route': r, text: label })); } return out; };
 const screen = (children) => clear(app).append(el('div', { class: 'center' }, el('div', { class: 'auth-card' }, el('span', { class: 'logomark dark', role: 'img', 'aria-label': '2ACE' }), children)));
@@ -127,6 +127,7 @@ async function start() {
   // Refreshed on every page change, every 30 seconds and whenever the tab comes back to the front.
   const DOTS = {
     approvals: ['change_requests', (q) => q.eq('status', 'pending')],
+    sell: ['base_order_issues', (q) => q.is('resolved_at', null), 'waiting', 'base_order_id'],
     listings: ['product_listings', (q) => q.or('status.eq.submitted,shop_edited_at.not.is.null')],
     requests: ['requests', (q) => q.eq('status', 'new')],
     discrepancies: ['discrepancies', (q) => q.eq('status', 'open')],
@@ -147,7 +148,7 @@ async function start() {
     await Promise.all([...nav.querySelectorAll('a')].map(async (a) => {
       const d = DOTS[a.dataset.route]; if (!d) return;
       try {
-        const { count, error } = await d[1](sb.from(d[0]).select('id', { count: 'exact', head: true }), seenAt(a.dataset.route)); if (error) return;
+        const { count, error } = await d[1](sb.from(d[0]).select(d[3] || 'id', { count: 'exact', head: true }), seenAt(a.dataset.route)); if (error) return;
         let b = a.querySelector('.dot'); if (!count) { if (b) b.remove(); return; }
         if (!b) { b = el('span', { class: 'dot' }); a.append(b); }
         b.textContent = count > 99 ? '99+' : String(count); b.setAttribute('aria-label', count + (d[2] === 'new' ? ' new' : ' waiting'));

@@ -14,6 +14,7 @@ import { buyLabel, ShipError } from '../_shared/shipBuy.ts';
 import { calculateStorage, settingsFromRow, cleanCartons } from '../_shared/storagePricing.ts';
 import { runBilling, validPeriod, type RunDeps } from '../_shared/billingRun.ts';
 import { autoLabel } from '../_shared/autoLabel.ts';
+import { allegroLabel, baseClient, type AllegroLabel, type BaseCall } from '../_shared/base.ts';
 import { buildPackage, parseQuotes, markupFor, customerNet, customerGross, spendCheck, settingNum, carriersFrom, warsawDayStart, extractTracking, DEFAULT_MARKUP_PERCENT, DEFAULT_MAX_LABEL_PLN, DEFAULT_DAILY_CAP_PLN, type OrderShip, type ParcelRow } from '../_shared/shipping.ts';
 
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY')!);
@@ -31,6 +32,13 @@ const tokenStore: TokenStore = {
   async set(key, t) { const { error } = await admin.from('shipping_tokens').upsert({ key, access_token: t.access_token, refresh_token: t.refresh_token ?? null, expires_at: t.expires_at, updated_at: new Date().toISOString() }); if (error) console.error('token cache', error.message); },
 };
 class Bad extends Error { constructor(m: string, public status = 400) { super(m); } }
+// Base.com: the token is a Supabase secret the owner sets; it never reaches the browser.
+function baseCall(): BaseCall {
+  const t = Deno.env.get('BASE_API_TOKEN');
+  if (!t) throw new Bad('BASE_API_TOKEN is not set in the Supabase secrets');
+  const call = baseClient(t);
+  return async (m, p) => { try { return await call(m, p); } catch (e) { throw new Bad((e as Error).message, 502); } };
+}
 
 // Who to email about an organization: its owner.
 async function ownerOf(orgId: string) {
@@ -112,6 +120,66 @@ async function buyService(s: StaffCtx, orderId: unknown, serviceId: number, conf
 
 const actions: Record<string, { roles?: StaffRole[]; run: (s: StaffCtx, b: Record<string, unknown>) => Promise<unknown> }> = {
   me: { run: async (s) => ({ id: s.user.id, role: s.role, email: s.user.email }) },
+
+  // ---------- Base.com / Allegro (decision D25) ----------
+  // Admin: reads the catalogs, price groups, stock keys, couriers and order statuses from Base, so the settings are picked, never typed.
+  'base.lookup': { roles: ['admin'], run: async (s) => {
+    const call = baseCall();
+    const inv = ((await call('getInventories', {})).inventories ?? []) as Record<string, unknown>[];
+    const [pg, wh, cour, st] = await Promise.all([
+      call('getInventoryPriceGroups', {}), call('getInventoryWarehouses', {}), call('getCouriersList', {}), call('getOrderStatusList', {})]);
+    let accounts: Record<string, unknown>[] = [];
+    const { data: cfg } = await admin.from('base_settings').select('courier_code').eq('id', true).maybeSingle();
+    if (cfg?.courier_code) { try { accounts = ((await call('getCourierAccounts', { courier_code: cfg.courier_code })).accounts ?? []) as Record<string, unknown>[]; } catch { /* not every courier has accounts */ } }
+    await audit(s, 'base.lookup', 'base_settings', 'base', null, null, { inventories: inv.length });
+    return { inventories: inv, price_groups: pg.price_groups ?? [], warehouses: wh.warehouses ?? [], couriers: cour.couriers ?? [], statuses: st.statuses ?? [], courier_accounts: accounts };
+  } },
+
+  // Warehouse: the Allegro label for a packed Allegro order. Repeat-safe: Base keeps the shipment, so a second press fetches the same label.
+  // An Allegro order with goods of two sellers is two warehouse orders: the same label goes on both, and they are packed as one parcel.
+  'base.label': { roles: ['admin', 'warehouse'], run: async (s, b) => {
+    if (!isUuid(b.order_id)) throw new Bad('Invalid order');
+    const { data: o } = await admin.from('orders').select('id, org_id, ref, status, sales_channel, base_order_id').eq('id', b.order_id).maybeSingle();
+    if (!o) throw new Bad('Order not found', 404);
+    if (o.sales_channel !== 'allegro' || !o.base_order_id) throw new Bad('This is not an Allegro order');
+    if (['shipped', 'cancelled'].includes(o.status)) throw new Bad(`This order is ${o.status}`);
+    const { data: cfg } = await admin.from('base_settings').select('courier_code, courier_account_id').eq('id', true).maybeSingle();
+    const { data: parts } = await admin.from('orders').select('id, org_id, ref, status').eq('base_order_id', o.base_order_id).not('status', 'in', '(shipped,cancelled)');
+    const ids = (parts ?? []).map((p) => p.id as string);
+    const { data: pc } = await admin.from('parcels').select('weight_g').in('order_id', ids);
+    const kg = (pc ?? []).reduce((t, p) => t + Number(p.weight_g ?? 0), 0) / 1000 || 1;
+    let lbl: AllegroLabel;
+    try { lbl = await allegroLabel(baseCall(), Number(o.base_order_id), { courier_code: cfg?.courier_code ?? null, courier_account_id: cfg?.courier_account_id ?? null }, kg); }
+    catch (e) { throw new Bad((e as Error).message, 502); }
+    for (const p of parts ?? []) {
+      const path = `${p.org_id}/${p.id}/${crypto.randomUUID()}.pdf`;
+      const up = await admin.storage.from('labels').upload(path, lbl.bytes, { contentType: 'application/pdf' });
+      if (up.error) throw new Bad('The label could not be stored: ' + up.error.message, 500);
+      const { data, error } = await admin.rpc('attach_base_label', { p_order: p.id, p_path: path, p_tracking: lbl.tracking, p_courier: lbl.courier, p_package_id: lbl.package_id, p_actor: s.user.id, p_role: s.role });
+      if (error) { await admin.storage.from('labels').remove([path]); throw new Bad(error.message); }
+      const old = (data as { replaced_path?: string | null } | null)?.replaced_path;
+      if (old && old !== path) await admin.storage.from('labels').remove([old]);
+    }
+    return { ok: true, tracking: lbl.tracking, courier: lbl.courier, orders: (parts ?? []).map((p) => p.ref) };
+  } },
+
+  // Admin or support: an Allegro order that was held (unknown AIN, price not approved...) is tried again after the cause is fixed,
+  // or closed when it is handled by hand. Nothing is imported half: the import either makes the whole order or holds it again.
+  'base.issue': { roles: ['admin', 'support'], run: async (s, b) => {
+    const id = Number(b.base_order_id);
+    if (!Number.isInteger(id) || id <= 0) throw new Bad('Invalid order');
+    const { data: it } = await admin.from('base_order_issues').select('payload, resolved_at').eq('base_order_id', id).maybeSingle();
+    if (!it) throw new Bad('Not found', 404);
+    if (b.op === 'close') {
+      await admin.from('base_order_issues').update({ resolved_at: new Date().toISOString() }).eq('base_order_id', id);
+      await audit(s, 'base.issue_closed', 'base_order_issues', String(id), null, null, { reason: text(b.reason, 300) });
+      return { ok: true, closed: true };
+    }
+    const { data, error } = await admin.rpc('base_import_order', { p: it.payload });
+    if (error) throw new Bad(error.message);
+    await audit(s, 'base.issue_retry', 'base_order_issues', String(id), null, null, data as Record<string, unknown>);
+    return data;
+  } },
 
   // ---------- shipping connection (Furgonetka) ----------
   // Admin only. Logs in, reads the balance and the carrier services. Free: nothing is bought. Always answers with ok true/false so the screen can explain.

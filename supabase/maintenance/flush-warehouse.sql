@@ -3,7 +3,8 @@
 --
 -- DELETED   products, barcodes, listings (and AI usage), shop connections, delivery notices and boxes, receipts, discrepancies,
 --           stock and the whole stock history, locations and their assignments, orders (lines, pick/pack, parcels, shipments,
---           labels, shipping charges, shop refunds), closed-month statements, returns, customer approvals and change requests.
+--           labels, shipping charges, shop refunds), closed-month statements, returns, customer approvals and change requests,
+--           "We sell for you" price terms, and the Base.com product links and held Allegro orders.
 -- KEPT      customer accounts (organizations, members, profiles), staff, prices and settings,
 --           carrier connections, leads, appointments, requests, and the audit log.
 -- Photos and label files in storage are NOT touched by SQL; they are removed afterwards through the Storage API.
@@ -31,7 +32,8 @@ truncate table
   public.change_requests, public.customer_approvals,
   public.stock_levels, public.stock_movements,
   public.location_assignments, public.locations,
-  public.product_listings, public.listing_ai_usage, public.product_barcodes, public.products,
+  public.product_listings, public.listing_ai_usage, public.product_barcodes,
+  public.sell_terms, public.base_products, public.base_order_issues, public.products,
   public.bridge_connections;
 
 alter table public.stock_movements enable trigger stock_movements_no_update;

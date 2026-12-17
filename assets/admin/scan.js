@@ -112,6 +112,17 @@ async function autoLabel(orderId) {
   } catch { return { text: '. No label created automatically (no connection). Create it from the admin panel.', bad: true, labelBought: false }; }
 }
 
+// Allegro orders (We sell for you) do not get a bought label: the label comes from Base.com, which tells Allegro the tracking number.
+async function allegroLabel(orderId) {
+  try {
+    const { data } = await sb.auth.getSession();
+    const r = await fetch(SUPABASE_URL + '/functions/v1/admin-api', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: ANON, Authorization: 'Bearer ' + data.session.access_token }, body: JSON.stringify({ action: 'base.label', order_id: orderId }) });
+    const out = await r.json().catch(() => ({}));
+    if (!r.ok) return { text: '. No Allegro label yet: ' + (out.error || 'something went wrong') + '. Get it from the order in the admin panel.', bad: true, labelBought: false };
+    return { text: '. Allegro label ready' + (out.tracking && out.tracking.length ? ', tracking ' + out.tracking.join(', ') : '') + (out.orders && out.orders.length > 1 ? '. Same parcel as ' + out.orders.join(', ') : '') + '. Print it from the admin panel.', bad: false, labelBought: true };
+  } catch { return { text: '. No Allegro label yet (no connection). Get it from the order in the admin panel.', bad: true, labelBought: false }; }
+}
+
 async function notify(bookingId) {
   try {
     const { data } = await sb.auth.getSession();
@@ -437,7 +448,7 @@ async function packList() {
 }
 async function packOrder(id, counts = {}, parcels = [{ kg: '', l: '', w: '', h: '' }]) {
   const [{ data: o }, { data: ln }] = await Promise.all([
-    sb.from('orders').select('id, org_id, ref, status, ship_name, ship_line1, ship_postal, ship_city, ship_country').eq('id', id).maybeSingle(),
+    sb.from('orders').select('id, org_id, ref, status, ship_name, ship_line1, ship_postal, ship_city, ship_country, sales_channel, ship_point_id, ship_point_name, ship_method').eq('id', id).maybeSingle(),
     sb.from('allocations').select('product_id, qty, status, products(sku, name, internal_code)').eq('order_id', id).eq('status', 'picked'),
   ]);
   if (!o) return packList();
@@ -448,7 +459,9 @@ async function packOrder(id, counts = {}, parcels = [{ kg: '', l: '', w: '', h: 
   const again = (c = counts, p = parcels) => packOrder(id, c, p);
   const checklist = el('div', { class: 'list' }, lines.map((l) => el('div', { class: 'row static' + (got(l) >= l.qty ? ' done' : '') }, el('b', { text: l.products.sku }), el('span', { text: l.products.name }), el('small', { text: got(l) + ' / ' + l.qty + ' scanned' }),
     got(l) < l.qty && el('button', { class: 'btn ghost tiny', text: 'Label missing? Print AIN label', onclick: () => { if (!printUnitLabels(l.products.internal_code, l.products.sku, l.products.name, 1)) say('Allow pop-ups to print the label', true); else say('Stick the new AIN label on the piece, then scan it.'); } }))));
-  const to = el('div', { class: 'card' }, el('small', { class: 'muted', text: 'Ship to' }), el('b', { text: o.ship_name }), el('div', { text: o.ship_line1 + ', ' + o.ship_postal + ' ' + o.ship_city + ' ' + o.ship_country }));
+  const to = el('div', { class: 'card' }, el('small', { class: 'muted', text: 'Ship to' }), el('b', { text: o.ship_name }), el('div', { text: o.ship_line1 + ', ' + o.ship_postal + ' ' + o.ship_city + ' ' + o.ship_country }),
+    o.sales_channel === 'allegro' && el('small', { class: 'muted', text: 'Allegro order' + (o.ship_method ? ' · ' + o.ship_method : '') }),
+    o.ship_point_id && el('b', { text: 'Pickup point: ' + (o.ship_point_name || o.ship_point_id) + (o.ship_point_name && !o.ship_point_name.includes(o.ship_point_id) ? ' (' + o.ship_point_id + ')' : '') }));
   if (!allIn) {
     const onCode = (code) => { const c = norm(code); const l = lines.find((x) => x.products.internal_code === c); if (!l) return say(AIN_RE.test(c) ? c + ' is not in this order. Keep it out of the parcel.' : NOT_AIN, true); if (got(l) >= l.qty) return say('You already scanned all ' + l.qty + ' of ' + l.products.sku, true); say(l.products.sku + ' ' + (got(l) + 1) + ' / ' + l.qty); again({ ...counts, [l.product_id]: got(l) + 1 }); };
     return shell(o.ref, packList, to, el('p', { class: 'hint', text: 'Scan the AIN label on every piece going in the parcel' }), scanInput(onCode, 'Scan an AIN label', { keep: true }), checklist);
@@ -480,7 +493,7 @@ async function packOrder(id, counts = {}, parcels = [{ kg: '', l: '', w: '', h: 
       if (packPick && packPick.id === id) { try { await rpc('set_pack_service', { p_order: id, p_choice: packPick.cls.toLowerCase(), p_heavy: !!packPick.heavy }); } catch (e) { say('Packed, but the price could not be set: ' + e.message, true); } }
       const packed = o.ref + ' packed in ' + r.parcels + ' parcel' + (r.parcels === 1 ? '' : 's');
       say(packed + '. Creating the label…');
-      const a = await autoLabel(id);
+      const a = o.sales_channel === 'allegro' ? await allegroLabel(id) : await autoLabel(id);
       say(packed + a.text, a.bad);
       await packList();
       const main = app.querySelector('main');

@@ -372,3 +372,6 @@ verify_jwt = false
 
 [functions.listing-ai]
 verify_jwt = true
+
+[functions.base-sync]
+verify_jwt = false
