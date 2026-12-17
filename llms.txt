@@ -8,8 +8,8 @@
 - Returns handling: returned goods inspected, graded and restocked within 48 hours, with photos of what is rejected.
 - Import and customs: freight and customs clearance into Poland, quoted per shipment.
 - Warehouse software: one dashboard for stock, inbound deliveries, orders, returns and shipping labels.
-- .pl storefront: a designed and hosted Polish online shop connected to your stock.
-- Company set-up and compliance in Poland (company, VAT, EORI, packaging EPR, KSeF e-invoicing): quoted per case.
+- We sell for you: no seller account needed. We sell your goods on our own channels in Poland (our shop 2acetech.pl today, Allegro next) and pay you monthly. See https://2ace.pl/pricing.
+- Guidance to sell on your own: how to open a company in Poland, get a PESEL and trusted profile, and set up your own .pl shop; then we fulfill your orders. Quoted per case.
 - Included: support in Chinese, Polish and English, photo reports on damaged goods.
 - Pricing: on request, in writing, excluding VAT. Ask at https://2ace.pl/quote or hello@2ace.pl, or book a call.
 
