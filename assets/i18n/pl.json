@@ -464,7 +464,6 @@
  "Fulfilment and returns are charged <0>per use</0>, as agreed in your quote. There is no fixed monthly fee for them unless we agree one in writing.": "Realizacja zamówień i zwroty są rozliczane <0>za użycie</0>, zgodnie z Twoją wyceną. Nie ma za nie stałej opłaty miesięcznej, chyba że uzgodnimy ją na piśmie.",
  "Full name": "Imię i nazwisko",
  "Germany": "Niemcy",
- "Get pricing": "Zapytaj o cenę",
  "Get pricing for your products.": "Poznaj ceny dla swoich produktów.",
  "Get your PESEL at a municipal office.": "Uzyskaj PESEL w urzędzie gminy.",
  "Give colleagues their own access. For now ask us from the Contact button.": "Daj współpracownikom własny dostęp. Na razie poproś nas o to przyciskiem Kontakt.",
@@ -1348,5 +1347,6 @@
  "{price} per order": "{price} za zamówienie",
  "{price} per return": "{price} za zwrot",
  "{price} per unit": "{price} za sztukę",
- "{units} units a month: {amount} for you, before storage.": "{units} szt. miesięcznie: {amount} dla Ciebie, przed kosztami składowania."
+ "{units} units a month: {amount} for you, before storage.": "{units} szt. miesięcznie: {amount} dla Ciebie, przed kosztami składowania.",
+ "▶ Watch a demo": "▶ Zobacz demo"
 }

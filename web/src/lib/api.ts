@@ -2,6 +2,7 @@ import { config } from './config';
 import { MSG } from './messages';
 import { freshSession, loginUrl } from './session';
 import { leave } from './nav';
+import { DEMO_READONLY, demoFn, demoPhotoUrls, demoRest, demoRpc, isDemo } from './demo';
 
 // Every call goes straight to Supabase with the person's own token: reads are filtered by row-level security in the database,
 // writes are database functions or Edge Functions that check who is calling.
@@ -26,6 +27,7 @@ const readJson = (r: Response) => r.json().catch(() => ({}));
 
 // GET /rest/v1/<path>, e.g. "orders?select=id,ref&order=created_at.desc".
 export async function rest<T>(path: string): Promise<T> {
+  if (isDemo()) return demoRest(path) as T;
   const r = await fetch(config().supabaseUrl + '/rest/v1/' + path, { headers: await authHeaders() });
   if (!r.ok) throw new ApiError(MSG.load, r.status);
   return r.json() as Promise<T>;
@@ -33,6 +35,7 @@ export async function rest<T>(path: string): Promise<T> {
 
 // POST /rest/v1/rpc/<fn>: a database function. Its own message is shown when it refuses.
 export async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+  if (isDemo()) { const d = demoRpc(fn, args); if (d === undefined) throw new ApiError(DEMO_READONLY, 403); return d as T; }
   const r = await fetch(config().supabaseUrl + '/rest/v1/rpc/' + fn, { method: 'POST', headers: await authHeaders(), body: JSON.stringify(args) });
   const out = await readJson(r);
   if (!r.ok) throw new ApiError(out.message || MSG.save, r.status, out);
@@ -51,6 +54,7 @@ export type FnResult<T> = { ok: boolean; status: number; data: T & { error?: str
 
 // POST /functions/v1/<name>. Returns the status and body as they are, so each screen can word its own errors.
 export async function callFn<T = Record<string, unknown>>(name: string, body: unknown, opts: { auth?: boolean } = {}): Promise<FnResult<T>> {
+  if (isDemo()) { const d = demoFn(name); return d === undefined ? { ok: false, status: 403, data: { error: DEMO_READONLY } as T & { error?: string } } : { ok: true, status: 200, data: d as T & { error?: string } }; }
   const c = config();
   const headers = opts.auth === false ? { apikey: c.supabaseAnonKey, 'Content-Type': 'application/json' } : await authHeaders();
   const r = await fetch(c.supabaseUrl + '/functions/v1/' + name, { method: 'POST', headers, body: JSON.stringify(body) });
@@ -66,6 +70,7 @@ export async function fn<T = Record<string, unknown>>(name: string, body: unknow
 
 // ---- storage ----
 export async function upload(bucket: string, path: string, body: Blob, type: string): Promise<boolean> {
+  if (isDemo()) throw new ApiError(DEMO_READONLY, 403);
   const h = await authHeaders(false);
   const r = await fetch(config().supabaseUrl + '/storage/v1/object/' + bucket + '/' + path, { method: 'POST', headers: { ...h, 'Content-Type': type, 'x-upsert': 'false' }, body });
   return r.ok;
@@ -75,6 +80,7 @@ export async function upload(bucket: string, path: string, body: Blob, type: str
 export async function signUrls(bucket: string, paths: string[], expiresIn = 3600): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   if (!paths.length) return out;
+  if (isDemo()) return demoPhotoUrls(paths);
   try {
     const base = config().supabaseUrl;
     const r = await fetch(base + '/storage/v1/object/sign/' + bucket, { method: 'POST', headers: await authHeaders(), body: JSON.stringify({ expiresIn, paths }) });
@@ -84,6 +90,7 @@ export async function signUrls(bucket: string, paths: string[], expiresIn = 3600
 }
 
 export async function removeObjects(bucket: string, prefixes: string[]) {
+  if (isDemo()) return;
   try { await fetch(config().supabaseUrl + '/storage/v1/object/' + bucket, { method: 'DELETE', headers: await authHeaders(), body: JSON.stringify({ prefixes }) }); }
   catch { /* the list in the database is already updated */ }
 }

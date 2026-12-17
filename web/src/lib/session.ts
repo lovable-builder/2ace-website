@@ -1,4 +1,5 @@
 import { config } from './config';
+import { DEMO_SESSION, isDemo } from './demo';
 
 // The session is the one /login stores with supabase-js (localStorage, under config.authStorageKey). This app reads it, refreshes
 // it before it expires and writes the refreshed one back in the same shape, so the other pages keep working with it.
@@ -12,6 +13,7 @@ export type Session = {
 };
 
 function read(): Session | null {
+  if (isDemo()) return DEMO_SESSION;   // the demo: a pretend sign-in that never reaches the server (see demo.ts)
   try {
     const t = JSON.parse(localStorage.getItem(config().authStorageKey) || 'null');
     return t && t.access_token && t.user ? (t as Session) : null;
@@ -56,6 +58,7 @@ export async function freshSession(): Promise<Session | null> {
 }
 
 export function signOut() {
+  if (isDemo()) return;
   try { localStorage.removeItem(config().authStorageKey); } catch { /* ignore */ }
 }
 

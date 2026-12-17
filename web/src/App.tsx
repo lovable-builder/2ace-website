@@ -7,6 +7,7 @@ import { ErrorBoundary, ToastProvider } from './ui';
 import { Shell } from './Shell';
 import { Dashboard } from './pages/Dashboard';
 import { leave } from './lib/nav';
+import { startDemo } from './lib/demo';
 
 export function Providers({ children }: { children: ReactNode }) {
   return (
@@ -28,6 +29,7 @@ export function AppRoutes() {
         <Route path="plan/*" element={<Navigate to="/dashboard" replace />} />   {/* old bookmarks: the self-service plan builder no longer exists */}
         <Route path="checkout/*" element={<Navigate to="/dashboard" replace />} />
         <Route path="dashboard/:tab?" element={<SignedIn><Dashboard /></SignedIn>} />
+        <Route path="demo" element={<StartDemo />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
@@ -64,6 +66,13 @@ function Entry() {
     if (q.get('checkout') || q.get('domain') || q.get('tab') || q.get('view') === 'dash') need('/dashboard');
     else nav('/dashboard', { replace: true });
   }, [nav, search]);
+  return null;
+}
+
+// /app/demo: the dashboard with sample data (lib/demo.ts), for the "Watch a demo" links on the site. A full page load,
+// so the account and the data are read again in demo mode.
+function StartDemo() {
+  useEffect(() => { startDemo(); leave.to('/app/dashboard'); }, []);
   return null;
 }
 

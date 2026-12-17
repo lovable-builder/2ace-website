@@ -460,4 +460,10 @@ export const zh: Record<string, string> = {
   "Sold lines without a recorded price: {n}. These are orders sent before prices were shared, or added by hand. They count as units sold, not in the sales amount.": "未记录价格的销售明细：{n}。这些是在共享价格之前发送或手动添加的订单。它们计入售出件数，不计入销售金额。",
   "{n} units were sold without a recorded price, so they are not in the amount.": "{n} 件商品售出时没有记录价格，因此未计入金额。",
   "{n} units, incl. VAT": "{n} 件，含增值税",
+  "Demo": "演示",
+  "Exit demo": "退出演示",
+  "Request pricing": "获取报价",
+  "Book a call": "预约通话",
+  "Everything here is sample data. Look around freely: nothing you do is saved.": "这里的所有内容都是示例数据。请随意浏览：您在这里的任何操作都不会被保存。",
+  "This is a demo with sample data. Nothing is saved. Create an account to do this for real.": "这是使用示例数据的演示，不会保存任何内容。请创建账户以正式操作。",
 };
