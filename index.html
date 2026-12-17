@@ -25,6 +25,9 @@
   ::selection { background: #E39A2B; color: #0B0C0E; }
   #burger { display: none; }
   .welcome { max-width: 26ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* small laptops: the menu links stay on one line each, a little tighter */
+  @media (min-width: 861px) and (max-width: 1200px) { #menu { gap: 14px !important; } #menu .navlink { white-space: nowrap; letter-spacing: 0.06em !important; font-size: 11px !important; } }
+  @media (min-width: 861px) and (max-width: 1000px) { #menu a[href="#coverage"] { display: none; } }
   @media (max-width: 860px) {
     #burger { display: flex; flex-direction: column; justify-content: center; gap: 6px; width: 44px; height: 44px; margin: -10px -10px -10px 0; padding: 0 10px; border: 0; background: none; cursor: pointer; transition: color 320ms ease; -webkit-tap-highlight-color: transparent; }
     #burger span { display: block; height: 2px; background: currentColor; border-radius: 1px; transition: transform 260ms ease, opacity 200ms ease; }
@@ -56,6 +59,7 @@
       <a class="navlink" href="#coverage" style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: #0B0C0E; transition: color 320ms ease;">Coverage</a>
       <a class="navlink" href="/about" style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: #0B0C0E; transition: color 320ms ease;">About</a>
       <a class="navlink" href="/book" style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: #0B0C0E; transition: color 320ms ease;">Book a call</a>
+      <a class="navlink" href="/app/demo" style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: #0B0C0E; transition: color 320ms ease;">▶ Watch a demo</a>
       <a class="navlink" href="/news" style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: #0B0C0E; transition: color 320ms ease;">News</a>
       <span id="welcome" class="navlink welcome" style="display: none; font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.14em; text-transform: none; color: #0B0C0E; transition: color 320ms ease;"></span>
       <a id="authlink" class="navlink" href="/login" style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: #0B0C0E; transition: color 320ms ease;">Log in</a>

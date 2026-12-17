@@ -1,6 +1,6 @@
 // The public booking page: anyone (customer or guest, no account) picks a meeting language, a day and a time, and enters their details.
 // Also the "manage" view opened from the email link (?t=...): see, move or cancel a booking. Everything shown is built with textContent.
-import { I18N, LOCALE, NATIVE } from './i18n.js';
+import { I18N, LOCALE, NATIVE } from './i18n.js?v=3';
 
 const API = window.ACE_CONFIG.supabaseUrl + '/functions/v1/booking';
 const LANGS = ['en', 'pl', 'zh', 'ar'];
@@ -110,7 +110,7 @@ export async function start(root, opts = {}) {
     el('a', { class: 'mark', href: '/', 'aria-label': '2ACE' }, el('img', { src: '/assets/logo-black.png', alt: '2ACE', width: '107', height: '26', style: 'display:block;height:26px;width:auto' })),
     el('nav', { class: 'site', 'aria-label': 'Site' },
       el('a', { href: '/about', text: t().navAbout }), el('a', { href: '/calculator', text: t().navCalc }), el('a', { href: '/book', class: 'on', 'aria-current': 'page', text: t().navBook }),
-      el('a', { href: '/news', text: t().navNews }), el('a', { href: '/quote', text: t().navPricing })));
+      el('a', { href: '/news', text: t().navNews }), el('a', { href: '/pricing', text: t().navPricing })));
   const tzPicker = () => {
     let zones = [S.tz]; try { if (Intl.supportedValuesOf) zones = Intl.supportedValuesOf('timeZone'); } catch { /* old browser */ }
     if (!zones.includes(S.tz)) zones = [S.tz, ...zones];
