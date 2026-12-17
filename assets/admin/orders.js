@@ -78,7 +78,7 @@ async function detail(ctx, root, id) {
     o.address_issue && EDITABLE.includes(o.status) && el('div', { class: 'rule' }, el('b', { text: 'The shop sent this order with delivery details that will not pass a shipping label' }), el('p', { text: o.address_issue }), el('p', { class: 'muted', text: 'Stock is reserved as usual. Fix it with "Edit details" below, or ask the customer to correct it. No label can be bought until it is fixed.' })),
     o.status === 'held' && el('div', { class: 'rule' }, el('b', { text: 'On hold' }), el('p', { text: o.hold_reason || 'Not enough stock.' }), el('p', { class: 'muted', text: 'Nothing is reserved. It reserves itself when stock is put away in a bin, or use "Try to reserve now". If a picker reported a problem, return the picked items from the packing station to the shelf and count the bin first.' })),
     el('div', { class: 'cols' },
-      el('section', { class: 'card' }, el('h2', { text: 'Order' }), kv([['Customer', orgName(orgs, o.org_id)], ['Their reference', o.external_ref], ['Channel', o.channel], ['Created', fmtDate(o.created_at)], ['Reserved', o.allocated_at ? fmtDate(o.allocated_at) : null], ['Notes', o.notes]])),
+      el('section', { class: 'card' }, el('h2', { text: 'Order' }), kv([['Customer', orgName(orgs, o.org_id)], ['Their reference', o.external_ref], ['Channel', o.sales_channel === 'allegro' ? 'Allegro (Base.com order ' + o.base_order_id + ')' : o.channel], o.ship_point_id && ['Pickup point', (o.ship_point_name || '') + ' (' + o.ship_point_id + ')'], o.ship_method && ['Delivery', o.ship_method], ['Created', fmtDate(o.created_at)], ['Reserved', o.allocated_at ? fmtDate(o.allocated_at) : null], ['Notes', o.notes]])),
       shipToCard(ctx, o, (pr && pr.data) || [], (sh.data || []), act, reload)),
     el('section', { class: 'card' }, el('h2', { text: 'Items' }), table([{ label: 'Product', render: (l) => `${l.products.sku} - ${l.products.name}` }, { label: 'Units', render: (l) => String(l.qty) }, { label: 'Reserved at', render: (l) => where(l.id) }], ln.data || [])),
     (pc.data || []).length > 0 && el('section', { class: 'card' }, el('h2', { text: 'Parcels' }), table([{ label: '#', render: (p) => String(p.seq) }, { label: 'Weight', render: (p) => (p.weight_g / 1000).toLocaleString('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 3 }) + ' kg' }, { label: 'Size', render: (p) => `${Number(p.length_cm)} × ${Number(p.width_cm)} × ${Number(p.height_cm)} cm` }, { label: 'Packed', render: (p) => fmtDate(p.packed_at) }], pc.data)),
@@ -139,7 +139,8 @@ function shippingCard(ctx, o, shipments, act, reload, own, root) {
   } });
   // The customer brought their own label (a PDF and/or tracking numbers): we print it and stick it. Nothing is bought.
   if (own) {
-    card.append(kv([['Label', "The customer's own label"], ['Carrier', own.carrier_name], ['Tracking', (own.tracking_numbers || []).join(', ') || 'None given'], ['File', own.storage_path ? (own.filename || 'label.pdf') : 'No file, tracking only'], ['Added', fmtDate(own.created_at)], ['Charged', 'Nothing: 2ACE did not buy it']]));
+    const allegro = o.sales_channel === 'allegro';
+    card.append(kv([['Label', allegro ? 'Allegro label (from Base.com)' : "The customer's own label"], ['Carrier', own.carrier_name], ['Tracking', (own.tracking_numbers || []).join(', ') || 'None given'], ['File', own.storage_path ? (own.filename || 'label.pdf') : 'No file, tracking only'], ['Added', fmtDate(own.created_at)], ['Charged', allegro ? 'Paid through Allegro delivery' : 'Nothing: 2ACE did not buy it']]));
     const row = el('div', { class: 'row' });
     if (own.storage_path) row.append(el('button', { class: 'btn ghost', text: 'Open the PDF to print', onclick: async (e) => {
       const b = e.currentTarget; b.disabled = true;
@@ -177,6 +178,18 @@ function shippingCard(ctx, o, shipments, act, reload, own, root) {
       try { const r = await ctx.api('shipping.recheck', { order_id: o.id }); toast(r.message, r.result === 'pending'); reload(); } catch (err) { toast(err.message, true); b.disabled = false; }
     } })));
     return card;
+  }
+  // Allegro orders (We sell for you): the label comes from Base.com, which also gives Allegro the tracking number. Nothing is bought here.
+  if (o.sales_channel === 'allegro' && !live) {
+    card.append(el('p', { class: 'muted', text: 'Allegro order: the label comes from Base.com (Allegro delivery). Do not buy one here.' }));
+    if (o.status !== 'packed') return card.append(el('p', { class: 'muted', text: 'Get the label once the order is packed.' })), card;
+    if (!act) return card;
+    const getBtn = el('button', { class: 'btn', text: 'Get the Allegro label', onclick: async () => {
+      getBtn.disabled = true;
+      try { const r = await ctx.api('base.label', { order_id: o.id }); toast('Allegro label ready' + (r.tracking && r.tracking.length ? ': ' + r.tracking.join(', ') : '')); await reload(); }
+      catch (e) { toast(e.message, true); getBtn.disabled = false; }
+    } });
+    return card.append(el('div', { class: 'row' }, getBtn)), card;
   }
   if (o.status !== 'packed') { card.append(el('p', { class: 'muted', text: 'A label can be bought once the order is packed.' })); return card; }
   if (last && last.status === 'failed') card.append(el('div', { class: 'note' }, el('b', { text: 'The last attempt failed, nothing was charged' }), el('p', { text: last.error || '' })));

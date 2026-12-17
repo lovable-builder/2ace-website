@@ -38,7 +38,7 @@ ok('wrong code is refused with a message', /did not work/.test(s.app()) && !s.lo
 input.value = '123456'; [...document.querySelectorAll('button')].find((b) => b.textContent === 'Continue').click(); await tick(120);
 ok('right code verifies, refreshes the token and loads the panel', s.log.includes('verify:f1:123456') && s.log.includes('refresh') && /boss@2ace\.pl/.test(s.app()), s.log.join(' > '));
 const navTxt = [...document.querySelectorAll('.side a')].map((a) => a.textContent).join('|');
-ok('admin menu has every section', navTxt === 'Overview|Customers|Requests|Appointments|Approvals|Listings|Orders|Returns|Inbound|Stock|Products|Discrepancies|Locations|Finance|Billing|Shipping|Shop link|Staff|Audit log|Help|Scan app ↗', navTxt);
+ok('admin menu has every section', navTxt === 'Overview|Customers|Requests|Appointments|Sell for you|Approvals|Listings|Orders|Returns|Inbound|Stock|Products|Discrepancies|Locations|Finance|Billing|Shipping|Shop link|Staff|Audit log|Help|Scan app ↗', navTxt);
 ok('the menu is grouped under headings', [...document.querySelectorAll('.side .grp')].map((x) => x.textContent).join('|') === 'Customers|Warehouse|Money|Settings|More');
 { globalThis.__counts = { inbound_bookings: 2, organizations: 1 }; window.dispatchEvent(new window.Event("hashchange")); await tick(80);
   const dot = (label) => [...document.querySelectorAll('.side a')].find((a) => a.firstChild.textContent === label)?.querySelector('.dot')?.textContent;
