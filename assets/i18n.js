@@ -199,7 +199,10 @@
   }
   var css = '.ace-lang{font:inherit;font-size:13px;line-height:1.2;margin-left:14px;padding:4px 6px;border:1px solid rgba(128,128,128,.4);border-radius:4px;background:transparent;color:inherit;cursor:pointer;vertical-align:baseline}'
     + '[data-lang-switch] .ace-lang{margin-left:0}.ace-lang option{color:#0B0C0E;background:#fff}.ace-lang-float{position:fixed;right:12px;bottom:12px;z-index:50;margin:0;background:#F5F4F1;color:#0B0C0E}'
-    + 'html.ace-i18n-wait body{visibility:hidden}';
+    + 'html.ace-i18n-wait body{visibility:hidden}'
+    // phones: the page header's links wrap as whole words onto a second row, and the language menu stays on screen
+    + '@media(max-width:640px){header:has(>nav){flex-wrap:wrap;row-gap:10px}header>nav{display:flex;flex-wrap:wrap;align-items:center;column-gap:14px;row-gap:6px;max-width:100%}'
+    + 'header>nav>a{white-space:nowrap;margin-left:0!important}header>nav>.ace-lang{margin-left:0;width:auto;flex:0 0 auto}}';
 
   // Chinese: Noto Sans SC (PingFang SC on Apple devices first), after IBM Plex Sans so Latin letters and numbers keep the site's look.
   // Letter-spacing is removed: the spaced uppercase labels look broken in Chinese.
