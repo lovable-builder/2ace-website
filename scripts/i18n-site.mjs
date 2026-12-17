@@ -77,7 +77,7 @@ export const DYNAMIC_BY = {
   ],
   pricing: [
   // pricing.html
-  'You keep {amount} more on this order.', 'Sale (net of VAT)', '{channel} fee', 'Adverts', 'Pick, pack and packaging', 'Payment fee', 'Your cost price',
+  'You keep {amount} more on this order.', 'Sale (net of VAT)', '{channel} fee', 'Delivery charged by {channel}', 'Adverts and promotion', 'Pick, pack and packaging', 'Payment fee', 'Your cost price',
   'Profit', 'You receive (cost price + 50% of the profit)', '2ACE keeps (50% of the profit)',
   'With these fees and adverts no price makes a profit. Lower the adverts.', 'Minimum selling price for this product on {channel}: {price} gross.',
   'month', 'months', 'of free storage', 'of free storage, up to {m3} m³', 'Live from our price list. Net of VAT.',

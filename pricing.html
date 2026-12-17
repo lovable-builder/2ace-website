@@ -125,7 +125,8 @@ footer{max-width:1180px;margin:auto;padding:24px 18px 40px;font-size:13px;color:
       <label>Sale price (gross, PLN)<input id="e-gross" type="number" min="1" step="0.01" value="100" inputmode="decimal"></label>
       <label>Your cost price (net, PLN)<input id="e-cost" type="number" min="0" step="0.01" value="40" inputmode="decimal"></label>
       <label>Where it sells<select id="e-ch"><option value="allegro">Allegro (example fee 10%)</option><option value="ebay">eBay (example fee 12%)</option><option value="google">Google Shopping (no fee, adverts only)</option><option value="shop">2acetech.pl (no fee)</option></select></label>
-      <label>Adverts (% of the net price)<input id="e-ads" type="number" min="0" max="30" step="0.5" value="8" inputmode="decimal"></label>
+      <label>Delivery the channel charges us (net, PLN)<input id="e-ship" type="number" min="0" step="0.01" value="2.20" inputmode="decimal"></label>
+      <label>Adverts and promotion (% of the net price)<input id="e-ads" type="number" min="0" max="30" step="0.5" value="8" inputmode="decimal"></label>
       <label>Pick, pack and packaging (net, PLN)<input id="e-ful" type="number" min="0" step="0.01" value="8" inputmode="decimal"></label>
     </div>
     <div>
@@ -177,12 +178,13 @@ $('price').addEventListener('input',drawKeep);
 
 // The payout example.
 function drawEst(){const n=id=>Math.max(0,parseFloat(String($(id).value).replace(',','.'))||0);
-  const ch=CHANNELS[$('e-ch').value],inp={gross:n('e-gross'),cost:n('e-cost'),fulfil:n('e-ful'),feePct:ch.feePct,adPct:Math.min(30,n('e-ads'))};
-  const r=payout(inp),rows=[[T('Sale (net of VAT)'),r.net],[T('{channel} fee',{channel:ch.name}),-r.fee],[T('Adverts'),-r.ads],[T('Pick, pack and packaging'),-r.fulfil],[T('Payment fee'),-r.pay],[T('Your cost price'),-r.cost]];
+  const ch=CHANNELS[$('e-ch').value],inp={gross:n('e-gross'),cost:n('e-cost'),fulfil:n('e-ful'),feePct:ch.feePct,shipFee:n('e-ship'),adPct:Math.min(30,n('e-ads'))};
+  const r=payout(inp),rows=[[T('Sale (net of VAT)'),r.net],[T('{channel} fee',{channel:ch.name}),-r.fee],[T('Delivery charged by {channel}',{channel:ch.name}),-r.ship],[T('Adverts and promotion'),-r.ads],[T('Pick, pack and packaging'),-r.fulfil],[T('Payment fee'),-r.pay],[T('Your cost price'),-r.cost]];
   const tb=$('e-rows');tb.textContent='';const add=(l,v,cls)=>{const tr=tb.insertRow();if(cls)tr.className=cls;tr.insertCell().textContent=l;tr.insertCell().textContent=zl(v)};
   for(const [l,v] of rows)add(l,v);add(T('Profit'),r.profit,'sum');add(T('You receive (cost price + 50% of the profit)'),r.seller,'you');add(T('2ACE keeps (50% of the profit)'),r.ours);
   const m=minimumGross({...inp});$('e-min').textContent=m==null?T('With these fees and adverts no price makes a profit. Lower the adverts.'):T('Minimum selling price for this product on {channel}: {price} gross.',{channel:ch.name,price:zl(m)})}
-for(const id of ['e-gross','e-cost','e-ch','e-ads','e-ful'])$(id).addEventListener('input',drawEst);
+for(const id of ['e-gross','e-cost','e-ch','e-ship','e-ads','e-ful'])$(id).addEventListener('input',drawEst);
+$('e-ch').addEventListener('change',()=>{$('e-ship').value=CHANNELS[$('e-ch').value].shipFee.toFixed(2);drawEst()});
 drawEst();drawKeep();
 
 // Live prices from the same price list the admin sets and the calculator uses.
