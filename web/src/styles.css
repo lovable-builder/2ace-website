@@ -246,10 +246,16 @@ p { margin: 0; }
 /* ---- Arabic (right to left): <html dir="rtl"> is set by the language switch (src/i18n). Flex and grid mirror by themselves;
    this adds the Arabic typeface after each Latin one, removes letter-spacing (it breaks Arabic joining) and mirrors the phone menu. ---- */
 html[dir="rtl"] {
-  --mono: 'IBM Plex Mono', 'Noto Sans Arabic', ui-monospace, monospace; --sans: 'IBM Plex Sans', 'Noto Sans Arabic', system-ui, sans-serif;
-  --display: Archivo, 'IBM Plex Sans', 'Noto Sans Arabic', sans-serif;
+  --mono: 'IBM Plex Mono', 'IBM Plex Sans Arabic', ui-monospace, monospace; --sans: 'IBM Plex Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --display: Archivo, 'IBM Plex Sans', 'IBM Plex Sans Arabic', sans-serif;
 }
 html[dir="rtl"] body * { letter-spacing: 0 !important; }
+/* Chinese: PingFang SC on Apple devices, Noto Sans SC elsewhere (loaded by src/i18n), after the Latin face. */
+html[lang^="zh"] {
+  --mono: 'IBM Plex Mono', 'PingFang SC', 'Noto Sans SC', ui-monospace, monospace; --sans: 'IBM Plex Sans', 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --display: Archivo, 'IBM Plex Sans', 'PingFang SC', 'Noto Sans SC', sans-serif;
+}
+html[lang^="zh"] body * { letter-spacing: 0 !important; }
 html[dir="rtl"] input[type="email"], html[dir="rtl"] input[type="tel"], html[dir="rtl"] input[type="url"] { direction: ltr; text-align: end; }
 html[dir="rtl"] a[href^="tel:"], html[dir="rtl"] a[href^="mailto:"] { direction: ltr; unicode-bidi: isolate; }
 @media (max-width: 860px) {

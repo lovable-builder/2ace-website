@@ -21,14 +21,14 @@ export const LANGS = ['pl', 'zh', 'ar'];
 // A language not listed here covers every page.
 export const SCOPE = {
   ar: {
-    pages: ['index.html', 'fulfillment-poland.html', 'sell-in-poland.html', 'china-to-europe.html', 'calculator.html', 'quote.html', 'about.html',
+    pages: ['index.html', 'fulfillment-poland.html', 'sell-in-poland.html', 'china-to-europe.html', 'calculator.html', 'pricing.html', 'quote.html', 'about.html',
       'login.html', 'account.html', 'help.html', 'privacy.html', 'terms.html'],
     news: true,   // and the news pages (news/*.html)
-    dynamic: ['index', 'login', 'countries', 'account', 'calculator', 'quote', 'menu'],
+    dynamic: ['index', 'login', 'countries', 'account', 'calculator', 'pricing', 'quote', 'menu'],
   },
 };
 export const PAGES = [
-  'index.html', 'about.html', 'calculator.html', 'fulfillment-poland.html', 'china-to-europe.html', 'sell-in-poland.html', 'quote.html', 'help.html', 'privacy.html', 'terms.html', 'login.html', 'account.html',
+  'index.html', 'about.html', 'calculator.html', 'pricing.html', 'fulfillment-poland.html', 'china-to-europe.html', 'sell-in-poland.html', 'quote.html', 'help.html', 'privacy.html', 'terms.html', 'login.html', 'account.html',
   ...fs.readdirSync(new URL('news/', root)).filter((f) => f.endsWith('.html')).sort().map((f) => 'news/' + f),
 ];
 
@@ -74,6 +74,10 @@ export const DYNAMIC_BY = {
   'Ends in {d}d {h}h {m}m {s}s', 'Then {low}–{high} PLN/month. Net of VAT. Final quote in writing.', 'First month free', 'First {n} months free', 'New customers', 'New customers · up to {m3} m³', '{low}–{high} PLN in the first month', '{low}–{high} PLN/month in the first {n} months', 'Free up to {m3} m³ during the offer. Then {low}–{high} PLN/month. Net of VAT. Final quote in writing.', 'Free for the first month', 'Free for the first {n} months', 'Sale', 'was {price} PLN', 'Sale ends {date}',
   // calculator.html
   "Calculating…", "Each further item in the same return: +{extra} PLN", "Checking live storage pricing. Net of VAT.", "Contact us for storage planning", "Contact us to plan storage", "Contact us to plan this quantity", "Enter a valid quantity", "Estimated range, net of VAT. Final quote in writing.", "Live estimate unavailable", "The pricing service is not reachable. Request a firm written quote for current pricing.", "Online estimates support up to 100,000 units per line. Use the contact form below for larger quantities.", "This quantity is above the self-service capacity estimate. Use the contact form below and we will help plan the space and timing.", "Use a non-negative whole number for each carton or pallet quantity.", "Sending…", "Sent. We will contact you to plan the storage required.", "Sent. We will reply with a firm quote.", "You use {pct}% of usable storage", "{low}–{high} PLN/month", "from {price} PLN per order", "XS {xs} · S {s} · M {m} · L {l} PLN · +{extra} PLN per extra item", "{price} PLN per unit", "Pallet dispatch {pallet} PLN · heavy items +{heavy} PLN", "{price} PLN per order", "from {price} PLN per return", "{price} PLN with inspection", "{price} PLN per pallet", "{price} PLN per carton", "{price} PLN per hour", "EU pallets · 120 × 80 cm", "Cartons on shelves", "Qty", "Pallet height cm", "L cm", "W cm", "H cm", "Remove line",
+  ],
+  pricing: [
+  // pricing.html
+  "2ACE share (minimum {price})", "2ACE share ({pct}%)", "That is {pct}% of the price the customer pays.", "At this price nothing stays with you. Choose a higher price or sell a set.", "{units} units a month: {amount} for you, before storage.", "What does this mean?", "Parcel XS", "Parcel S", "Parcel M", "Parcel L", "Each extra item in the same box", "Return", "Storage", "By the shelf space your cartons take", "Smallest monthly storage bill", "New customers", "Relabelling", "{price} per order", "{price} per item", "{price} per return", "{price} per month", "{price} per unit", "First month of storage free", "First {n} months of storage free", "A new label on each item, for example a barcode or a Polish label, or several items put together into a set.", "Live from our price list. Prices in PLN, net of VAT.", "Live prices are unavailable right now. See the calculator or ask us.", "Up to 0.5 kg, longest side up to 35 cm. For example jewellery, a phone case or cosmetics.", "Up to 1 kg, longest side up to 40 cm. For example a T-shirt, a book or a small toy.", "Up to 5 kg, longest side up to 60 cm. For example shoes or a small kitchen appliance.", "Up to 10 kg, longest side up to 80 cm. Heavier or bigger parcels are priced on request.", "The parcel price includes the first item. Each further item packed in the same box adds this fee. Example: a customer buys 3 phone cases that fit in one XS parcel, so you pay the XS price plus 2 extra items.", "If your goods take very little space, the storage bill for the month is at least this amount.",
   ],
   quote: [
   // quote.html

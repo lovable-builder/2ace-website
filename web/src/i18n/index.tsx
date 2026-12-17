@@ -36,7 +36,13 @@ export function applyLang(l: Lang) {
   if (l === 'ar' && !document.getElementById('font-ar')) {
     const f = document.createElement('link');
     f.id = 'font-ar'; f.rel = 'stylesheet';
-    f.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap';
+    f.href = 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap';
+    document.head.appendChild(f);
+  }
+  if (l === 'zh' && !document.getElementById('font-zh')) {
+    const f = document.createElement('link');
+    f.id = 'font-zh'; f.rel = 'stylesheet';
+    f.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap';
     document.head.appendChild(f);
   }
 }
