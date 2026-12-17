@@ -20,7 +20,8 @@ export function baseClient(token: string, fetchFn: typeof fetch = fetch): BaseCa
   };
 }
 
-export type Settings = { enabled: boolean; inventory_id: number | null; price_group_id: number | null; warehouse_key: string | null; orders_from: number | null };
+export type Settings = { enabled: boolean; inventory_id: number | null; price_group_id: number | null; warehouse_key: string | null; orders_from: number | null;
+  courier_code?: string | null; courier_account_id?: number | null; sent_status_id?: number | null };
 export type FeedItem = { product_id: string; ain: string; name: string; gtin: string | null; price: number; tax_percent: number; stock: number;
   base_product_id: number | null; sent_stock: number | null; sent_price: number | null };
 
@@ -79,6 +80,42 @@ export async function pullOrders(call: BaseCall, rpc: Rpc, s: Settings, nowSec: 
   return { imported, duplicates, problems, failed, cursor: failed ? start : maxSeen };
 }
 
+// Step 3: orders that left the building get the "sent" status in Base (Base passes it on to Allegro). Skipped until an admin picks the status.
+export async function markSent(call: BaseCall, rpc: Rpc, s: Settings) {
+  if (!s.sent_status_id) return { sent: 0 };
+  const ids = ((await rpc('base_orders_to_mark_sent')) ?? []) as (number | string)[];
+  for (const id of ids) {
+    await call('setOrderStatus', { order_id: Number(id), status_id: Number(s.sent_status_id) });
+    await rpc('base_mark_sent', { p_base_order: Number(id) });
+  }
+  return { sent: ids.length };
+}
+
+// The Allegro label for one order. If the shipment already exists in Base (made there by hand, or by an earlier press), its label is used;
+// otherwise it is created with the courier the admin chose. The label must come back as a PDF: our printers and the scan app expect one.
+export type AllegroLabel = { bytes: Uint8Array; tracking: string[]; courier: string; package_id: number };
+export async function allegroLabel(call: BaseCall, baseOrderId: number, s: Pick<Settings, 'courier_code' | 'courier_account_id'>, weightKg: number): Promise<AllegroLabel> {
+  const r = await call('getOrderPackages', { order_id: baseOrderId });
+  let pk = ((r.packages ?? []) as Record<string, unknown>[])[0];
+  if (!pk) {
+    if (!s.courier_code) throw new Error('There is no shipment for this order in Base yet. Create it in the Base panel, or choose the Allegro courier in the Base.com settings.');
+    const c = await call('createPackage', {
+      order_id: baseOrderId, courier_code: s.courier_code, ...(s.courier_account_id ? { account_id: Number(s.courier_account_id) } : {}),
+      fields: [], packages: [{ weight: Math.max(0.1, Math.round(weightKg * 100) / 100) }],
+    });
+    pk = { package_id: c.package_id, courier_package_nr: c.package_number, courier_code: s.courier_code };
+  }
+  const courier = String(pk.courier_code ?? s.courier_code ?? '');
+  const l = await call('getLabel', { courier_code: courier, package_id: Number(pk.package_id), package_number: String(pk.courier_package_nr ?? '') });
+  const ext = String(l.extension ?? '').toLowerCase();
+  if (ext !== 'pdf') throw new Error(`Base sent the label as "${ext || 'unknown'}". Set the label format to PDF in the courier settings in Base.`);
+  const bin = atob(String(l.label ?? ''));
+  const bytes = Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
+  if (bytes.length < 5 || bin.slice(0, 5) !== '%PDF-') throw new Error('Base sent a label that is not a PDF');
+  const tracking = [pk.courier_package_nr].filter((x) => x != null && String(x).trim() !== '').map(String);
+  return { bytes, tracking, courier, package_id: Number(pk.package_id) };
+}
+
 export async function runSync(deps: { call: BaseCall | null; rpc: Rpc; nowSec: number }) {
   const s = (await deps.rpc('base_settings_for_sync')) as Settings;
   if (!s?.enabled) return { skipped: 'The Base.com connection is switched off' };
@@ -86,8 +123,9 @@ export async function runSync(deps: { call: BaseCall | null; rpc: Rpc; nowSec: n
   try {
     const catalog = await pushCatalog(deps.call, deps.rpc, s);
     const orders = await pullOrders(deps.call, deps.rpc, s, deps.nowSec);
+    const sent = await markSent(deps.call, deps.rpc, s);
     await deps.rpc('base_report_run', { p_ok: orders.failed === 0, p_error: orders.failed ? `${orders.failed} orders could not be imported; retrying` : null, p_orders_from: orders.cursor });
-    return { catalog, orders };
+    return { catalog, orders, sent };
   } catch (e) {
     await deps.rpc('base_report_run', { p_ok: false, p_error: String((e as Error).message ?? e) });
     throw e;

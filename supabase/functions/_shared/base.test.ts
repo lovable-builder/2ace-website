@@ -1,4 +1,4 @@
-import { baseClient, pullOrders, pushCatalog, runSync, type BaseCall, type FeedItem, type Settings } from './base.ts';
+import { allegroLabel, baseClient, markSent, pullOrders, pushCatalog, runSync, type BaseCall, type FeedItem, type Settings } from './base.ts';
 
 const assertEquals = (a: unknown, b: unknown) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`got ${JSON.stringify(a)}, want ${JSON.stringify(b)}`); };
 const S: Settings = { enabled: true, inventory_id: 11, price_group_id: 22, warehouse_key: 'bl_33', orders_from: 1000 };
@@ -107,4 +107,49 @@ Deno.test('switched off or no token: nothing is called, a missing token is repor
   assertEquals(await runSync({ call: null, rpc: off, nowSec: 1 }), { skipped: 'The Base.com connection is switched off' });
   assertEquals(await runSync({ call: null, rpc: d.rpc, nowSec: 1 }), { skipped: 'No token' });
   assertEquals(d.rpcs.at(-1)!.args, { p_ok: false, p_error: 'BASE_API_TOKEN is not set in the Supabase secrets' });
+});
+
+const PDF = btoa('%PDF-1.4 test');
+function labelBase(packages: Record<string, unknown>[], label: Record<string, unknown> = { extension: 'pdf', label: PDF }) {
+  const calls: { method: string; params: Record<string, unknown> }[] = [];
+  const call: BaseCall = async (method, params) => {
+    calls.push({ method, params });
+    if (method === 'getOrderPackages') return { status: 'SUCCESS', packages };
+    if (method === 'createPackage') return { status: 'SUCCESS', package_id: 77, package_number: 'AL123' };
+    if (method === 'getLabel') return { status: 'SUCCESS', ...label };
+    return { status: 'SUCCESS' };
+  };
+  return { call, calls };
+}
+
+Deno.test('label: a shipment already in Base is used, nothing new is created', async () => {
+  const b = labelBase([{ package_id: 5, courier_package_nr: 'TRK1', courier_code: 'allegrokurier' }]);
+  const r = await allegroLabel(b.call, 900, { courier_code: 'other' }, 1);
+  assertEquals(b.calls.map((c) => c.method), ['getOrderPackages', 'getLabel']);
+  assertEquals(b.calls[1].params, { courier_code: 'allegrokurier', package_id: 5, package_number: 'TRK1' });
+  assertEquals([r.tracking, r.courier, r.package_id, new TextDecoder().decode(r.bytes).slice(0, 5)], [['TRK1'], 'allegrokurier', 5, '%PDF-']);
+});
+
+Deno.test('label: no shipment yet, so it is created with the chosen courier and the parcel weight', async () => {
+  const b = labelBase([]);
+  const r = await allegroLabel(b.call, 900, { courier_code: 'allegrokurier', courier_account_id: 3 }, 1.234);
+  assertEquals(b.calls[1].params, { order_id: 900, courier_code: 'allegrokurier', account_id: 3, fields: [], packages: [{ weight: 1.23 }] });
+  assertEquals([r.package_id, r.tracking], [77, ['AL123']]);
+});
+
+Deno.test('label: no shipment and no courier chosen, or a label that is not a PDF, is refused clearly', async () => {
+  let m1 = '', m2 = '';
+  try { await allegroLabel(labelBase([]).call, 900, { courier_code: null }, 1); } catch (e) { m1 = (e as Error).message; }
+  try { await allegroLabel(labelBase([{ package_id: 5, courier_code: 'x' }], { extension: 'zpl', label: btoa('^XA') }).call, 900, {}, 1); } catch (e) { m2 = (e as Error).message; }
+  assertEquals([m1.startsWith('There is no shipment'), m2.includes('PDF')], [true, true]);
+});
+
+Deno.test('sent: shipped Allegro orders get the chosen status in Base, once', async () => {
+  const b = fakeBase();
+  const rpcs: string[] = [];
+  const rpc = async (fn: string, args?: Record<string, unknown>) => { rpcs.push(fn + (args ? JSON.stringify(args) : '')); return fn === 'base_orders_to_mark_sent' ? [900, 901] : null; };
+  assertEquals(await markSent(b.call, rpc, { ...S, sent_status_id: 44 }), { sent: 2 });
+  assertEquals(b.calls.map((c) => c.params), [{ order_id: 900, status_id: 44 }, { order_id: 901, status_id: 44 }]);
+  assertEquals(rpcs.filter((x) => x.startsWith('base_mark_sent')), ['base_mark_sent{"p_base_order":900}', 'base_mark_sent{"p_base_order":901}']);
+  assertEquals(await markSent(b.call, rpc, S), { sent: 0 });
 });

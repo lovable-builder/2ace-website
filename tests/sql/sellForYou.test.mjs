@@ -132,6 +132,27 @@ ok('the import is for the sync only', !!(await call(admin, 'aal2', 'select publi
 const reserved = (await one('select sum(reserved)::int r from public.stock_levels where product_id = $1', [pa]))[0].r;
 ok('imported orders reserve stock, and the feed shows less', reserved === 4 && (await one('select public.base_feed() f'))[0].f.find((x) => x.product_id === pa).stock === 6);
 
+// --- the Allegro label and "sent" back to Base ---
+const parts = await one(`select id, org_id from public.orders where base_order_id = 501 order by external_ref`);
+const lbl = async (o, path) => { await one(`insert into storage.objects (bucket_id, name) values ('labels', $1)`, [path]);
+  return raw(`select public.attach_base_label($1, $2, array['TRK1'], 'allegrokurier', 77, $3, 'warehouse') r`, [o.id, path, wh]); };
+const path0 = `${parts[0].org_id}/${parts[0].id}/11111111-1111-1111-1111-111111111111.pdf`;
+const l1 = await lbl(parts[0], path0);
+const own = await one(`select tracking_numbers, carrier_name, uploaded_by from public.own_labels where order_id = $1 and voided_at is null`, [parts[0].id]);
+ok('the Allegro label is attached like an own label, so the order can ship', !l1.err && own[0]?.carrier_name === 'Allegro: allegrokurier' && own[0].tracking_numbers[0] === 'TRK1'
+  && (await one('select label_source, base_package_id::int p from public.orders where id = $1', [parts[0].id]))[0].p === 77, l1.err);
+ok('a label file in another order\'s folder is refused', !!(await lbl(parts[1], `${parts[0].org_id}/${parts[0].id}/22222222-2222-2222-2222-222222222222.pdf`)).err);
+const again2 = await lbl(parts[0], `${parts[0].org_id}/${parts[0].id}/33333333-3333-3333-3333-333333333333.pdf`);
+ok('pressing again replaces the label and hands back the old file to delete', again2.rows?.[0]?.r?.replaced_path === path0);
+ok('a non-Allegro order cannot get an Allegro label', !!(await raw(`select public.attach_base_label(gen_random_uuid(), 'x', null, null, null, $1, 'warehouse')`, [wh])).err);
+ok('staff cannot call it directly (only the checked staff function can)', !!(await call(wh, 'aal2', `select public.attach_base_label($1, 'x', null, null, null, $2, 'warehouse')`, [parts[0].id, wh])).err);
+await one(`update public.orders set status = 'shipped', shipped_at = now() where id = $1`, [parts[0].id]);
+ok('a split Allegro order is not "sent" while one part is still here', !(await one('select public.base_orders_to_mark_sent() id')).some((r) => Number(r.id) === 501));
+await one(`update public.orders set status = 'shipped', shipped_at = now() where id = $1`, [parts[1].id]);
+ok('once every part has shipped it is reported to Base', (await one('select public.base_orders_to_mark_sent() id')).some((r) => Number(r.id) === 501));
+await one('select public.base_mark_sent(501)');
+ok('and only once', !(await one('select public.base_orders_to_mark_sent() id')).some((r) => Number(r.id) === 501));
+
 // --- settings ---
 ok('switching the connection on needs the catalog details', !!(await A(`select public.admin_set_base_settings('{"enabled":true}'::jsonb)`)).err);
 ok('an admin fills in the connection and switches it on', !(await A(`select public.admin_set_base_settings('{"inventory_id":"11","price_group_id":"22","warehouse_key":"bl_33","enabled":true}'::jsonb)`)).err);
