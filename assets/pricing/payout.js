@@ -1,4 +1,6 @@
 // The money behind /pricing. Pure functions, no page code, so tests/ui/pricing.test.mjs checks the same numbers the page shows.
+// sellForYou() is the live offer (decision D25): 2ACE keeps a % of the gross price, the seller pays packing and delivery per order.
+// payout() and minimumGross() below are the older D24 profit-split maths, kept for the internal price check.
 // Plan 2 ("We sell for you", decision D24): the goods stay the seller's until a consumer buys; then 2ACE buys the unit and resells it.
 // The seller receives the agreed cost price plus a share of the profit, where
 //   profit = sale net - channel fee - delivery the channel charges us - ads - pick and pack - payment fee - cost price.
@@ -49,4 +51,20 @@ export function compare({ gross, commissionPct = 25, ourFee }) {
   const theirs = round2(gross * commissionPct / 100);
   const ours = ourFee == null ? null : round2(ourFee);
   return { theirs, ours, keepMore: ours == null ? null : round2(theirs - ours) };
+}
+
+// D25: "Sell in Poland without your own seller account".
+// 2ACE keeps 25% of the gross price (30% in high-commission categories), at least 12 PLN per unit, all-in.
+// The seller also pays packing and delivery per order (net), by parcel size. One unit per order here.
+export const SELL = { sharePct: 25, highSharePct: 30, minShare: 12, vatPct: 23, delivery: { s: 15, m: 18, l: 25 }, returnFee: 10, setsBelow: 49.9 };
+
+export function sellForYou({ gross, parcel = 's', high = false, vatPct = SELL.vatPct }) {
+  const delivery = SELL.delivery[parcel];
+  if (delivery == null) throw new Error('unknown parcel ' + parcel);
+  const net = round2(gross / (1 + vatPct / 100));
+  const vat = round2(gross - net);
+  const sharePct = high ? SELL.highSharePct : SELL.sharePct;
+  const share = round2(Math.max(SELL.minShare, gross * sharePct / 100));
+  const stays = round2(net - share - delivery);
+  return { gross: round2(gross), vat, net, sharePct, share, delivery, stays, staysPct: gross > 0 ? round2(stays / gross * 100) : 0, minApplied: share === SELL.minShare && gross * sharePct / 100 < SELL.minShare };
 }

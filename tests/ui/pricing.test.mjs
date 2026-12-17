@@ -37,13 +37,30 @@ check('slider: no live price, no made-up number', same(m.compare({ gross: 200, o
 
 const page = fs.readFileSync(ROOT + '/pricing.html', 'utf8');
 check('live prices come from storage_tariff', /rest\/v1\/rpc\/storage_tariff/.test(page) && /headers:h/.test(page));
+check('D25 maths: 100 PLN, S parcel, seller keeps 41.30', (() => { const r = m.sellForYou({ gross: 100 }); return r.share === 25 && r.delivery === 15 && r.stays === 41.3; })());
+check('D25 maths: minimum share 12 PLN on cheap items', (() => { const r = m.sellForYou({ gross: 40 }); return r.share === 12 && r.minApplied && r.stays === 5.52; })());
+check('D25 maths: 250 PLN, M parcel, keeps 122.75', m.sellForYou({ gross: 250, parcel: 'm' }).stays === 122.75);
+check('D25 maths: 30% band for high-commission categories', m.sellForYou({ gross: 250, parcel: 'm', high: true }).share === 75);
+check('D25 maths: 10 kg parcel is 25 PLN', m.sellForYou({ gross: 300, parcel: 'l' }).delivery === 25);
+check('calculator uses the shared D25 function', page.includes('sellForYou({gross:g'));
 check('uses the shared maths module', page.includes("from '/assets/pricing/payout.js'"));
+check('D25 main offer first: sell without your own seller account', page.indexOf('Sell in Poland without your own seller account.') > 0 && page.indexOf('Sell in Poland without your own seller account.') < page.indexOf('id="fulfillment"'));
+check('two ways, clearly named', page.includes('<h3>We sell for you</h3>') && page.includes('<h3>Warehouse only</h3>'));
+check('no profit-split or slider attacking our own % model', !/50% of the profit|A 25% commission service|compare\(/.test(page));
+check('excluded products named (D25 pilot)', ['electrical goods', 'batteries', 'toys', 'cosmetics'].every((w) => page.includes(w)));
+check('payouts in PLN only, on the 20th', page.includes('on the 20th, in PLN') && !/\bEUR\b|€/.test(page));
+check('fine print stays off the website (D25a)', !/held back|holdback|Who does what|Owner of the goods|until a customer buys|importer|6 months|At cost|12 PLN per unit/i.test(page) && page.includes('agree the full terms with each seller'));
+check('four numbered cost blocks', ['<h3>Receiving</h3>', '<h3>Storage</h3>', '<h3>Packing orders</h3>', '<h3>Returns</h3>'].every((h) => page.includes(h)));
+check('pricing questions answered on the page', (page.match(/<details>/g) || []).length >= 14 && page.includes('Who pays for the courier?'));
+check('price list rows come from the live tariff', ["'pick_xs'", "'return_basic'", 't.minimumMonthly'].every((k) => page.includes(k)));
 check('owner-confirmed facts only (D24)', ['No setup fee', 'No minimum orders', 'No long contract'].every((s) => page.includes(s)));
-check('Plan 2 is not claimed as live', page.includes('Coming soon · pilot') && page.includes('We plan to sell'));
+check('no packaging or pallet fee on the price list (owner: packaging is in the packing price, no pallets)', !/packaging_materials|pallet_dispatch|Pallet dispatch/.test(page) && page.includes('Each extra item in the same box'));
+check('one return fee, no separate inspection price', page.includes("'Return',per('return_basic'") && !page.includes('return_inspect'));
+check('channels not yet connected are not claimed', !/Google Shopping|Ceneo|eBay|Amazon|Temu|Kaufland/.test(page) && page.includes('starting with Allegro, as we open them'));
 check('no "only one in Poland" claim, no competitor named', !/only (one|company)|jedyn|Miller|Becker/i.test(page));
 check('motion respects reduced-motion', page.includes('prefers-reduced-motion'));
 check('Arabic offered on the page', /data-i18n-langs="ar"/.test(page));
-check('SEO block generated', page.includes('<title>Pricing and plans | 2ACE</title>'));
+check('SEO block generated', page.includes('<title>Sell in Poland without a seller account: pricing | 2ACE</title>'));
 check('in the sitemap', fs.readFileSync(ROOT + '/sitemap.xml', 'utf8').includes('https://2ace.pl/pricing<'));
 check('linked from the homepage and the calculator', fs.readFileSync(ROOT + '/index.html', 'utf8').includes('href="/pricing"') && fs.readFileSync(ROOT + '/calculator.html', 'utf8').includes('href="/pricing"'));
 

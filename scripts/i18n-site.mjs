@@ -77,11 +77,7 @@ export const DYNAMIC_BY = {
   ],
   pricing: [
   // pricing.html
-  'You keep {amount} more on this order.', 'Sale (net of VAT)', '{channel} fee', 'Delivery charged by {channel}', 'Adverts and promotion', 'Pick, pack and packaging', 'Payment fee', 'Your cost price',
-  'Profit', 'You receive (cost price + 50% of the profit)', '2ACE keeps (50% of the profit)',
-  'With these fees and adverts no price makes a profit. Lower the adverts.', 'Minimum selling price for this product on {channel}: {price} gross.',
-  'month', 'months', 'of free storage', 'of free storage, up to {m3} m³', 'Live from our price list. Net of VAT.',
-  'Live prices are unavailable right now. See the calculator or ask us.',
+  "2ACE share (minimum {price})", "2ACE share ({pct}%)", "That is {pct}% of the price the customer pays.", "At this price nothing stays with you. Choose a higher price or sell a set.", "{units} units a month: {amount} for you, before storage.", "What does this mean?", "Parcel XS", "Parcel S", "Parcel M", "Parcel L", "Each extra item in the same box", "Return", "Storage", "By the shelf space your cartons take", "Smallest monthly storage bill", "New customers", "Relabelling", "{price} per order", "{price} per item", "{price} per return", "{price} per month", "{price} per unit", "First month of storage free", "First {n} months of storage free", "A new label on each item, for example a barcode or a Polish label, or several items put together into a set.", "Live from our price list. Prices in PLN, net of VAT.", "Live prices are unavailable right now. See the calculator or ask us.", "Up to 0.5 kg, longest side up to 35 cm. For example jewellery, a phone case or cosmetics.", "Up to 1 kg, longest side up to 40 cm. For example a T-shirt, a book or a small toy.", "Up to 5 kg, longest side up to 60 cm. For example shoes or a small kitchen appliance.", "Up to 10 kg, longest side up to 80 cm. Heavier or bigger parcels are priced on request.", "The parcel price includes the first item. Each further item packed in the same box adds this fee. Example: a customer buys 3 phone cases that fit in one XS parcel, so you pay the XS price plus 2 extra items.", "If your goods take very little space, the storage bill for the month is at least this amount.",
   ],
   quote: [
   // quote.html
