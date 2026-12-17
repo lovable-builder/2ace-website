@@ -39,6 +39,8 @@
     #menu a { color: #F5F4F1 !important; font-size: 14px !important; padding: 16px 0 !important; border-bottom: 1px solid rgba(245,244,241,0.12); }
     #menu .welcome { max-width: none; white-space: normal; color: #F5F4F1 !important; padding: 16px 0 6px; font-size: 13px !important; }
     #menu a:last-child { margin-top: 18px; border: 0; text-align: center; color: #0B0C0E !important; padding: 14px 16px 13px !important; }
+    /* phones: Pricing is the first thing in the menu, not hidden at the bottom under the language box */
+    #menu a[href="/pricing"] { order: -1; margin: 6px 0 10px; }
   }
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes cue { 0%, 100% { transform: translateY(0); opacity: 0.55; } 50% { transform: translateY(7px); opacity: 1; } }
