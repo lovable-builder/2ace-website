@@ -21,14 +21,14 @@ export const LANGS = ['pl', 'zh', 'ar'];
 // A language not listed here covers every page.
 export const SCOPE = {
   ar: {
-    pages: ['index.html', 'fulfillment-poland.html', 'sell-in-poland.html', 'china-to-europe.html', 'calculator.html', 'quote.html', 'about.html',
+    pages: ['index.html', 'fulfillment-poland.html', 'sell-in-poland.html', 'china-to-europe.html', 'calculator.html', 'pricing.html', 'quote.html', 'about.html',
       'login.html', 'account.html', 'help.html', 'privacy.html', 'terms.html'],
     news: true,   // and the news pages (news/*.html)
-    dynamic: ['index', 'login', 'countries', 'account', 'calculator', 'quote', 'menu'],
+    dynamic: ['index', 'login', 'countries', 'account', 'calculator', 'pricing', 'quote', 'menu'],
   },
 };
 export const PAGES = [
-  'index.html', 'about.html', 'calculator.html', 'fulfillment-poland.html', 'china-to-europe.html', 'sell-in-poland.html', 'quote.html', 'help.html', 'privacy.html', 'terms.html', 'login.html', 'account.html',
+  'index.html', 'about.html', 'calculator.html', 'pricing.html', 'fulfillment-poland.html', 'china-to-europe.html', 'sell-in-poland.html', 'quote.html', 'help.html', 'privacy.html', 'terms.html', 'login.html', 'account.html',
   ...fs.readdirSync(new URL('news/', root)).filter((f) => f.endsWith('.html')).sort().map((f) => 'news/' + f),
 ];
 
@@ -74,6 +74,14 @@ export const DYNAMIC_BY = {
   'Ends in {d}d {h}h {m}m {s}s', 'Then {low}–{high} PLN/month. Net of VAT. Final quote in writing.', 'First month free', 'First {n} months free', 'New customers', 'New customers · up to {m3} m³', '{low}–{high} PLN in the first month', '{low}–{high} PLN/month in the first {n} months', 'Free up to {m3} m³ during the offer. Then {low}–{high} PLN/month. Net of VAT. Final quote in writing.', 'Free for the first month', 'Free for the first {n} months', 'Sale', 'was {price} PLN', 'Sale ends {date}',
   // calculator.html
   "Calculating…", "Each further item in the same return: +{extra} PLN", "Checking live storage pricing. Net of VAT.", "Contact us for storage planning", "Contact us to plan storage", "Contact us to plan this quantity", "Enter a valid quantity", "Estimated range, net of VAT. Final quote in writing.", "Live estimate unavailable", "The pricing service is not reachable. Request a firm written quote for current pricing.", "Online estimates support up to 100,000 units per line. Use the contact form below for larger quantities.", "This quantity is above the self-service capacity estimate. Use the contact form below and we will help plan the space and timing.", "Use a non-negative whole number for each carton or pallet quantity.", "Sending…", "Sent. We will contact you to plan the storage required.", "Sent. We will reply with a firm quote.", "You use {pct}% of usable storage", "{low}–{high} PLN/month", "from {price} PLN per order", "XS {xs} · S {s} · M {m} · L {l} PLN · +{extra} PLN per extra item", "{price} PLN per unit", "Pallet dispatch {pallet} PLN · heavy items +{heavy} PLN", "{price} PLN per order", "from {price} PLN per return", "{price} PLN with inspection", "{price} PLN per pallet", "{price} PLN per carton", "{price} PLN per hour", "EU pallets · 120 × 80 cm", "Cartons on shelves", "Qty", "Pallet height cm", "L cm", "W cm", "H cm", "Remove line",
+  ],
+  pricing: [
+  // pricing.html
+  'You keep {amount} more on this order.', 'Sale (net of VAT)', '{channel} fee', 'Adverts', 'Pick, pack and packaging', 'Payment fee', 'Your cost price',
+  'Profit', 'You receive (cost price + 50% of the profit)', '2ACE keeps (50% of the profit)',
+  'With these fees and adverts no price makes a profit. Lower the adverts.', 'Minimum selling price for this product on {channel}: {price} gross.',
+  'month', 'months', 'of free storage', 'of free storage, up to {m3} m³', 'Live from our price list. Net of VAT.',
+  'Live prices are unavailable right now. See the calculator or ask us.',
   ],
   quote: [
   // quote.html
