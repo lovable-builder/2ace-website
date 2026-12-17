@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { config } from '../lib/config';
 import { currentSession, freshSession, signOut as clearSession, type Session } from '../lib/session';
 import { publicLogoUrl } from '../lib/api';
+import { DEMO_ORG, isDemo } from '../lib/demo';
 
 // Who is signed in, their company and its status. Loaded once at start.
 export type Account = {
@@ -29,6 +30,7 @@ type OrgRow = { org_id: string; role: string; organizations: { name: string; cou
 
 // Reads through the REST API with the person's token. A failed read is treated as "nothing there": the header is not worth an error page.
 async function load(s: Session): Promise<Account> {
+  if (isDemo()) return { ...EMPTY, ...DEMO_ORG, session: s, loaded: true, email: s.user.email ?? '' };
   const c = config();
   const H = { apikey: c.supabaseAnonKey, Authorization: 'Bearer ' + s.access_token };
   const get = <T,>(path: string): Promise<T[]> => fetch(c.supabaseUrl + '/rest/v1/' + path, { headers: H }).then((r) => (r.ok ? r.json() : [])).catch(() => []);

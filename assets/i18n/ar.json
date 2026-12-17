@@ -1347,5 +1347,6 @@
  "{price} per order": "{price} لكل طلب",
  "{price} per return": "{price} لكل مرتجع",
  "{price} per unit": "{price} لكل وحدة",
- "{units} units a month: {amount} for you, before storage.": "{units} وحدة شهريًا: {amount} لك، قبل التخزين."
+ "{units} units a month: {amount} for you, before storage.": "{units} وحدة شهريًا: {amount} لك، قبل التخزين.",
+ "▶ Watch a demo": "▶ شاهد عرضًا تجريبيًا"
 }

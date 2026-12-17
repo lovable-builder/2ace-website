@@ -1347,5 +1347,6 @@
  "{price} per order": "{price} za zamówienie",
  "{price} per return": "{price} za zwrot",
  "{price} per unit": "{price} za sztukę",
- "{units} units a month: {amount} for you, before storage.": "{units} szt. miesięcznie: {amount} dla Ciebie, przed kosztami składowania."
+ "{units} units a month: {amount} for you, before storage.": "{units} szt. miesięcznie: {amount} dla Ciebie, przed kosztami składowania.",
+ "▶ Watch a demo": "▶ Zobacz demo"
 }

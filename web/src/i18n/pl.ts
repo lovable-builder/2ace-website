@@ -460,4 +460,10 @@ export const pl: Record<string, string> = {
   "Sold lines without a recorded price: {n}. These are orders sent before prices were shared, or added by hand. They count as units sold, not in the sales amount.": "Sprzedane pozycje bez zapisanej ceny: {n}. To zamówienia wysłane, zanim ceny były przekazywane, lub dodane ręcznie. Liczą się do sprzedanych sztuk, nie do kwoty sprzedaży.",
   "{n} units were sold without a recorded price, so they are not in the amount.": "{n} sztuk sprzedano bez zapisanej ceny, więc nie ma ich w kwocie.",
   "{n} units, incl. VAT": "{n} szt., z VAT",
+  "Demo": "Demo",
+  "Exit demo": "Zamknij demo",
+  "Request pricing": "Zapytaj o cenę",
+  "Book a call": "Umów rozmowę",
+  "Everything here is sample data. Look around freely: nothing you do is saved.": "Wszystko tutaj to przykładowe dane. Rozglądaj się śmiało: nic, co tu zrobisz, nie zostanie zapisane.",
+  "This is a demo with sample data. Nothing is saved. Create an account to do this for real.": "To demo z przykładowymi danymi. Nic nie zostaje zapisane. Załóż konto, aby zrobić to naprawdę.",
 };

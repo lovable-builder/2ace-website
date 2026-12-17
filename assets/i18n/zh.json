@@ -1347,5 +1347,6 @@
  "{price} per order": "每单 {price}",
  "{price} per return": "每次退货 {price}",
  "{price} per unit": "每件 {price}",
- "{units} units a month: {amount} for you, before storage.": "每月 {units} 件：您可得 {amount}（未扣仓储费）。"
+ "{units} units a month: {amount} for you, before storage.": "每月 {units} 件：您可得 {amount}（未扣仓储费）。",
+ "▶ Watch a demo": "▶ 观看演示"
 }

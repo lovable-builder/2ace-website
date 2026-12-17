@@ -460,4 +460,10 @@ export const ar: Record<string, string> = {
   "Sold lines without a recorded price: {n}. These are orders sent before prices were shared, or added by hand. They count as units sold, not in the sales amount.": "بنود مبيعة بلا سعر مسجّل: {n}. هذه طلبات أُرسلت قبل مشاركة الأسعار، أو أُضيفت يدويًا. تُحتسب كوحدات مبيعة، وليس في مبلغ المبيعات.",
   "{n} units were sold without a recorded price, so they are not in the amount.": "بيعت {n} وحدات بلا سعر مسجّل، لذا فهي غير مشمولة في المبلغ.",
   "{n} units, incl. VAT": "{n} وحدة، شاملة ضريبة القيمة المضافة",
+  "Demo": "عرض تجريبي",
+  "Exit demo": "إنهاء العرض التجريبي",
+  "Request pricing": "اطلب الأسعار",
+  "Book a call": "احجز مكالمة",
+  "Everything here is sample data. Look around freely: nothing you do is saved.": "كل ما هنا بيانات تجريبية. تصفّح بحرية: لن يُحفظ أي شيء تفعله.",
+  "This is a demo with sample data. Nothing is saved. Create an account to do this for real.": "هذا عرض تجريبي ببيانات تجريبية. لا يُحفظ أي شيء. أنشئ حسابًا لتفعل ذلك فعليًا.",
 };
