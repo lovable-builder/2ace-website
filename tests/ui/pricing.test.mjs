@@ -26,10 +26,9 @@ check('at the minimum the profit is not negative', m.payout({ gross: minA, cost:
 check('one grosz below the minimum loses money', m.payout({ gross: 76.42, cost: 40, fulfil: 8, feePct: 10, adPct: 8, payPct: 2 }).profit < 0);
 check('no minimum when fees and ads take everything', m.minimumGross({ cost: 1, fulfil: 1, feePct: 60, adPct: 30 }) === null);
 
-// The real Allegro report (squishy toy, 91 units): 24.41 PLN per unit with delivery, commission 14.6%, Smart! delivery 2.20 PLN,
-// promotion and ads 25.2%. Unlimited ads lose money on such a product; within our 8% limit it is the minimum price that decides.
+// A cheap product on Allegro: 24.41 PLN with delivery, commission 14.6%, Smart! delivery 2.20 PLN, promotion and ads 25.2%. Unlimited ads lose money on such a product; within our 8% limit it is the minimum price that decides.
 const toy = { gross: 24.41, cost: 9, fulfil: 3.2, feePct: 14.6, shipFee: 2.2, payPct: 0 };
-check('real Allegro toy with 25% ads loses money', m.payout({ ...toy, adPct: 25.2 * 1.23 }).profit < 0);
+check('cheap Allegro product with 25% ads loses money', m.payout({ ...toy, adPct: 25.2 * 1.23 }).profit < 0);
 check('channel delivery is a cost line', m.payout({ ...toy, adPct: 8 }).ship === 2.2 && m.payout({ ...toy, adPct: 8, shipFee: 0 }).profit - m.payout({ ...toy, adPct: 8 }).profit > 2.19);
 check('channel delivery raises the minimum price', m.minimumGross({ ...toy, adPct: 8 }) > m.minimumGross({ ...toy, adPct: 8, shipFee: 0 }));
 

@@ -3,8 +3,7 @@
 // The seller receives the agreed cost price plus a share of the profit, where
 //   profit = sale net - channel fee - delivery the channel charges us - ads - pick and pack - payment fee - cost price.
 // "ads" includes every paid promotion (Allegro Ads, featured-offer commission, Google Ads), capped per product.
-// Real Allegro report used as a check (squishy toy, 91 units, Aug–Dec 2026): commission 14.6%, Smart! delivery 2.20 PLN per
-// unit, promotion and ads 25.2%, all fees 52.2% of sales: a loss of 1.91 PLN per unit. See docs/strategy/three-plans-build-plan.md §2.
+// shipFee is the delivery a channel charges the seller per order (e.g. Allegro Smart!).
 // Channel and payment fees are a % of the gross price (what the buyer pays); ads are a % of the net price.
 // All amounts are PLN, rounded to the grosz. The channel rates here are EXAMPLES for the website, not quotes.
 
@@ -12,7 +11,7 @@
 export const round2 = (x) => Number(Math.round(Number(x + 'e2')) + 'e-2');
 
 export const CHANNELS = {
-  allegro: { name: 'Allegro', feePct: 10, shipFee: 2.2 },   // shipFee: the Smart! delivery charge per order, from the real report
+  allegro: { name: 'Allegro', feePct: 10, shipFee: 2.2 },   // example Smart! delivery charge per order
   ebay: { name: 'eBay', feePct: 12, shipFee: 0 },
   google: { name: 'Google Shopping', feePct: 0, shipFee: 0 },
   shop: { name: '2acetech.pl', feePct: 0, shipFee: 0 },
