@@ -48,7 +48,7 @@ check('D25 main offer first: sell without your own seller account', page.indexOf
 check('two ways, clearly named', page.includes('<h3>We sell for you</h3>') && page.includes('<h3>Warehouse only</h3>'));
 check('no profit-split or slider attacking our own % model', !/50% of the profit|A 25% commission service|compare\(/.test(page));
 check('excluded products named (D25 pilot)', ['electrical goods', 'batteries', 'toys', 'cosmetics'].every((w) => page.includes(w)));
-check('payouts in PLN only, on the 20th', page.includes('on the 20th, in PLN') && !/\bEUR\b|€/.test(page));
+check('collected in PLN, paid out in euros on the 20th', page.includes('on the 20th') && page.includes('we collect the money in PLN') && page.includes('convert it to euros'));
 check('fine print stays off the website (D25a)', !/held back|holdback|Who does what|Owner of the goods|until a customer buys|importer|6 months|At cost|12 PLN per unit/i.test(page) && page.includes('agree the full terms with each seller'));
 check('four numbered cost blocks', ['<h3>Receiving</h3>', '<h3>Storage</h3>', '<h3>Packing orders</h3>', '<h3>Returns</h3>'].every((h) => page.includes(h)));
 check('pricing questions answered on the page', (page.match(/<details>/g) || []).length >= 14 && page.includes('Who pays for the courier?'));

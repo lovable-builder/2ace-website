@@ -18,7 +18,7 @@ const pages = [
   { f: 'china-to-europe.html', url: '/china-to-europe', title: 'From China to Poland, coming soon | 2ACE', desc: 'Coming soon: teams in China and Poland for supplier follow-up, freight and customs into Poland, EU labelling, storage and fulfillment for manufacturers selling in Poland.' },
   { f: 'sell-in-poland.html', url: '/sell-in-poland', title: 'Sell in Poland on your own, with our guidance | 2ACE', desc: 'Guidance to open a company in Poland, get a PESEL and set up your own .pl shop, then fulfillment from our warehouse in Poland.' },
   { f: 'pricing.html', url: '/pricing', title: 'Sell in Poland without a seller account: pricing | 2ACE', desc: 'Sell in Poland without your own seller account: we sell your goods, ship and handle returns for 25% of the price, only when it sells. Or use our warehouse only, with a fixed price per order.' },
-  { f: 'calculator.html', url: '/calculator', title: 'Storage calculator | 2ACE', desc: 'Estimate the warehouse space and monthly storage range for your cartons, then request a written quote from 2ACE.' },
+  { f: 'calculator.html', url: '/calculator', title: 'Storage calculator | 2ACE', desc: 'Estimate the warehouse space and monthly storage price for your cartons, then request a written quote from 2ACE.' },
   { f: 'terms.html', url: '/terms', title: 'Terms of service | 2ACE', desc: 'The terms of the 2ACE service: services and prices, billing, service levels, insurance, customs and domains.' },
   { f: 'privacy.html', url: '/privacy', title: 'Privacy policy | 2ACE', desc: 'How 2ACE collects, uses and protects personal data, who we share it with, and your rights.' },
   { f: 'login.html', url: '/login', title: 'Log in | 2ACE', desc: 'Log in to your 2ACE account.', noindex: true },

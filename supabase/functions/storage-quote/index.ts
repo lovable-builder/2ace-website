@@ -12,7 +12,7 @@ Deno.serve(withMonitoring('storage-quote', async (req) => {
   if (limited(req)) return json(req, { error: 'Too many requests. Please wait a minute.' }, 429);
   let b: Record<string, unknown>;
   try { b = await req.json(); } catch { return json(req, { error: 'bad json' }, 400); }
-  if (String(b.website ?? '').trim()) return json(req, { ok: true, rangeLow: 150, rangeHigh: 150 });
+  if (String(b.website ?? '').trim()) return json(req, { ok: true, monthly: 150, rangeLow: 150, rangeHigh: 150 });
   const { data: s, error } = await db.from('storage_settings').select('*').eq('id', true).single();
   if (error || !s) return json(req, { error: 'settings unavailable' }, 503);
   const settings = settingsFromRow(s); // every price input comes from the admin's storage settings
@@ -29,6 +29,7 @@ Deno.serve(withMonitoring('storage-quote', async (req) => {
     shelfBays: r.shelfBays,
     envelopeVolume: r.envelopeVolume,
     chargeableVolume: r.chargeableVolume,
+    monthly: r.availability === 'check' ? null : r.monthlyNet,   // the one price the calculator shows
     rangeLow: r.availability === 'check' ? null : r.rangeLow,
     rangeHigh: r.availability === 'check' ? null : r.rangeHigh,
     availability: r.availability,
